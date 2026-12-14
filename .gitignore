@@ -17,6 +17,11 @@ node_modules/
 # Profil sırları (example dahil)
 profiles/*/.env
 
+# Profil yazıcısının kilit ve geçici dosyaları (example dahil)
+profiles/*/.lock
+profiles/*/.lock.stale-*
+profiles/*/.*.tmp
+
 # Node / Next.js
 .next/
 out/
