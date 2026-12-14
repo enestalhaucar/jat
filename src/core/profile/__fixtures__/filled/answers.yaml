@@ -1,0 +1,10 @@
+# Test fixture answers (fictional).
+
+notice_period: "2 hafta"
+military_service: "Muaf"
+driving_license: ""
+willing_to_relocate: false
+requires_visa_sponsorship: false
+earliest_start_date: "2027-01-15"
+
+custom: []
