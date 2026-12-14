@@ -243,13 +243,13 @@ Aşağıdaki durumlarda başvuru gönderilmez. İlan `takıldı` veya `kuyrukta`
 bulundu → puanlandı → atlandı
                     → kuyrukta → (profil sahibi dashboard'dan onaylarsa) başvuruluyor
                     → deneme (yalnızca --dry; sonra gerçek çalıştırmada başvuruluyor olabilir)
-                    → başvuruluyor → takıldı (neden kodlu; ör. soru, CAPTCHA, gönderim belirsiz)
+                    → başvuruluyor → takıldı (neden kodlu; ör. bilinmeyen soru, login, gönderim belirsiz. CAPTCHA, test ve para birimi §10'a göre kuyruğa döner)
                                    → başvuruldu → görüldü → mülakat → teklif
                                                          → red
                                                 → sessiz (30 gün yanıt yoksa)
 ```
 
-- `takıldı` sonsuz değildir: sebep çözülünce (`/jat-answer`, dashboard kararı) `kuyrukta`, `başvuruldu` veya `atlandı` olur.
+- `takıldı` sonsuz değildir: sebep çözülünce (`/jat-answer`, dashboard kararı) `kuyrukta`, `başvuruldu` veya `atlandı` olur. Otomatik başvuru eşiğini geçmiş bir ilan bilinmeyen soru yüzünden takıldıysa, cevap verilince tekrar `puanlandı (otomatik)` olur ve bir sonraki çalıştırmada onay beklemeden yeniden denenir (§7). `gönderim belirsiz`i yalnızca profil sahibi ya da "başvurunuz alındı" maili çözer.
 - `sessiz` her `/jat-run` ve mail senkronunda tarihe bakılarak otomatik verilir; sonra mail gelirse durum yine ilerler.
 - Mailden gelen ve durumu **geri** götürecek bir geçiş (ör. `mülakat` iken gelen geç bir "başvurunuz alındı") uygulanmaz, başvuruya not olarak eklenir.
 
