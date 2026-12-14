@@ -48,7 +48,7 @@ const EVENTS: TransitionEvent[] = [
   { actor: "agent", kind: "about_to_submit" },
   { actor: "agent", kind: "submitted" },
   { actor: "system", kind: "submit_interrupted" },
-  ...(["queued", "applied", "skipped"] as const).flatMap((to) => [
+  ...(["retry", "queued", "applied", "skipped"] as const).flatMap((to) => [
     { actor: "agent", kind: "resolve_block", to } as const,
     { actor: "user", kind: "resolve_block", to } as const,
   ]),
@@ -112,6 +112,8 @@ const EXPECTED_EDGES = [
   "applying -> blocked agent:stop",
   "applying -> queued agent:stop",
   "applying -> blocked system:submit_interrupted",
+  "blocked -> scored agent:resolve_block",
+  "blocked -> scored user:resolve_block",
   "blocked -> queued agent:resolve_block",
   "blocked -> skipped agent:resolve_block",
   "blocked -> skipped agent:skip",
@@ -427,6 +429,45 @@ describe("blocked resolution (RULES §11)", () => {
     expect(transition("blocked", { actor: "agent", kind: "resolve_block", to: "applied" }, q)).toEqual({
       ok: false,
       code: "USER_DECISION_REQUIRED",
+    });
+  });
+
+  it("retry of an auto item blocked on a question goes back to scored and the next real run may submit it (RULES §7)", () => {
+    const auto: TransitionContext = { ...q, decision: "auto" };
+    const r = transition("blocked", { actor: "agent", kind: "resolve_block", to: "retry" }, auto);
+    expect(r).toEqual({ ok: true, noop: false, to: "scored", statusReason: null });
+    expect(transition("scored", { actor: "agent", kind: "about_to_submit" }, { decision: "auto", mode: "real" })).toMatchObject({
+      ok: true,
+      to: "applying",
+    });
+    expect(transition("blocked", { actor: "user", kind: "resolve_block", to: "retry" }, auto)).toMatchObject({ to: "scored" });
+    expect(transition("scored", { actor: "agent", kind: "resolve_block", to: "retry" }, auto)).toEqual({ ok: true, noop: true });
+  });
+
+  it("retry of a queue-decision item goes back to queued and still needs the owner's approval", () => {
+    const queue: TransitionContext = { ...q, decision: "queue" };
+    expect(transition("blocked", { actor: "agent", kind: "resolve_block", to: "retry" }, queue)).toMatchObject({ to: "queued" });
+    expect(transition("queued", { actor: "agent", kind: "about_to_submit" }, { decision: "queue", mode: "real" })).toEqual({
+      ok: false,
+      code: "QUEUE_NOT_APPROVED",
+    });
+    expect(transition("blocked", { actor: "agent", kind: "resolve_block", to: "retry" }, q)).toEqual({
+      ok: false,
+      code: "DECISION_REQUIRED",
+    });
+  });
+
+  it("retry never applies to an uncertain submit, and the agent cannot resolve one at all", () => {
+    const uncertain: TransitionContext = { statusReason: "UNCERTAIN_SUBMIT", decision: "auto" };
+    for (const to of ["retry", "queued", "applied", "skipped"] as const) {
+      expect(transition("blocked", { actor: "agent", kind: "resolve_block", to }, uncertain), to).toEqual({
+        ok: false,
+        code: "USER_DECISION_REQUIRED",
+      });
+    }
+    expect(transition("blocked", { actor: "user", kind: "resolve_block", to: "retry" }, uncertain)).toEqual({
+      ok: false,
+      code: "ILLEGAL_TRANSITION",
     });
   });
 

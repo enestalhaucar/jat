@@ -11,7 +11,7 @@
  *                                              ─dry_prepared→ dry          (dry runs only)
  *   scored / queued(approved) / dry / applying ─stop→ blocked | queued     (RULES §10 decides which)
  *   applying ─submit_interrupted (run start)→ blocked(UNCERTAIN_SUBMIT)
- *   blocked ─resolve_block→ queued | applied | skipped
+ *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
  *   any non-terminal ─mark_suspicious→ suspicious
  *
@@ -109,7 +109,15 @@ export type TransitionEvent =
   /** `run start` found a row left in `applying` by an interrupted run (see onRunStart). */
   | { actor: "system"; kind: "submit_interrupted" }
   /** Ends a `blocked` row (RULES §11): `/jat-answer` (agent, on the owner's chat answer) or the dashboard. */
-  | { actor: "agent" | "user"; kind: "resolve_block"; to: "queued" | "applied" | "skipped" }
+  | {
+      actor: "agent" | "user";
+      kind: "resolve_block";
+      /**
+       * `retry`: the cause is fixed (RULES §7, e.g. the missing answer is now in answers.yaml);
+       * → `scored` when ctx.decision is auto, else `queued`. Never for UNCERTAIN_SUBMIT.
+       */
+      to: "retry" | "queued" | "applied" | "skipped";
+    }
   /** A manual change on the dashboard. */
   | { actor: "user"; kind: "user_set"; status: ApplicationStatus }
   /** A classified mail matched to this application (RULES §12.3). */
@@ -434,10 +442,22 @@ export function transition(
     }
 
     case "resolve_block": {
-      if (current !== "blocked") return current === event.to ? noop() : fail("NOT_BLOCKED");
+      if (current !== "blocked") {
+        const repeated = event.to === "retry" ? current === "scored" || current === "queued" : current === event.to;
+        return repeated ? noop() : fail("NOT_BLOCKED");
+      }
       // RULES §8: an uncertain submit is never retried or settled by the agent.
       if (event.actor !== "user" && (event.to === "applied" || ctx.statusReason === UNCERTAIN_SUBMIT)) {
         return fail("USER_DECISION_REQUIRED");
+      }
+      if (event.to === "retry") {
+        // Even the owner picks queued / applied / skipped explicitly for an uncertain submit.
+        if (ctx.statusReason === UNCERTAIN_SUBMIT) return fail("ILLEGAL_TRANSITION");
+        if (ctx.decision === undefined) return fail("DECISION_REQUIRED");
+        // RULES §7: the cause is fixed (e.g. the answer is in answers.yaml) → retried. An auto
+        // decision goes back to scored and is retried by the next real run without a queue
+        // approval; anything else goes back to the queue and still needs the owner's approval.
+        return move(ctx.decision === "auto" ? "scored" : "queued");
       }
       return move(event.to, event.to === "skipped" ? "USER_SKIPPED" : null);
     }
