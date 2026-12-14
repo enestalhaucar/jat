@@ -261,9 +261,17 @@ describe("decide: a null field → unknown → queue, for each filter", () => {
   });
 
   it("the role filter queues an unmatched title (ROLE_UNMATCHED)", () => {
-    expect(run(makeJob({ title: "Java Developer", role_family: null }))).toMatchObject({
+    expect(run(makeJob({ title: "Ruby Developer", role_family: null }))).toMatchObject({
       outcome: "queue",
       codes: ["ROLE_UNMATCHED"],
+    });
+  });
+
+  it('"Senior Java Developer" without role_family is auto-applied; "iOS Developer" with an iOS stack is skipped', () => {
+    expect(run(makeJob({ title: "Senior Java Developer", role_family: null, seniority_label: null })).outcome).toBe("auto");
+    expect(run(makeJob({ title: "iOS Developer", role_family: null, tech_stack: ["Swift", "iOS"] }))).toMatchObject({
+      outcome: "skip",
+      codes: ["TECH_NO_OVERLAP"],
     });
   });
 });

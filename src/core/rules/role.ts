@@ -57,6 +57,32 @@ function roleMatches(role: string, titleKey: string | null, familyKey: string | 
   return familyKey === r || (core !== "" && familyKey === core);
 }
 
+/** Seniority and generic area words skipped when reading the tech word of "<tech> Developer". */
+const TECH_TITLE_SKIP = new Set([
+  "senior", "sr", "junior", "jr", "mid", "lead", "staff", "principal", "kidemli", "kd",
+  "backend", "frontend", "fullstack", "software",
+]);
+
+/**
+ * The tech part of a "<tech> Developer/Engineer/Geliştirici/Mühendis" title, in roleKey form:
+ * "Senior Java Developer" → "java", "Node.js Backend Developer" → "node js". Null when the title
+ * has no role noun or nothing but seniority/area words before it.
+ */
+export function titleTech(titleKey: string): string | null {
+  const tokens = titleKey.split(" ");
+  const nounAt = tokens.indexOf("dev");
+  if (nounAt <= 0) return null;
+  const tech = tokens.slice(0, nounAt).filter((t) => !TECH_TITLE_SKIP.has(t));
+  return tech.length > 0 ? tech.join(" ") : null;
+}
+
+/** The profile technology the title's tech word names, if any. */
+function titleTechIn(tech: string | null, list: readonly string[]): string | undefined {
+  if (tech === null) return undefined;
+  const key = techKey(tech);
+  return list.find((t) => techMatches(key, techKey(t)));
+}
+
 export function roleFilter(job: Pick<ExtractedJob, "title" | "role_family">, profile: Profile): FilterResult {
   const titleKey = job.title?.trim() ? roleKey(job.title) : null;
   const familyKey = job.role_family?.trim() ? roleKey(job.role_family) : null;
@@ -71,8 +97,14 @@ export function roleFilter(job: Pick<ExtractedJob, "title" | "role_family">, pro
 
   const primary = profile.roles.primary.find((r) => roleMatches(r, titleKey, familyKey));
   if (primary !== undefined) return pass("role", "ROLE_PRIMARY", primary);
+  // "<tech> Developer": a tech.core word counts as the primary family, a tech.familiar word as secondary.
+  const tech = titleKey === null ? null : titleTech(titleKey);
+  const core = titleTechIn(tech, profile.tech.core);
+  if (core !== undefined) return pass("role", "ROLE_PRIMARY", `${core} (tech.core)`);
   const secondary = profile.roles.secondary.find((r) => roleMatches(r, titleKey, familyKey));
   if (secondary !== undefined) return pass("role", "ROLE_SECONDARY", secondary);
+  const familiar = titleTechIn(tech, profile.tech.familiar);
+  if (familiar !== undefined) return pass("role", "ROLE_SECONDARY", `${familiar} (tech.familiar)`);
   return unknown("role", "ROLE_UNMATCHED", job.title ?? job.role_family ?? undefined);
 }
 

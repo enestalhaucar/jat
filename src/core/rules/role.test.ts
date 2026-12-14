@@ -37,11 +37,52 @@ describe("roleFilter", () => {
   });
 
   it("role_family matches a role by its core word", () => {
-    expect(roleFilter(makeJob({ title: "Java Developer", role_family: "backend" }), profile).code).toBe("ROLE_PRIMARY");
+    expect(roleFilter(makeJob({ title: "Ruby Developer", role_family: "backend" }), profile).code).toBe("ROLE_PRIMARY");
+  });
+
+  it('"Senior Java Developer" with role_family null → primary (Java in tech.core)', () => {
+    expect(roleFilter(makeJob({ title: "Senior Java Developer", role_family: null }), profile)).toMatchObject({
+      result: "pass",
+      code: "ROLE_PRIMARY",
+      detail: "Java (tech.core)",
+    });
+    expect(roleFilter(makeJob({ title: "PostgreSQL Mühendisi", role_family: null }), profile).code).toBe("ROLE_PRIMARY");
+    expect(roleFilter(makeJob({ title: "Spring Boot Geliştirici", role_family: null }), profile).code).toBe("ROLE_PRIMARY");
+  });
+
+  it('"Kotlin Developer" with Kotlin only in tech.familiar → secondary', () => {
+    const p = makeProfile({ tech: { familiar: ["Kotlin"] } });
+    expect(roleFilter(makeJob({ title: "Kotlin Developer", role_family: null }), p)).toMatchObject({
+      result: "pass",
+      code: "ROLE_SECONDARY",
+      detail: "Kotlin (tech.familiar)",
+    });
+  });
+
+  it('"Node.js Backend Developer" and "Golang Engineer" read the tech word', () => {
+    const p = makeProfile({ roles: { primary: ["API Developer"], secondary: [] }, tech: { core: ["Node.js"], familiar: ["Go"] } });
+    expect(roleFilter(makeJob({ title: "Node.js Backend Developer", role_family: null }), p).code).toBe("ROLE_PRIMARY");
+    expect(roleFilter(makeJob({ title: "Golang Engineer", role_family: null }), p).code).toBe("ROLE_SECONDARY");
+  });
+
+  it('"iOS Developer" for a Java backend profile does not pass', () => {
+    expect(roleFilter(makeJob({ title: "iOS Developer", role_family: null }), profile)).toMatchObject({
+      result: "unknown",
+      code: "ROLE_UNMATCHED",
+    });
+  });
+
+  it("excluded roles still win over a tech.core title", () => {
+    const p = makeProfile({ roles: { excluded: ["Java Developer"] } });
+    expect(roleFilter(makeJob({ title: "Senior Java Developer", role_family: null }), p).code).toBe("ROLE_EXCLUDED");
+  });
+
+  it("a title with only seniority words before the noun does not match by tech", () => {
+    expect(roleFilter(makeJob({ title: "Senior Developer", role_family: null }), profile).code).toBe("ROLE_UNMATCHED");
   });
 
   it("a title matching no target role is queued, not skipped", () => {
-    expect(roleFilter(makeJob({ title: "Java Developer", role_family: null }), profile)).toMatchObject({
+    expect(roleFilter(makeJob({ title: "Ruby Developer", role_family: null }), profile)).toMatchObject({
       result: "unknown",
       code: "ROLE_UNMATCHED",
     });
