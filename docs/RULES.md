@@ -117,7 +117,7 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 
 Her site profilde ayrı ayrı açılıp kapatılır.
 
-**Tarayıcı:** başvurular Claude masaüstü uygulamasının **yerleşik tarayıcısında** yapılır. Chrome gerekmez. Profil sahibi sitelere bir kere bu tarayıcıda kendisi giriş yapar, oturumlar kalıcıdır. JAT bu yüzden masaüstü uygulamasının Code sekmesinde çalıştırılır. Çalıştırma sırasında tarayıcı paneli açık tutulur.
+**Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda uyarlanmış CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
 
 ---
 
@@ -305,7 +305,7 @@ Her başvuru için `data/<profil>/applications/<tarih>-<şirket>-<id>/` klasör�
 - `cv.pdf` ve `cv.tex`: gönderilen CV
 - `cover.md`: ön yazı (varsa)
 - `answers.json`: forma verilen tüm cevaplar
-- `confirmation.png`: gönderim sonrası onay ekranının görüntüsü
+- `confirmation.png`: gönderim sonrası onay ekranının görüntüsü (Claude in Chrome ekran görüntüsü, diske kaydedilip başvuru klasörüne kopyalanır)
 
 Tüm durumlar ve geçişler `data/jat.db` (SQLite) içinde tutulur. Dashboard bu veritabanını okur.
 

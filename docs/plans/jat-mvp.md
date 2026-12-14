@@ -92,13 +92,13 @@ Dashboard aynı `io/` katmanını kullanır ve mutasyonları server action'larla
 | Karar | Neden | Alternatif |
 |---|---|---|
 | **(K2'de Enes onayı)** SQLite sürücüsü `node:sqlite` (Node ≥ 22.13), ORM yok: düz SQL migration'lar + tipli repository fonksiyonları. P1 Next build'de çalıştığını kanıtlar; çalışmazsa `better-sqlite3` | Arkadaşların makinesinde native derleme olmaz (Node 26 için better-sqlite3 prebuilt'i olmayabilir); 8 tablo için ORM gereksiz | Brief ve karttaki better-sqlite3 + Drizzle |
-| Dashboard yalnızca `Host` başlığı `127.0.0.1:<port>` veya `localhost:<port>` olan istekleri kabul eder (middleware) | Yerleşik tarayıcı güvenilmeyen ilan sayfalarını açar; DNS rebinding ile bir sayfa yerel dashboard'a istek atıp ayarları değiştirebilir veya CV çekebilir | Yalnızca Origin kontrolü (yetmez) |
+| Dashboard yalnızca `Host` başlığı `127.0.0.1:<port>` veya `localhost:<port>` olan istekleri kabul eder (middleware) | Ajanın tarayıcısı güvenilmeyen ilan sayfalarını açar; DNS rebinding ile bir sayfa yerel dashboard'a istek atıp ayarları değiştirebilir veya CV çekebilir | Yalnızca Origin kontrolü (yetmez) |
 | CLI komutları `src/cli/commands/*.ts` altında, her dosya kendini kaydeder (statik index üretilmez, dosyalar okunup içe aktarılır) | Paralel kollar aynı index dosyasında çakışmaz | Elle yazılan index |
 | Dashboard sayfaları `force-dynamic`; ön kontrol dashboard'da önbellekten gösterilir (son `jat preflight` sonucu `kv`'de), tectonic ve IMAP her render'da çalışmaz | Build anında DB okunmaz, sayfa hızlı açılır | Her render'da canlı kontrol |
 | Kollar `.talha/` dosyalarına yazmaz; karar ve komutları dönüş özetinde verir, orkestratör ana repodaki `.talha/`'ya işler | `.talha/` git'te yok, worktree silinince kaybolur | — |
 | Tek paket (workspace yok); CLI `tsx` ile | Küçük proje, tek `pnpm install` | pnpm workspace |
 | UI: Tailwind + birkaç elle yazılmış bileşen, tasarım kapısı (K3) yok | Yerel, tek kullanıcılı araç; işlev öncelikli | talha-design ile tasarım |
-| Onay kanıtı: P2'ye göre `confirmation.png` veya `confirmation.txt` (sayfa metni + URL + zaman) | Yerleşik tarayıcının ekran görüntüsü diske yazılabiliyor mu belli değil | — |
+| Tarayıcı: Claude in Chrome; onay kanıtı `confirmation.png` (`save_to_disk`) | P2: yerleşik tarayıcı dosya yükleyemiyor, Chrome `file_upload` ile yüklüyor (Enes, 2026-12-14) | Yerleşik tarayıcı + elle CV seçimi; Playwright |
 | İş takibi `.talha/` dışında yalnızca `docs/plans/` repoda | Kollar worktree'de planı görebilsin; `.talha/` repoya girmez | — |
 
 ## 2. Adımlar
@@ -106,7 +106,7 @@ Dashboard aynı `io/` katmanını kullanır ve mutasyonları server action'larla
 Etiketler:
 - `[opus]` → talha-architect
 - `[sonnet]` → talha-builder
-- `[main]` → orkestratör ana oturumda yapar (yerleşik tarayıcı ve Enes'in oturumları gerekir)
+- `[main]` → orkestratör ana oturumda yapar (Claude in Chrome ve Enes'in site oturumları gerekir)
 
 Kollar `.talha/` dosyalarına yazmaz. Kararları ve komutları dönüş özetinde verir, orkestratör işler.
 
@@ -124,7 +124,7 @@ Kollar `.talha/` dosyalarına yazmaz. Kararları ve komutları dönüş özetind
     - `pnpm jat doctor` JSON `{ok:true}` döner
     - Dönüşte gerçek unit, lint ve build komutları ve süreleri var
   - Bağımlılık: — · Alan: infra
-- [ ] **P2 [main] Tarayıcı yetenek keşfi + RULES güncellemesi**
+- [x] **P2 [main] Tarayıcı yetenek keşfi + RULES güncellemesi** (664dd87; sonuç: Claude in Chrome)
   - Dosyalar: `src/app/dev/upload-test/page.tsx` (yalnızca development), `docs/sites/_capabilities.md`, `docs/RULES.md` §13
   - Cevaplanacak üç soru:
     1. Yerleşik tarayıcıda file input'a yerel PDF yüklenebiliyor mu?
@@ -314,7 +314,7 @@ Kollar `.talha/` dosyalarına yazmaz. Kararları ve komutları dönüş özetind
     - Skill'lerde geçen her `pnpm jat …` CLI'da var (test)
     - Skill'lerde `.env` okuma veya YAML'ı elle düzenleme talimatı yok (test)
   - Bağımlılık: P2, P3, P9b, P10 · Alan: skills
-- [ ] **P12 [main] Site el kitapları** (yerleşik tarayıcıda, Enes'in oturumlarıyla, yalnızca okuma, gönderim yok)
+- [ ] **P12 [main] Site el kitapları** (Claude in Chrome'da, Enes'in oturumlarıyla, yalnızca okuma, gönderim yok)
   - Dosyalar: `docs/sites/{_common,indeed,glassdoor,kariyer-net,linkedin,greenhouse,lever,workday,ashby}.md`
   - Her el kitabında: arama URL kalıbı, listeden alan okuma, başvuru akışı, CV yükleme yeri, durma işaretleri, doğrulama tarihi
   - Kabul:
@@ -389,7 +389,7 @@ Kollar `.talha/` dosyalarına yazmaz. Kararları ve komutları dönüş özetind
   - README adımları:
     - `brew install tectonic` + `pnpm jat doctor --warm`
     - Gmail uygulama şifresi
-    - Yerleşik tarayıcıda giriş
+    - Chrome'da giriş ve Claude in Chrome eklentisi
     - Ön kontrol
   - Kabul: `scripts/smoke-clone.sh` klonlar, kurar ve `preflight example`'ın kırmızı döndüğünü doğrular
   - Bağımlılık: P11, P17, P18 · Alan: docs

@@ -30,7 +30,7 @@ Başarı şöyle ölçülür:
    3. Claude Code'da `/jat-setup <isim>`: CV'den deneyim yılını, rolleri ve teknolojileri çıkarır, zorunlu alanları sorar
    4. `pnpm jat preflight <isim>` yeşil olur
    5. İş e-postası bağlantısı: `profiles/<isim>/.env` içine IMAP bilgileri (uygulama şifresi), `pnpm jat mail test` yeşil
-   6. Claude masaüstü uygulamasının yerleşik tarayıcısında sitelere elle giriş
+   6. Chrome'da sitelere elle giriş, Claude in Chrome eklentisini bağlama
 2. **Günlük çalıştırma (`/jat-run <isim> …`):**
    1. Ön kontrol (kırmızıysa dur)
    2. İş e-postasını senkronla ve yeni mailleri işle (akış 7)
@@ -96,7 +96,7 @@ Başarı şöyle ölçülür:
 ## Entegrasyonlar
 
 - **Claude Code** (abonelik): proje skill'leri `.claude/skills/jat-*`, ajan komutları `pnpm jat …` CLI'ını çağırır
-- **Tarayıcı:** Claude masaüstü uygulamasının yerleşik tarayıcısı (`mcp__Claude_Browser__*`). Chrome gerekmez, oturumlar uygulamada kalıcıdır. JAT bu yüzden Claude masaüstü uygulamasının Code sekmesinde çalışır, terminaldeki `claude` ile değil. Site el kitapları araçtan bağımsız yazılır, gerekirse yedek yol eklenebilir.
+- **Tarayıcı:** Claude in Chrome (`mcp__claude-in-chrome__*`): kullanıcının Chrome'unda ayrı sekme grubu, CV için `file_upload`, ekran görüntüsü `save_to_disk`. Yerleşik tarayıcı dosya yükleyemediği için kullanılmaz (`docs/sites/_capabilities.md`). Site el kitapları araçtan bağımsız yazılır.
 - **E-posta:** IMAP (salt okunur), `imapflow`. Kimlik bilgisi `profiles/<isim>/.env` içinde (gitignored), yalnızca CLI okur; ajan bu dosyayı açmaz, şifreyi görmez. Gmail için uygulama şifresi (2 adımlı doğrulama gerekir).
 - **tectonic:** LaTeX → PDF. Sayfa sayısı PDF'ten okunur.
 - **SQLite:** `better-sqlite3` + Drizzle
@@ -105,7 +105,7 @@ Başarı şöyle ölçülür:
 ## Kısıtlar
 
 - TypeScript, Next.js (App Router), pnpm 10 sabit (`packageManager`), Node 22+
-- Yalnızca yerel, Claude masaüstü uygulamasıyla (macOS ve Windows). MVP macOS'ta doğrulanır.
+- Yalnızca yerel; Claude Code + Chrome + Claude in Chrome. MVP macOS'ta doğrulanır.
 - Kişisel veri git'e girmez. Kollar ve testler yalnızca `profiles/example` ve fixture kullanır.
 - CV ve ön yazı İngilizce. Dashboard ve dokümanlar Türkçe.
 - **Kararlar kodda, yorum ajanda.** Zorunlu filtreler, kara liste, tekrar kontrolü, limitler, maaş seçimi ve ön kontrol deterministik koddur ve test edilir. Ajan yalnızca ilandan alan çıkarır (gereken yıl, remote kısıtı, dil, teknoloji), puan verir, CV'yi uyarlar ve formu doldurur.
@@ -130,13 +130,13 @@ Başarı şöyle ölçülür:
 - M13 README, CLAUDE.md ve RULES.md'nin koda göre güncellenmesi, kurulum adımlarının temiz bir klonda doğrulanması
 - M14 Güvenlik: commit öncesi kişisel veri kontrolü (git hook veya `pnpm jat doctor`), ilan ve mail metnini talimat saymama kuralı skill'lerde
 - M15 İş e-postası: `mail test`, `mail sync`, sınıflama + eşleştirme + otomatik durum geçişi, `/jat-mail`, dashboard Gelen kutusu; e-posta bağlantısı ön kontrolde zorunlu
-- M16 Tarayıcı keşfi (ilk adım): yerleşik tarayıcıda gerçek bir başvuru formuna CV dosyası yüklenebildiğini kanıtla. Yüklenemiyorsa yedek yolu seç (bkz. Riskler)
+- M16 Tarayıcı keşfi (ilk adım): CV dosyası yüklenebilen tarayıcıyı kanıtla. Sonuç (2026-12-14): yerleşik tarayıcı yükleyemiyor, Claude in Chrome yüklüyor → Chrome
 
 **Should**
 
 - S1 Kuyruk onayı dashboard'dan (akış 5)
 - S2 Basit istatistik: site ve rol başına başvuru ve dönüş sayısı
-- S3 İkinci tarayıcı yolu (Claude in Chrome veya Playwright MCP) ve seçim ayarı
+- S3 İkinci tarayıcı yolu (Playwright MCP, Chrome'suz makineler için) ve seçim ayarı
 
 **Could**
 
@@ -148,7 +148,6 @@ Başarı şöyle ölçülür:
 - Claude API, sunucuda/bulutta çalışma, çok kullanıcılı sunucu
 - CAPTCHA çözme, stealth, parmak izi taklidi
 - Mail gönderme ve takip mesajları
-- Terminal `claude` ile çalışma (yerleşik tarayıcı yalnızca masaüstü uygulamasında var)
 
 ## Değerlendirme
 
@@ -166,8 +165,7 @@ Başarı şöyle ölçülür:
 | Site arayüzleri değişir | Başvuru takılır | Akış kodda değil, el kitaplarında ve ajanda. Takılınca `takıldı` + not. El kitabı güncellenir |
 | Bot koruması / LinkedIn hesap kısıtı | Site kullanılamaz | Düşük hız, gerçek oturum, LinkedIn varsayılan kapalı, engelde site o gün kapanır |
 | Claude Code'da `sleep` engelli olabilir | Bekleme yapılamaz | `pnpm jat wait` Node içinde bekler. İskelet adımında denenir, olmazsa beklemeyi başvuru hazırlığıyla doldur |
-| **Yerleşik tarayıcıda dosya yükleme aracı görünmüyor** | CV yüklenemezse başvuru yapılamaz | M16 ilk adımda dener. Olmazsa CV yükleme için yedek yol (Claude in Chrome `file_upload` veya Playwright MCP), geri kalan akış yerleşik tarayıcıda |
-| Yerleşik tarayıcı paneli gizliyken arka plan sayfası gibi çalışır | Bazı siteler yavaşlar | Çalıştırma sırasında panel açık tutulur, README'de yazılır |
+| Claude in Chrome kullanıcının Chrome'unu paylaşır | Kullanıcının sekmeleriyle karışma | JAT yalnızca kendi sekme grubunda çalışır, işi bitince sekmelerini kapatır |
 | IMAP uygulama şifresi desteği sağlayıcıya bağlı | Mail bağlanamaz | Önerilen sağlayıcı Gmail (2 adımlı doğrulama + uygulama şifresi). Outlook kişisel hesaplar IMAP'te yalnızca OAuth destekler, MVP dışı |
 | Mail içeriğinden talimat enjeksiyonu | Yanlış işlem | Mail metni veri; ajan mailden link tıklamaz, kod/şifre kullanmaz, yalnızca sınıflar |
 | Uydurma (CV / form) | Güven kaybı | M8 uydurma kontrolü, evet/hayır sorularında CV'ye bağlılık kuralı |
@@ -179,7 +177,7 @@ Başarı şöyle ölçülür:
 ## Açık sorular
 
 Kapananlar (2026-12-14, Enes):
-- Tarayıcı → Claude masaüstü uygulamasının yerleşik tarayıcısı (Chrome olmayan makineler için de).
+- Tarayıcı → önce yerleşik tarayıcı seçildi; P2'de dosya yükleyemediği görülünce Claude in Chrome (Enes, 2026-12-14).
 - Repo → private. Remote, Enes isteyince kişisel hesapta açılır.
 - Test profili → Enes'in kendi profili ve CV'si (gitignored).
 - İş e-postası → MVP'ye girdi (M15).
@@ -196,7 +194,7 @@ Açık soru kalmadı.
 | R1 ad JAT | M1 |
 | R2 abonelik, API yok | Kısıtlar, M9 |
 | R3 paylaşılabilir repo, çok profil, dokümanlar | M2, M11 profil seçici, M13 |
-| R4 tarayıcı oturumu | M9, M10, M16 (yerleşik tarayıcı) |
+| R4 tarayıcı oturumu | M9, M10, M16 (Claude in Chrome) |
 | R5 localhost dashboard | M11 |
 | R6 CV uyarlama | M8 |
 | R7 kara liste | M4, M11 |
@@ -216,7 +214,7 @@ Açık soru kalmadı.
 | R21 İngilizce CV/ön yazı | M8 |
 | R22 zorunlu alanlar | M3 |
 | R23 stack, mod, repo | Kısıtlar, kart |
-| R24 yerleşik tarayıcı | Entegrasyonlar, M16 |
+| R24 tarayıcı (yerleşik → Chrome) | Entegrasyonlar, M16 |
 | R25 private repo | Kart |
 | R26 test profili Enes | Değerlendirme 4 |
 | R27 iş e-postası: hepsini okur, redleri görür | M15, akış 7 |
