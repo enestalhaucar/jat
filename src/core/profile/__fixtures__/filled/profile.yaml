@@ -1,0 +1,59 @@
+# Test fixture: a fully filled, fictional profile that passes preflight. Not a real person.
+
+name: "Deniz Kaya"
+email: "deniz.kaya.jobs@mail.test"
+phone: "+90 532 000 11 22"
+city: "İzmir"
+linkedin: ""
+github: "https://github.com/deniz-kaya-test"
+
+current_employer: "Örnek Yazılım Ltd."
+
+roles:
+  primary: ["Backend Engineer"]
+  secondary: ["Software Engineer"]
+  excluded: ["Stajyer"]
+
+tech:
+  core: ["Go", "PostgreSQL"]
+  familiar: ["Docker"]
+
+experience:
+  years: 4
+  stretch_up: 2
+  stretch_down: 2
+
+location:
+  remote: anywhere
+  onsite_countries: ["TR"]
+  onsite_cities: ["İzmir"]
+  relocation: false
+  timezone_max_offset: 3
+
+work_authorization: ["TR"]
+
+languages:
+  cv: "en"
+  apply_in: ["tr", "en"]
+
+salary:
+  TRY: { net: 120000, gross: 165000 }
+  USD: { net: 45000, gross: 60000 }
+  EUR: { net: 42000, gross: 56000 }
+
+sites:
+  linkedin: false
+  indeed: true
+  glassdoor: false
+  kariyer_net: true
+  company_ats: false
+
+thresholds:
+  auto_apply: 75
+  review: 60
+
+limits:
+  daily_total: 10
+  per_site_per_day: { linkedin: 5, default: 8 }
+  per_company_per_day: 1
+  same_site_delay_minutes: [3, 7]
