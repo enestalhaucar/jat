@@ -1,0 +1,61 @@
+# JAT örnek profil. Kopyala: cp -r profiles/example profiles/<isim>
+# Alanların anlamı için: docs/RULES.md
+# Zorunlu alanlar (RULES.md §2.1) doldurulmadan /jat-run çalışmaz.
+
+name: "Ad Soyad"
+email: "adsoyad.jobs@gmail.com"   # ZORUNLU: sadece iş için açılmış e-posta (RULES §12)
+phone: "+90 5xx xxx xx xx"
+city: "İstanbul"
+linkedin: "https://www.linkedin.com/in/ornek"
+github: "https://github.com/ornek"
+
+current_employer: "Şu Anki Şirket A.Ş."   # ZORUNLU. Çalışmıyorsan: none. Otomatik olarak şirket kara listesine girer
+
+roles:
+  primary: ["Backend Developer", "Backend Engineer"]
+  secondary: ["Software Engineer", "Full Stack Developer", "Platform Engineer"]
+  excluded: ["Manuel QA", "Teknik Destek", "Satış Mühendisi", "Proje Yöneticisi", "Stajyer"]
+
+tech:                       # /jat-setup bu listeyi CV'den çıkarır
+  core: ["Java", "Spring Boot", "PostgreSQL"]
+  familiar: ["Docker", "Kubernetes", "Kafka"]
+
+experience:
+  years: 3                  # CV'den hesaplanır, düzeltebilirsin
+  stretch_up: 2             # 3 yıl → 5 yıla kadar isteyen ilanlar
+  stretch_down: 2
+
+location:
+  remote: anywhere          # her yer (çalışma izni kuralı geçerli)
+  onsite_countries: ["TR"]
+  onsite_cities: []         # boşsa Türkiye'nin her yeri
+  relocation: false
+  timezone_max_offset: 4    # saat; remote ilanda zorunlu mesai için
+
+work_authorization: ["TR"]
+
+languages:
+  cv: "en"                  # CV ve ön yazı her zaman İngilizce
+  apply_in: ["tr", "en"]    # dashboard > Ayarlar'dan değiştirilir
+
+salary:                     # ZORUNLU: hepsi doldurulmadan sistem çalışmaz
+  TRY: { net: 0, gross: 0 } # aylık
+  USD: { net: 0, gross: 0 } # yıllık
+  EUR: { net: 0, gross: 0 } # yıllık
+
+sites:
+  linkedin: false
+  indeed: true
+  glassdoor: true
+  kariyer_net: true
+  company_ats: true
+
+thresholds:
+  auto_apply: 70
+  review: 55
+
+limits:
+  daily_total: 15
+  per_site_per_day: { linkedin: 8, default: 10 }
+  per_company_per_day: 2
+  same_site_delay_minutes: [2, 6]

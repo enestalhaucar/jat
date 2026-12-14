@@ -1,0 +1,15 @@
+# Form cevap bankası. Bilinmeyen sorular /jat-answer ile buraya eklenir.
+
+notice_period: "1 ay"
+military_service: "Tamamlandı"        # Tamamlandı / Muaf / Tecilli / —
+driving_license: "B"
+willing_to_relocate: false
+requires_visa_sponsorship: false
+earliest_start_date: "İhbar süresi sonrası"
+
+demographics:                          # isteğe bağlı sorular
+  gender: "Belirtmek istemiyorum"
+  ethnicity: "Belirtmek istemiyorum"
+  disability: "Belirtmek istemiyorum"
+
+custom: []                             # - question: "..."  answer: "..."

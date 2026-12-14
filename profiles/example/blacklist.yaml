@@ -1,0 +1,8 @@
+# Bu şirketlerin hiçbir ilanına başvurulmaz (current_employer otomatik eklenir)
+companies: []
+
+# Bu ilanlara başvurulmaz (red gelenler otomatik eklenir)
+jobs: []        # - url: "..."  reason: "red"
+
+# Başlıkta veya metinde geçerse ilan atlanır
+keywords: ["staj", "intern", "komisyonlu", "ücretli eğitim"]
