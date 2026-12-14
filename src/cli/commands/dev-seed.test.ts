@@ -83,8 +83,7 @@ describe("dev seed guard", () => {
   it("the CLI refuses without JAT_DB when the data dir is not the default", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "jat-seed-guard-"));
     try {
-      const env = { ...process.env, JAT_DATA_DIR: dir };
-      delete env.JAT_DB;
+      const env: NodeJS.ProcessEnv = { ...process.env, JAT_DB: "", JAT_DATA_DIR: dir }; // empty = unset
       const r = spawnSync(path.resolve("node_modules/.bin/tsx"), [path.resolve("src/cli/index.ts"), "dev", "seed", "--scenario", "empty"], {
         encoding: "utf8",
         env,
