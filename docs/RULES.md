@@ -185,6 +185,10 @@ Ek kurallar:
   `/jat-run enes — bugün en fazla 15 başvuru, kriterlere uyanlara başvur ve gönder`
 - **Bu başlatma komutu, o çalıştırma için gönderme onayıdır.** §3'teki filtrelerden geçen ve `auto_apply` eşiğini aşan ilanlar tek tek sorulmadan gönderilir.
 - Claude onayı yalnızca sohbetten alır. Dashboard ayarları ve profil dosyaları kriterleri tanımlar ama tek başlarına "gönder" onayı sayılmaz.
+- **Kuyruk onayı:** kuyruktaki bir ilanı yalnızca profil sahibi dashboard'dan "onaylandı" yapabilir; Claude bu işareti koyamaz. Onaylanan ilanlara, başlatma komutu bunları açıkça kapsıyorsa başvurulur (ör. "…kuyrukta onayladıklarımı da gönder"). Kapsamıyorsa Claude onları özette listeler ve göndermez.
+- **Deneme modu (`--dry`):** her şey hazırlanır (CV, ön yazı, doldurulmuş form), yalnızca "gönder"e basılmaz. Deneme başvuruları `deneme` durumunda kalır, günlük limite sayılmaz ve "başvurulmuş" sayılmaz. Sonraki gerçek çalıştırma aynı ilana başvurabilir (CV yeniden hazırlanır).
+- **Yarıda kalan gönderim:** gönder butonuna basıldıktan sonra kayıt tamamlanamadan çalıştırma kesilirse (ör. kullanım limiti), başvuru bir sonraki çalıştırmada `takıldı (gönderim belirsiz)` olur ve **otomatik tekrar denenmez**. İş e-postasına "başvurunuz alındı" maili gelirse `başvuruldu` olur; gelmezse profil sahibi dashboard'dan karar verir.
+- İş e-postası çalıştırma başında senkronlanamazsa çalıştırma başlamaz.
 - Çalıştırma arka planda sürer. Profil sahibi bu sırada bilgisayarda çalışmaya devam edebilir.
 - Çalıştırma şu durumlarda biter:
   - Günlük limit doldu
@@ -237,12 +241,17 @@ Aşağıdaki durumlarda başvuru gönderilmez. İlan `takıldı` veya `kuyrukta`
 
 ```
 bulundu → puanlandı → atlandı
-                    → kuyrukta → (profil sahibi onaylarsa) başvuruluyor
-                    → başvuruluyor → takıldı
+                    → kuyrukta → (profil sahibi dashboard'dan onaylarsa) başvuruluyor
+                    → deneme (yalnızca --dry; sonra gerçek çalıştırmada başvuruluyor olabilir)
+                    → başvuruluyor → takıldı (neden kodlu; ör. soru, CAPTCHA, gönderim belirsiz)
                                    → başvuruldu → görüldü → mülakat → teklif
                                                          → red
                                                 → sessiz (30 gün yanıt yoksa)
 ```
+
+- `takıldı` sonsuz değildir: sebep çözülünce (`/jat-answer`, dashboard kararı) `kuyrukta`, `başvuruldu` veya `atlandı` olur.
+- `sessiz` her `/jat-run` ve mail senkronunda tarihe bakılarak otomatik verilir; sonra mail gelirse durum yine ilerler.
+- Mailden gelen ve durumu **geri** götürecek bir geçiş (ör. `mülakat` iken gelen geç bir "başvurunuz alındı") uygulanmaz, başvuruya not olarak eklenir.
 
 - `red` → ilan, ilan kara listesine eklenir (§5).
 - `şüpheli` her aşamada verilebilir.
