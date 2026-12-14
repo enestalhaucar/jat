@@ -1,0 +1,362 @@
+# Known technology terms for the fabrication check (src/core/cv/fabrication.ts).
+# A term in a tailored CV or cover letter that the master CV does not contain is an error.
+#
+# Format: one term per line; a line that starts with "#" is a comment (no inline comments: C#).
+#   - Matching is case-insensitive and whole-word ("Java" does not match "JavaScript").
+#   - "A | B" are aliases of one term: the master containing any of them allows all of them.
+#   - A leading "=" makes that alias case-sensitive (for words that are also plain English).
+#   - Spaces inside a term match any run of spaces.
+
+# Languages
+Java
+JavaScript | JS
+TypeScript | =TS
+Python
+=Go | Golang
+=Rust
+Kotlin
+=Swift
+Objective-C
+C++
+C#
+=Ruby
+PHP
+Scala
+=Elixir
+Erlang
+Haskell
+Clojure
+=Dart
+Lua
+Perl
+MATLAB
+=Groovy
+F#
+Visual Basic | VB.NET
+COBOL
+Fortran
+Solidity
+Zig
+=Bash
+Shell scripting
+PowerShell
+SQL
+PL/SQL
+T-SQL
+HTML | HTML5
+CSS | CSS3
+=Sass | SCSS
+Less CSS
+WebAssembly | Wasm
+
+# JVM and backend frameworks
+Spring Boot
+=Spring
+Spring MVC
+Spring Data JPA
+Spring Security
+Spring Cloud
+Spring Batch
+Spring WebFlux | WebFlux
+Hibernate
+JPA
+Jakarta EE | Java EE | J2EE
+Quarkus
+Micronaut
+Vert.x
+Dropwizard
+Ktor
+Akka
+Play Framework
+=Maven
+Gradle
+JUnit
+TestNG
+Mockito
+Testcontainers
+Lombok
+MapStruct
+Flyway
+Liquibase
+=Jackson
+Netty
+Tomcat
+=Jetty
+WildFly
+JBoss
+
+# Node / web backend
+Node.js | NodeJS | =Node
+=Express | Express.js
+NestJS
+Koa
+Fastify
+Deno
+Next.js | NextJS
+Nuxt | Nuxt.js
+=Remix
+GraphQL
+Apollo
+gRPC
+Protocol Buffers | Protobuf
+=REST | RESTful
+SOAP
+WebSocket | WebSockets
+OpenAPI | Swagger
+tRPC
+Prisma
+TypeORM
+Sequelize
+Mongoose
+
+# Python
+Django
+Flask | =Flask
+FastAPI
+=Celery
+SQLAlchemy
+=Pandas
+NumPy
+SciPy
+scikit-learn | sklearn
+PyTorch
+TensorFlow
+Keras
+Jupyter
+pytest
+=Poetry
+
+# .NET
+.NET | dotnet
+.NET Core
+ASP.NET
+Entity Framework
+Blazor
+Xamarin
+
+# Ruby / PHP
+Ruby on Rails | =Rails
+Sinatra
+Laravel
+Symfony
+=Composer
+WordPress
+Drupal
+Magento
+
+# Frontend
+React | React.js | ReactJS
+React Native
+Redux
+Angular | AngularJS
+Vue | Vue.js | VueJS
+Svelte
+jQuery
+Tailwind | Tailwind CSS
+=Bootstrap
+Webpack
+Vite
+=Babel
+Storybook
+=Jest
+=Mocha
+=Cypress
+=Playwright
+Selenium
+=Puppeteer
+=Flutter
+SwiftUI
+UIKit
+Jetpack Compose
+Android SDK
+=Electron
+
+# Databases and storage
+PostgreSQL | Postgres
+MySQL
+MariaDB
+SQLite
+Oracle Database | Oracle DB | =Oracle
+Microsoft SQL Server | SQL Server | MSSQL
+MongoDB
+Cassandra
+Redis
+Memcached
+Elasticsearch
+OpenSearch
+Solr
+DynamoDB
+Couchbase
+CouchDB
+Neo4j
+InfluxDB
+TimescaleDB
+ClickHouse
+=Snowflake
+BigQuery
+Redshift
+CockroachDB
+Firebase
+Firestore
+Supabase
+NoSQL
+PostGIS
+
+# Messaging and streaming
+Kafka | Apache Kafka
+Kafka Streams
+RabbitMQ
+ActiveMQ
+Amazon SQS | SQS
+Amazon SNS | SNS
+Kinesis
+=Pulsar
+=NATS
+ZeroMQ
+MQTT
+Apache Spark | =Spark
+Apache Flink | Flink
+Hadoop
+=Hive
+Airflow | Apache Airflow
+dbt
+Debezium
+
+# Cloud
+AWS | Amazon Web Services
+EC2
+S3
+AWS Lambda | =Lambda
+ECS
+EKS
+Fargate
+CloudFormation
+CloudWatch
+=API Gateway
+Azure | Microsoft Azure
+AKS
+Azure DevOps
+GCP | Google Cloud | Google Cloud Platform
+GKE
+=Cloud Run
+=App Engine
+Heroku
+Vercel
+Netlify
+DigitalOcean
+Cloudflare
+OpenShift
+
+# Containers, infrastructure, DevOps
+Docker
+Docker Compose
+Kubernetes | K8s
+=Helm
+Istio
+Linkerd
+=Envoy
+Nginx
+Apache HTTP Server
+HAProxy
+Terraform
+Pulumi
+Ansible
+=Chef
+=Puppet
+=Vagrant
+=Packer
+=Consul
+=Vault | HashiCorp Vault
+=Nomad
+Argo CD | ArgoCD
+Flux CD
+Jenkins
+GitHub Actions
+GitLab CI | GitLab CI/CD
+CircleCI
+Travis CI
+TeamCity
+=Bamboo
+CI/CD
+Git
+GitHub
+GitLab
+Bitbucket
+Linux
+Ubuntu
+Debian
+CentOS
+Red Hat | RHEL
+Unix
+Windows Server
+Serverless
+
+# Observability
+=Prometheus
+Grafana
+Datadog
+New Relic
+Splunk
+ELK | ELK Stack
+Kibana
+Logstash
+Jaeger
+Zipkin
+OpenTelemetry
+=Sentry
+PagerDuty
+
+# Architecture and practices
+Microservices | Microservice | micro-services
+Event-driven | Event-driven architecture
+Event sourcing
+CQRS
+Domain-Driven Design | DDD
+Test-Driven Development | TDD
+Behavior-Driven Development | BDD
+Hexagonal architecture
+Clean Architecture
+=SOLID
+=Agile
+Scrum
+Kanban
+=SAFe
+OAuth | OAuth2 | OAuth 2.0
+OpenID Connect | OIDC
+JWT
+SAML
+Keycloak
+LDAP
+TLS
+OWASP
+
+# Data, ML and AI
+Machine Learning
+Deep Learning
+Natural Language Processing | NLP
+Computer Vision
+LLM | LLMs
+=RAG
+LangChain
+Hugging Face
+OpenAI
+MLflow
+Kubeflow
+=Tableau
+Power BI
+=Looker
+ETL
+
+# Tools and APIs
+Jira
+=Confluence
+=Postman
+IntelliJ IDEA | IntelliJ
+Visual Studio Code | VS Code
+Figma
+=Stripe
+Twilio
+Salesforce
+=SAP
+=Unity
+Unreal Engine
