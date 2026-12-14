@@ -1,0 +1,184 @@
+import type { ReactNode } from "react";
+import { CopyCommand } from "@/app/components/CopyCommand";
+import { getProfileContext } from "@/app/current-profile";
+import { MODE_LABELS } from "@/core/status-values";
+import { getDb } from "@/io/db/client";
+import {
+  DASHBOARD_TIME_ZONE,
+  loadOverview,
+  runCommandText,
+  type OverviewData,
+  type PreflightView,
+} from "@/io/dashboard/overview";
+
+// Never prerender: the DB is read per request, so `next build` must not open or create it.
+export const dynamic = "force-dynamic";
+
+function fmt(iso: string): string {
+  return new Date(iso).toLocaleString("tr-TR", {
+    timeZone: DASHBOARD_TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-neutral-200 bg-white p-4">
+      <h2 className="mb-3 text-sm font-semibold text-neutral-700">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg border border-neutral-200 bg-white p-4">
+      <div className="text-2xl font-semibold text-neutral-900">{value}</div>
+      <div className="mt-1 text-sm text-neutral-500">{label}</div>
+    </div>
+  );
+}
+
+function SetupGuide() {
+  return (
+    <div>
+      <h1 className="text-xl font-semibold text-neutral-900">Genel bakış</h1>
+      <div className="mt-4">
+        <Card title="Kurulum: henüz profil yok">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-neutral-800">
+            <li>
+              Örnek profili kopyala: <code className="rounded bg-neutral-100 px-1">cp -r profiles/example profiles/&lt;isim&gt;</code>
+            </li>
+            <li>
+              Kendi İngilizce CV&apos;ni <code className="rounded bg-neutral-100 px-1">profiles/&lt;isim&gt;/cv/main.tex</code> olarak koy.
+            </li>
+            <li>
+              Claude Code&apos;u repo klasöründe aç ve <code className="rounded bg-neutral-100 px-1">/jat-setup</code> çalıştır.
+            </li>
+          </ol>
+          <p className="mt-3 text-sm text-neutral-500">Profil oluşunca bu sayfayı yenile.</p>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function PreflightCard({ view, profile }: { view: PreflightView; profile: string }) {
+  if (view.state === "never") {
+    return (
+      <div className="text-sm">
+        <span className="inline-block rounded-full bg-neutral-100 px-2.5 py-0.5 font-medium text-neutral-600">Çalışmadı</span>
+        <p className="mt-2 text-neutral-600">
+          Ön kontrol hiç çalışmadı — <code className="rounded bg-neutral-100 px-1">pnpm -s jat preflight {profile}</code>
+        </p>
+      </div>
+    );
+  }
+  if (view.state === "ok") {
+    return (
+      <div className="text-sm">
+        <span className="inline-block rounded-full bg-green-100 px-2.5 py-0.5 font-medium text-green-800">Hazır</span>
+        <p className="mt-2 text-neutral-500">Kontrol zamanı: {fmt(view.checkedAt)}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="text-sm">
+      <span className="inline-block rounded-full bg-red-100 px-2.5 py-0.5 font-medium text-red-800">
+        Eksik var ({view.problems.length})
+      </span>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-neutral-800">
+        {view.problems.map((p, i) => (
+          <li key={i}>{p.message}</li>
+        ))}
+      </ul>
+      <p className="mt-2 text-neutral-500">Kontrol zamanı: {fmt(view.checkedAt)}</p>
+    </div>
+  );
+}
+
+function RunCard({ run }: { run: OverviewData["lastRun"] }) {
+  if (!run) return <p className="text-sm text-neutral-500">Henüz çalıştırma yok</p>;
+  const counts = Object.entries(run.counts);
+  return (
+    <dl className="grid grid-cols-[7rem_1fr] gap-y-1 text-sm">
+      <dt className="text-neutral-500">Başladı</dt>
+      <dd>{fmt(run.startedAt)}</dd>
+      <dt className="text-neutral-500">Bitti</dt>
+      <dd>{run.endedAt ? fmt(run.endedAt) : "devam ediyor / yarıda kaldı"}</dd>
+      <dt className="text-neutral-500">Mod</dt>
+      <dd>{MODE_LABELS[run.mode]}</dd>
+      <dt className="text-neutral-500">Bitiş nedeni</dt>
+      <dd>{run.endReason ?? "—"}</dd>
+      <dt className="text-neutral-500">Sayılar</dt>
+      <dd>{counts.length === 0 ? "—" : counts.map(([k, v]) => `${k}: ${v}`).join(", ")}</dd>
+    </dl>
+  );
+}
+
+export default async function OverviewPage() {
+  const { current } = await getProfileContext();
+  if (!current) return <SetupGuide />;
+
+  const data = loadOverview(getDb(), current);
+  const command = runCommandText(current, data.dailyTotal);
+  const disabledReason =
+    data.preflight.state === "ok"
+      ? undefined
+      : data.preflight.state === "red"
+        ? "Ön kontrol kırmızı: eksikleri tamamlayıp `pnpm -s jat preflight " + current + "` çalıştır, sonra komut kopyalanabilir."
+        : "Ön kontrol hiç çalışmadı: önce `pnpm -s jat preflight " + current + "` çalıştır.";
+
+  return (
+    <div className="space-y-5">
+      <h1 className="text-xl font-semibold text-neutral-900">
+        Genel bakış <span className="font-normal text-neutral-500">· {current}</span>
+      </h1>
+
+      <div>
+        <h2 className="mb-2 text-sm font-semibold text-neutral-700">Bugün</h2>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Başvuruldu" value={data.today.applied} />
+          <Stat label="Kuyruğa alındı" value={data.today.queued} />
+          <Stat label="Takıldı" value={data.today.blocked} />
+          <Stat label="Atlandı" value={data.today.skipped} />
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card title="Son çalıştırma">
+          <RunCard run={data.lastRun} />
+        </Card>
+        <Card title="Ön kontrol">
+          <PreflightCard view={data.preflight} profile={current} />
+        </Card>
+      </div>
+
+      <Card title="Çalıştırma komutu">
+        <p className="mb-3 text-sm text-neutral-600">
+          Komutu Claude Code&apos;a yapıştır. Bu komut, o gün kriterlere uyan ilanlara gönderme onayıdır. Dashboard Claude&apos;u başlatmaz.
+        </p>
+        <CopyCommand command={command} disabledReason={disabledReason} />
+      </Card>
+
+      <Card title={`Duruma göre toplam (${data.totalApplications})`}>
+        {data.totals.length === 0 ? (
+          <p className="text-sm text-neutral-500">Henüz kayıt yok</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm md:grid-cols-4">
+            {data.totals.map((t) => (
+              <li key={t.status} className="flex justify-between border-b border-neutral-100 py-1">
+                <span className="text-neutral-700">{t.label}</span>
+                <span className="font-medium text-neutral-900">{t.count}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
