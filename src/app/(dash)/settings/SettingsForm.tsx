@@ -1,0 +1,215 @@
+"use client";
+
+import { useActionState, type ReactNode } from "react";
+import { saveSettingsAction } from "@/app/actions/settings";
+import type { FormValues, SettingsState } from "@/io/profile/settings-form";
+
+export interface FieldProblem {
+  /** Form field name the problem belongs to or contains ("salary" matches every salary.* field). */
+  name: string;
+  message: string;
+}
+
+interface Props {
+  initial: FormValues;
+  problems: FieldProblem[];
+  required: string[];
+  siteKeys: string[];
+}
+
+const INPUT = "w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm text-neutral-900";
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-neutral-200 bg-white p-4">
+      <h2 className="text-sm font-semibold text-neutral-700">{title}</h2>
+      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
+      <div className="mt-3 grid gap-3 md:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+export function SettingsForm({ initial, problems, required, siteKeys }: Props) {
+  const [state, action, pending] = useActionState<SettingsState, FormData>(saveSettingsAction, { status: "idle", errors: {} });
+  const values = state.values ?? initial;
+  // A fresh key remounts the inputs so server values replace what was typed (the form resets after an action).
+  const formKey = state.values ? JSON.stringify(state.values) : "initial";
+
+  const one = (name: string) => values[name]?.[0] ?? "";
+  const checked = (name: string) => (values[name]?.length ?? 0) > 0;
+  const fieldProblems = (name: string) =>
+    problems.filter((p) => p.name === name || name.startsWith(`${p.name}.`)).map((p) => p.message);
+
+  const messages = (name: string) => {
+    const err = state.errors[name];
+    const hints = fieldProblems(name);
+    return (
+      <>
+        {err && <p className="mt-1 text-xs font-medium text-red-700">{err}</p>}
+        {!err && hints.map((m, i) => <p key={i} className="mt-1 text-xs text-amber-700">{m}</p>)}
+      </>
+    );
+  };
+
+  const labelled = (name: string, label: string, hint: string | undefined, children: ReactNode) => {
+    return (
+      <div>
+        <label htmlFor={name} className="mb-1 block text-sm text-neutral-700">
+          {label}
+          {required.includes(name) && <span className="ml-1 text-red-600" title="Zorunlu">*</span>}
+        </label>
+        {children}
+        {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
+        {messages(name)}
+      </div>
+    );
+  };
+
+  const text = (name: string, label: string, hint?: string, type = "text") =>
+    labelled(name, label, hint, <input id={name} name={name} type={type} defaultValue={one(name)} className={INPUT} />);
+  const num = (name: string, label: string, hint?: string) =>
+    labelled(name, label, hint, <input id={name} name={name} type="text" inputMode="decimal" defaultValue={one(name)} className={INPUT} />);
+  const list = (name: string, label: string, hint = "Virgülle veya satır satır") =>
+    labelled(name, label, hint, <textarea id={name} name={name} rows={3} defaultValue={one(name)} className={INPUT} />);
+  const check = (name: string, label: string) => (
+    <div>
+      <label className="flex items-center gap-2 text-sm text-neutral-700">
+        <input type="checkbox" name={name} defaultChecked={checked(name)} />
+        {label}
+      </label>
+      {messages(name)}
+    </div>
+  );
+
+  return (
+    <form action={action} key={formKey} className="space-y-4">
+      {state.status === "saved" && (
+        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">Kaydedildi.</p>
+      )}
+      {state.status === "error" && (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          {state.message ?? "Kaydedilmedi: alanlardaki hataları düzelt."}
+        </p>
+      )}
+
+      <Section title="Kimlik">
+        {text("name", "Ad soyad")}
+        {text("email", "İş e-postası", "Sadece iş için açılmış e-posta (RULES §12)", "email")}
+        {text("phone", "Telefon")}
+        {text("city", "Şehir")}
+        {text("linkedin", "LinkedIn")}
+        {text("github", "GitHub")}
+        {text("current_employer", "Şu anki işveren", "çalışmıyorsan none")}
+      </Section>
+
+      <Section title="Hedef roller">
+        {list("roles.primary", "Birincil")}
+        {list("roles.secondary", "İkincil")}
+        {list("roles.excluded", "Hariç tutulan")}
+      </Section>
+
+      <Section title="Teknolojiler">
+        {list("tech.core", "Ana (core)")}
+        {list("tech.familiar", "Tanıdık (familiar)")}
+      </Section>
+
+      <Section title="Deneyim">
+        {num("experience.years", "Deneyim yılı")}
+        {num("experience.stretch_up", "Yukarı esneme (yıl)", "3 yıl + 2 → 5 yıla kadar isteyen ilanlar")}
+        {num("experience.stretch_down", "Aşağı esneme (yıl)")}
+      </Section>
+
+      <Section title="Lokasyon">
+        {labelled(
+          "location.remote",
+          "Uzaktan çalışma",
+          undefined,
+          <select id="location.remote" name="location.remote" defaultValue={one("location.remote")} className={INPUT}>
+            <option value="anywhere">anywhere (her yer, çalışma izni kuralı geçerli)</option>
+            <option value="none">none (uzaktan ilan yok)</option>
+          </select>,
+        )}
+        {list("location.onsite_countries", "Ofis ülkeleri", "2 harfli kodlar: TR, DE")}
+        {list("location.onsite_cities", "Ofis şehirleri", "Boşsa ülkenin her yeri")}
+        {num("location.timezone_max_offset", "Saat dilimi farkı (saat)", "Uzaktan ilanda zorunlu mesai için")}
+        {check("location.relocation", "Taşınmaya açığım (ilan şehri)")}
+      </Section>
+
+      <Section title="Çalışma izni">
+        {list("work_authorization", "Çalışma izni olan ülkeler", "2 harfli kodlar: TR, DE")}
+      </Section>
+
+      <Section title="Diller" hint="CV ve ön yazı ilanın dilinden bağımsız olarak her zaman İngilizcedir.">
+        <div>
+          <span className="mb-1 block text-sm text-neutral-700">CV dili</span>
+          <span className="rounded bg-neutral-100 px-2 py-1 text-sm text-neutral-700">en (sabit)</span>
+        </div>
+        <div>
+          <span className="mb-1 block text-sm text-neutral-700">Başvurulacak ilan dilleri</span>
+          <div className="flex gap-4">
+            {["tr", "en"].map((lang) => (
+              <label key={lang} className="flex items-center gap-2 text-sm text-neutral-700">
+                <input
+                  type="checkbox"
+                  name="languages.apply_in"
+                  value={lang}
+                  defaultChecked={values["languages.apply_in"]?.includes(lang)}
+                />
+                {lang}
+              </label>
+            ))}
+          </div>
+          {messages("languages.apply_in")}
+        </div>
+      </Section>
+
+      <Section title="Maaş beklentisi" hint="TRY aylık, USD ve EUR yıllık. Net ve brüt ayrı ayrı. Hepsi sıfırdan büyük olmalı.">
+        {num("salary.TRY.net", "TRY net (aylık)")}
+        {num("salary.TRY.gross", "TRY brüt (aylık)")}
+        {num("salary.USD.net", "USD net (yıllık)")}
+        {num("salary.USD.gross", "USD brüt (yıllık)")}
+        {num("salary.EUR.net", "EUR net (yıllık)")}
+        {num("salary.EUR.gross", "EUR brüt (yıllık)")}
+      </Section>
+
+      <Section title="Siteler" hint="En az biri açık olmalı.">
+        {siteKeys.map((key) => (
+          <div key={key}>{check(`sites.${key}`, key)}</div>
+        ))}
+        {messages("sites")}
+      </Section>
+
+      <Section title="Eşikler" hint="Puan >= otomatik başvuru eşiği: başvurulur; kuyruk eşiği ile arası: kuyruğa alınır.">
+        {num("thresholds.auto_apply", "Otomatik başvuru (auto_apply)")}
+        {num("thresholds.review", "Kuyruk (review)")}
+      </Section>
+
+      <Section title="Limitler">
+        {num("limits.daily_total", "Günlük toplam başvuru")}
+        {num("limits.per_site_per_day.linkedin", "LinkedIn günlük")}
+        {num("limits.per_site_per_day.default", "Diğer siteler günlük (site başına)")}
+        {num("limits.per_company_per_day", "Şirket başına günlük")}
+        {num("limits.same_site_delay_minutes.0", "Aynı sitede bekleme: en az (dk)")}
+        {num("limits.same_site_delay_minutes.1", "Aynı sitede bekleme: en fazla (dk)")}
+        {messages("limits.same_site_delay_minutes")}
+      </Section>
+
+      <Section title="Form cevapları (answers.yaml)">
+        {text("answers.notice_period", "İhbar süresi")}
+        {text("answers.military_service", "Askerlik durumu", "Tamamlandı / Muaf / Tecilli / —")}
+        {text("answers.earliest_start_date", "En erken başlama tarihi")}
+        {text("answers.driving_license", "Ehliyet")}
+        {check("answers.requires_visa_sponsorship", "Vize sponsorluğu gerekiyor")}
+        {check("answers.willing_to_relocate", "Taşınmaya açığım (form sorusu)")}
+      </Section>
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+      >
+        {pending ? "Kaydediliyor…" : "Kaydet"}
+      </button>
+    </form>
+  );
+}
