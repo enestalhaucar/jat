@@ -12,5 +12,5 @@ export function isAllowedHost(host: string | null | undefined, port: string | nu
 /** Port the dashboard listens on; `next dev` / `next start` read the same PORT variable. */
 export function dashboardPort(env: Record<string, string | undefined> = process.env): string {
   const port = env.PORT?.trim();
-  return port && /^\d+$/.test(port) ? port : "3000";
+  return port && /^\d+$/.test(port) ? port : "4317";
 }

@@ -28,10 +28,10 @@ describe("isAllowedHost", () => {
 });
 
 describe("dashboardPort", () => {
-  it("defaults to 3000", () => {
-    expect(dashboardPort({})).toBe("3000");
-    expect(dashboardPort({ PORT: "" })).toBe("3000");
-    expect(dashboardPort({ PORT: "abc" })).toBe("3000");
+  it("defaults to 4317", () => {
+    expect(dashboardPort({})).toBe("4317");
+    expect(dashboardPort({ PORT: "" })).toBe("4317");
+    expect(dashboardPort({ PORT: "abc" })).toBe("4317");
   });
   it("uses PORT", () => {
     expect(dashboardPort({ PORT: "3001" })).toBe("3001");
