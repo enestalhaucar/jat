@@ -16,3 +16,10 @@ node_modules/
 
 # Profil sırları (example dahil)
 profiles/*/.env
+
+# Node / Next.js
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
