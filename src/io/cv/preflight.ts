@@ -1,0 +1,49 @@
+import path from "node:path";
+import type { PreflightCheckResult, PreflightContext, PreflightIssue } from "@/core/profile/preflight";
+import { type BuildCvOptions, type CvBuildFailure, buildCv } from "@/io/cv/build";
+import { existingProfileDir } from "@/io/profile/names";
+
+/**
+ * Preflight check "cv" (RULES §2.1, cv/main.tex row): the master CV exists, compiles and is one
+ * page. Builds in a temp dir; nothing is written into the profile.
+ */
+
+export const CV_FILE = "cv/main.tex";
+const MAX_LOG_CHARS = 300;
+
+export function masterCvPath(profile: string): string {
+  return path.join(existingProfileDir(profile), "cv", "main.tex");
+}
+
+function lastLogLines(log: string[] | undefined): string {
+  const text = (log ?? []).slice(-5).join(" | ");
+  return text.length > MAX_LOG_CHARS ? `…${text.slice(-MAX_LOG_CHARS)}` : text;
+}
+
+export function cvIssue(failure: CvBuildFailure): PreflightIssue {
+  const base = { code: failure.code, file: CV_FILE, path: "" };
+  switch (failure.code) {
+    case "CV_MISSING":
+      return { ...base, message_tr: `${CV_FILE} bulunamadı. Ana CV'ni (İngilizce, LaTeX, Jake's Resume) bu dosyaya koy.` };
+    case "CV_BUILD_TIMEOUT":
+      return {
+        ...base,
+        message_tr: `${CV_FILE} zamanında derlenemedi (zaman aşımı). Önce "pnpm -s jat doctor --warm" çalıştır, sonra tekrar dene.`,
+      };
+    case "CV_NOT_ONE_PAGE":
+      return { ...base, message_tr: `${CV_FILE} ${failure.pages ?? "?"} sayfa. CV tek sayfa olmalı: kısalt.` };
+    case "CV_BUILD_FAILED": {
+      const log = lastLogLines(failure.log);
+      return { ...base, message_tr: `${CV_FILE} derlenemedi: ${failure.message}.${log ? ` Son satırlar: ${log}` : ""}` };
+    }
+  }
+}
+
+export function makeCvPreflightCheck(opts: Omit<BuildCvOptions, "out"> = {}) {
+  return async (ctx: PreflightContext): Promise<PreflightCheckResult> => {
+    const result = await buildCv(masterCvPath(ctx.profile), opts);
+    return { problems: result.ok ? [] : [cvIssue(result)] };
+  };
+}
+
+export const cvPreflightCheck = makeCvPreflightCheck();
