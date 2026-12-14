@@ -18,7 +18,7 @@ import {
   type Db,
   type Row,
 } from "./shared";
-import { localDayRange } from "./time";
+import { localDayRange } from "@/core/time";
 
 export interface ApplicationNote {
   at: string;

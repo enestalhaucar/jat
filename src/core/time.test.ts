@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDayRange } from "@/io/db/repo/time";
+import { localDayRange } from "@/core/time";
 
 describe("localDayRange", () => {
   it("uses the local calendar day in Istanbul (UTC+3)", () => {
