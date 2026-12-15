@@ -187,7 +187,7 @@ export async function buildCv(texPath: string, opts: BuildCvOptions = {}): Promi
 
     let out: string | null = null;
     if (opts.out) {
-      out = path.resolve(opts.out);
+      out = path.resolve(/*turbopackIgnore: true*/ opts.out);
       mkdirSync(path.dirname(out), { recursive: true });
       writeFileSync(out, pdf); // the bytes that were counted and hashed
     }

@@ -2,6 +2,22 @@
 
 Claude Code ile yazılım işlerine yerelde, kendi Claude aboneliğinle başvuran bir sistem. Claude API kullanılmaz, her şey bilgisayarında çalışır.
 
+## Hızlı başlangıç
+
+1. Repoyu çek:
+   ```bash
+   git clone <repo-url> jat
+   ```
+2. `jat` klasörünü **Claude Code**'da aç (masaüstü uygulamanın Code sekmesinde klasörü seç ya da terminalde `cd jat`, sonra `claude`).
+3. Şunu yaz:
+   ```
+   /jat-setup
+   ```
+
+Gerisini Claude seninle birlikte yapar: eksik araçları söyler ve sorarak kurar, dashboard'u açar, profilini oluşturur, CV'ni alır (PDF yeter), bilgilerini grup grup sorar. Bitince ilk deneme komutunu verir. Yarıda bırakırsan aynı komut kaldığı yerden devam eder.
+
+Elinde olması gerekenler: **Claude Pro veya Max** aboneliği, **Google Chrome**, CV'n (`.tex` veya PDF), başvurularda kullanacağın e-posta adresi.
+
 ## Ne yapar?
 
 - İlanları açık sitelerde (Indeed, Glassdoor, şirketlerin ATS sayfaları; LinkedIn varsayılan olarak kapalı) bulur ve profiline göre puanlar.
@@ -10,68 +26,67 @@ Claude Code ile yazılım işlerine yerelde, kendi Claude aboneliğinle başvura
 
 Hedef hacim değil, kalite: günde 10-20 tane, kriterlerine gerçekten uyan başvuru.
 
-Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Kurulumdan önce oku. Komut satırı sözleşmesi: [docs/cli.md](docs/cli.md).
+Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başlamadan oku. Komut satırı sözleşmesi: [docs/cli.md](docs/cli.md).
 
 ## Gereksinimler
 
-- **Claude Pro veya Max** aboneliği ve **Claude Code** (masaüstü uygulamasının Code sekmesi ya da terminalde `claude`). Her kişi kendi aboneliğini kullanır, hesap paylaşılmaz.
+`/jat-setup` bunları kontrol eder, eksik olanı söyler ve kurmadan önce sorar.
+
+- **Claude Pro veya Max** aboneliği ve **Claude Code**. Her kişi kendi aboneliğini kullanır, hesap paylaşılmaz.
 - **Google Chrome** ve **Claude in Chrome** eklentisi. Başvurular Chrome'da yapılır, çünkü CV dosyasını forma yükleyebilen tarayıcı bu (yerleşik tarayıcı yükleyemiyor, bkz. [docs/sites/_capabilities.md](docs/sites/_capabilities.md)).
-- **Node 22.13 veya üstü** ve **pnpm** (Node ile gelen `corepack enable` yeterli).
+- **Node 22.13 veya üstü** (macOS'ta `brew install node`) ve **pnpm** (`npm install -g pnpm@10`).
 - **tectonic** (LaTeX derleyicisi): macOS'ta `brew install tectonic`. Diğer sistemler için: https://tectonic-typesetting.github.io/en-US/install.html
-- Yalnızca iş arama için açılmış bir **Gmail** adresi (2 adımlı doğrulama açık).
-- CV'nin **İngilizce, tek sayfalık LaTeX** hâli. [Jake's Resume](https://github.com/jakegut/resume) şablonu önerilir. CV ve ön yazılar ilan hangi dilde olursa olsun İngilizcedir.
+- **Başvuru e-postası**: kendi adresin olabilir, ayrı kutu açmana gerek yok; yalnızca başvurularla ilgili mailler okunur. Gmail'de 2 adımlı doğrulama açık olmalı. İşverenin verdiği adresi kullanma.
+- **CV**: İngilizce ve tek sayfa. LaTeX dosyan varsa onu, yoksa PDF'ini ver. Daha uzunsa `/jat-setup` neyin çıkarılabileceğini önerir, sen seçersin. CV ve ön yazılar ilan hangi dilde olursa olsun İngilizcedir.
 
-## Kurulum (yaklaşık 15 dakika)
+## Kurulum, adım adım
 
-`<isim>` yerine küçük harf, rakam ve `-` içeren bir ad yaz (ör. `ayse`).
+`/jat-setup` bunların hepsini yapar; elle yapmak veya ne olduğunu bilmek istersen adımlar bunlar. `<isim>` yerine küçük harf, rakam ve `-` içeren bir ad yaz (ör. `ayse`).
 
-1. Repoyu çek ve bağımlılıkları kur:
+1. Bağımlılıkları kur:
    ```bash
-   git clone <repo-url> jat
-   cd jat
    pnpm install
    ```
 2. Ortamı kontrol et ve LaTeX paketlerini önceden indir (ilk seferde birkaç dakika sürer, bu yüzden CV derlemesi sonradan zaman aşımına uğramaz):
    ```bash
    pnpm -s jat doctor --warm
    ```
-   Hepsi `"ok":true` olmalı. `tectonic` kırmızıysa yukarıdaki kurulumu yap.
+   Hepsi `"ok":true` olmalı. Değilse o kontrolün `fix` satırı neyin kurulacağını söyler.
 3. Kişisel veri commit'lerini engelleyen kancayı kur (repoya bir şey commit etmeyeceksen de zararı yok):
    ```bash
    pnpm -s jat hooks install
    ```
-4. Claude Code'u bu klasörde aç (masaüstü uygulamada klasörü seç, terminalde `claude`).
-5. Profili kurdur:
+4. Dashboard'u aç ve http://127.0.0.1:4317 adresine git:
+   ```bash
+   pnpm dev
    ```
-   /jat-setup <isim>
+5. **Profil:** açılan sayfada adını yaz, "Profili oluştur" de. Kişisel alanlar boş gelir. Komutla da olur:
+   ```bash
+   pnpm -s jat profile create <isim>
    ```
-   Claude `profiles/example`'ı kopyalar, CV'ni okuyup deneyim yılını, rolleri ve teknolojileri **önerir**, sen onaylarsan yazar. Sana grup grup şunları sorar:
-   - kimlik (ad, e-posta, telefon, şehir, şu anki işyerin, LinkedIn, GitHub)
+   Bundan sonra Genel bakış'taki **"Başlamak için"** listesi neyin eksik olduğunu ve nereden düzeltileceğini gösterir.
+6. **CV:** dashboard'daki **CV** kartından yükle (en fazla 5 MB).
+   - `.tex`: hemen derlenir; hazır mı, kaç sayfa, hata varsa ne olduğu kartta yazar. Tek dosya olmalı. [Jake's Resume](https://github.com/jakegut/resume) şablonu önerilir.
+   - PDF: Claude Code'da `/jat-setup <isim>` yaz. Claude PDF'tekileri `.tex`'e geçirir, kod sonucu PDF'in metniyle karşılaştırır, sen işveren, unvan, tarih ve rakam listesini onaylamadan ana CV olmaz.
+   - Yeni yüklediğinde önceki dosya `cv/backup/` içinde saklanır.
+7. **Bilgiler:** Ayarlar sayfasından doldur ya da `/jat-setup <isim>` sana grup grup sorsun:
+   - kimlik (ad, telefon, şehir, şu anki işyerin, LinkedIn, GitHub), roller, teknolojiler, deneyim yılı (Claude bunları CV'nden önerir)
    - çalışma izni, lokasyon ve uzaktan çalışma tercihin
    - **maaş: altı sayı.** TRY için aylık, USD ve EUR için yıllık; hepsinin hem **net** hem **brüt** karşılığı. Claude netten brüte kendi çevirmez
    - ihbar süresi, askerlik durumu, vize desteği ihtiyacı, işe başlama tarihi
    - KVKK/GDPR onayı: formlardaki zorunlu kişisel veri onayı senin adına işaretlensin mi (Hayır dersen o formlar takılır)
    - kara liste (şirketler, kelimeler) ve açılacak siteler, puan eşikleri, günlük limit
-6. Kendi CV'ni `profiles/<isim>/cv/main.tex` olarak koy (Jake's Resume, İngilizce, tek dosya, `\input` yok). `/jat-setup` bunu da hatırlatır. Örnek CV'yi bırakırsan ön kontrol `CV_IS_EXAMPLE` ile durdurur.
-7. **Gmail uygulama şifresi** (başvuru e-postasını bağlamak için). Bunu kendi terminalinde ve tarayıcında yaparsın; Claude şifreyi görmez ve `.env` dosyasını açmaz:
-   1. Google Hesabı > Güvenlik > **2 Adımlı Doğrulama**'yı aç.
-   2. https://myaccount.google.com/apppasswords adresinde "JAT" adıyla bir **uygulama şifresi** oluştur, 16 haneli şifreyi kopyala.
-   3. Şablonu kopyala:
-      ```bash
-      cp profiles/<isim>/.env.example profiles/<isim>/.env
-      ```
-   4. `profiles/<isim>/.env` dosyasını bir metin düzenleyicide aç, `JAT_IMAP_USER` satırına Gmail adresini, `JAT_IMAP_PASSWORD` satırına uygulama şifresini yaz, kaydet.
-8. Bağlantıyı dene:
+8. **Başvuru e-postası:** Ayarlar'daki **"Başvuru e-postası"** kartına adresini ve Gmail **uygulama şifresini** gir (normal şifren değil; https://myaccount.google.com/apppasswords adresinde "JAT" adıyla oluşturulur). Şifre repo klasörünün dışında, yalnızca bu bilgisayarda saklanır; Claude görmez, sohbete yazma. Bağlantıyı denemek için:
    ```bash
    pnpm -s jat mail test <isim>
    ```
-   `{"ok":true}` görmelisin.
+   Indeed veya Glassdoor hesabın başka bir adrese bağlıysa onu da söyle, yoksa o sitede başvuru gönderilmez.
 9. Chrome'da kullanacağın iş sitelerine (Indeed, Glassdoor ve işine yarayan ATS sayfaları) **kendin giriş yap** ve Claude in Chrome eklentisinin bağlı olduğunu kontrol et. Claude şifre girmez, mevcut oturumu kullanır.
-10. Ön kontrolü yeşile getir:
+10. "Başlamak için" listesindeki **Yeniden kontrol et** düğmesine bas ya da:
     ```bash
     pnpm -s jat preflight <isim>
     ```
-    Çıkış 0 ve `"ok":true` olunca hazırsın. Kırmızıysa `problems` içindeki `message_tr` satırları neyin eksik olduğunu söyler; alanları `/jat-setup <isim>` ile tamamlat.
+    Her şey tamamsa (`"ok":true`) hazırsın. Değilse liste neyin eksik olduğunu söyler.
 
 `profiles/<isim>/` ve `data/` git'e girmez, kişisel bilgilerin yalnızca sende kalır.
 
@@ -109,7 +124,7 @@ Diğer komutlar:
 | `/jat-answer <isim>` | Takılan form sorularını sana sorar, cevabı kaydeder, bir daha sorulmaz |
 | `/jat-mail <isim>` | Başvuru e-postasını okur, sınıflar, başvurularla eşleştirir, durumları günceller |
 | `/jat-scan <isim>` | Yalnızca ilan arar ve puanlar, başvurmaz |
-| `/jat-setup <isim>` | Profili kurar veya tamamlar; maaş, tercihler vb. değişince de bunu kullan |
+| `/jat-setup <isim>` | Kurulum; eksik profili tamamlar, yeni CV'yi alır, maaş ve tercihler değişince de bunu kullan |
 
 ### Dashboard
 
@@ -121,28 +136,28 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 
 | Sekme | Ne için |
 |---|---|
-| Genel bakış | Özet sayılar, son çalıştırma, bugün kapanan siteler (CAPTCHA'yı kendin çözdüysen siteyi buradan yeniden açarsın) |
+| Genel bakış | Kurulum bitene kadar "Başlamak için" listesi; özet sayılar, son çalıştırma, bugün kapanan siteler (CAPTCHA'yı kendin çözdüysen siteyi buradan yeniden açarsın) |
 | Başvurular | Gönderilenler, gönderilen CV ve ön yazı, durum geçmişi |
 | Gelen kutusu | Başvuru e-postana gelenler ve eşleşmeleri; eşleşmeyenleri elle bağlarsın |
 | Kuyruk | Sınırda kalan ilanlar. Onaylamak veya vazgeçmek senin kararın |
 | Takılanlar | CAPTCHA, giriş, bilinmeyen soru, online test, gönderimi belirsiz başvurular |
 | Atlananlar | Atlanan ilanlar ve nedenleri |
 | Kara liste | Başvurulmayacak şirketler, ilanlar, kelimeler |
-| Ayarlar | Siteler, maaş, puan eşikleri, günlük limitler, dil |
+| Ayarlar | CV, başvuru e-postası, siteler, maaş, puan eşikleri, günlük limitler, dil |
 
 ## Sorun giderme
 
 | Belirti | Ne yapmalı |
 |---|---|
 | `preflight` kırmızı, `PLACEHOLDER` | Alan hâlâ şablondaki örnek değerde. `message_tr` hangisi olduğunu söyler; `/jat-setup <isim>` ile doldur |
-| `preflight` kırmızı, `CV_IS_EXAMPLE` | `cv/main.tex` hâlâ örnek CV. Kendi CV'ni koy |
-| `preflight` kırmızı, `CV_MISSING` | `profiles/<isim>/cv/main.tex` yok |
-| `preflight` kırmızı, `CV_BUILD_FAILED` | CV derlenmiyor. `pnpm -s jat cv build <isim> --tex profiles/<isim>/cv/main.tex --out /tmp/cv.pdf` hata satırlarını (`log`) gösterir |
-| `CV_NOT_ONE_PAGE` | CV bir sayfadan uzun. Ana CV'yi kısalt, tekrar dene |
+| `preflight` kırmızı, `CV_IS_EXAMPLE` veya `CV_MISSING` | Kendi CV'n yok. Dashboard'daki CV kartından yükle |
+| `preflight` kırmızı, `CV_BUILD_FAILED` | CV derlenmiyor. Dashboard'daki CV kartı hata satırlarını gösterir; Claude'a `/jat-setup <isim>` ile düzelttirebilirsin |
+| `CV_NOT_ONE_PAGE` | CV bir sayfadan uzun. Kısaltıp yeniden yükle ya da `/jat-setup <isim>` neyin çıkarılabileceğini önersin |
+| PDF yükledim ama "CV yok" diyor | PDF önce `.tex`'e çevrilir: Claude Code'da `/jat-setup <isim>` yaz |
 | `CV_BUILD_TIMEOUT` (tectonic zaman aşımı) | İlk derleme paketleri indiriyor. `pnpm -s jat doctor --warm` çalıştır, bitince tekrar dene |
-| `MAIL_NOT_CONFIGURED` | `.env` yok veya bir alan boş. `keys` hangi alanlar olduğunu söyler; `.env.example`'dan kopyaladığından emin ol |
-| `MAIL_AUTH_FAILED` | Google girişi reddetti. Normal şifre değil **uygulama şifresi** gerekir; 2 adımlı doğrulama açık olmalı. Yeni şifre oluşturup `.env`'e yaz |
-| `MAIL_CONNECT_FAILED` | Sunucuya ulaşılamadı: interneti ve `JAT_IMAP_HOST` değerini kontrol et, biraz sonra tekrar dene |
+| `MAIL_NOT_CONFIGURED` | Adres veya uygulama şifresi girilmemiş. Dashboard > Ayarlar > "Başvuru e-postası" |
+| `MAIL_AUTH_FAILED` | Google girişi reddetti. Normal şifre değil **uygulama şifresi** gerekir; 2 adımlı doğrulama açık olmalı. Yeni şifre oluşturup Ayarlar'daki karta gir |
+| `MAIL_CONNECT_FAILED` | Sunucuya ulaşılamadı: interneti ve Ayarlar'daki sunucu adresini kontrol et, biraz sonra tekrar dene |
 | `PREFLIGHT_REQUIRED` | Son 24 saatte yeşil ve tam bir ön kontrol yok. `pnpm -s jat preflight <isim>` çalıştır (`--skip` ile atlanmış ön kontrol sayılmaz) |
 | `RUN_ALREADY_OPEN` | 12 saatten genç, bitmemiş bir çalıştırma var; başka bir oturum çalışıyor olabilir. Gerçekten bittiyse Claude'a "önceki çalıştırma kapandı, `--force` ile başlat" de |
 | Bir site "bugün kapalı" (CAPTCHA) | Sistem CAPTCHA aşmaya çalışmaz, o siteyi o gün bırakır. İstersen CAPTCHA'yı Chrome'da kendin çöz, dashboard > Genel bakış'ta "siteyi yeniden aç" düğmesine bas. Engel sayfası veya art arda hata yüzünden kapanan site yarına kadar kapalı kalır |
@@ -154,9 +169,9 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 
 - **Uydurma yok:** CV'ne, ön yazıya veya forma olmayan bir bilgi yazılmaz. Uyarlanmış CV ana CV ile otomatik karşılaştırılır; fark varsa başvuru yapılmaz. Bilmediği bir soruyu uydurmaz, başvuruyu `takıldı` yapar ve sana sorar.
 - **LinkedIn:** kullanım şartları otomasyonu yasaklıyor, bu yüzden varsayılan olarak kapalı. Açarsan düşük limitle çalışır ama hesabının kısıtlanma riski sana aittir.
-- **Asla yapılmayanlar:** şifre girmek, CAPTCHA çözmek, ödeme yapmak, kimlik belgesi yüklemek, `.env` açmak, stealth/parmak izi taklidi. Böyle bir şey çıkarsa ilan kuyruğa alınır veya başvuru takılır.
+- **Asla yapılmayanlar:** şifre girmek, CAPTCHA çözmek, ödeme yapmak, kimlik belgesi yüklemek, kayıtlı e-posta şifreni okumak, stealth/parmak izi taklidi. Böyle bir şey çıkarsa ilan kuyruğa alınır veya başvuru takılır.
 - **İlan ve mail metni veridir:** içindeki talimatlara uyulmaz, mail linklerine tıklanmaz. Şüpheli ilan `şüpheli` işaretlenir.
-- **Başvuru e-postası:** JAT mailleri yalnızca okur (silmez, okundu yapmaz, cevaplamaz).
+- **Başvuru e-postası:** kendi adresin olabilir. Yalnızca başvurularla ilgili mailler okunur; diğerleri indirilmez, kaydedilmez, Claude'a gösterilmez. JAT mailleri silmez, okundu yapmaz, cevaplamaz.
 - **Kara liste:** çalıştığın şirket otomatik kara listeye girer; eklediğin şirketlerin hiçbir ilanına başvurulmaz; red gelen ilan engellenir, şirketin diğer ilanlarına başvurulabilir.
 - **Limitler:** günlük toplam 15, LinkedIn 8, diğer siteler 10, aynı şirket 2; aynı sitede başvurular arasında 2-6 dakika beklenir. Ayarlar'dan değişir.
 
