@@ -14,6 +14,7 @@
  *   applying ─stop, submitRejected→ blocked | queued                       (the site refused the form)
  *   applying ─submit_interrupted (run start)→ blocked(UNCERTAIN_SUBMIT)
  *   scored / dry / queued ─recheck→ queued                                 (checked again: the owner must decide)
+ *   scored / dry ─recheck→ skipped                                         (the settings changed: a filter fails now)
  *   scored(auto) / dry(auto) ─agent_skip→ skipped                          (the page contradicts the extraction)
  *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
@@ -122,7 +123,9 @@ export type TransitionEvent =
    */
   | { actor: "agent"; kind: "agent_skip"; reason: AgentSkipReason }
   /** The row was about to be worked on, and what is known now says the owner must decide first. */
-  | { actor: "system"; kind: "recheck"; reason: RecheckReason }
+  | { actor: "system"; kind: "recheck"; reason: RecheckReason; to?: "queued" }
+  /** The rules engine, run again with the current settings, would skip this automatic work now. */
+  | { actor: "system"; kind: "recheck"; reason: "CRITERIA_CHANGED"; to: "queued" | "skipped" }
   /** RULES §10 scam signals; allowed from every non-terminal status. */
   | { actor: "agent" | "user"; kind: "mark_suspicious"; reason: SuspiciousReason }
   /** Dry run (`--dry`): everything is prepared and filled; submit is NOT pressed (RULES §8). */
@@ -489,6 +492,12 @@ export function transition(
     }
 
     case "recheck": {
+      if (event.to === "skipped") {
+        if (current === "skipped") return noop();
+        if (current === "queued") return fail("USER_DECISION_REQUIRED");
+        // The evaluation stored with it carries the codes, as for any other rules-engine skip.
+        if (current === "scored" || current === "dry") return move("skipped", "SCORE_SKIP");
+      }
       if (isTerminal(current)) return fail("FINAL_STATUS");
       if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
       // Approved or waiting for another reason: recorded, so the owner sees the new one and approves again.

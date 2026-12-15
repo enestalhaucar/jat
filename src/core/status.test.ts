@@ -48,6 +48,7 @@ const EVENTS: TransitionEvent[] = [
   ...SKIP_REASONS.map((reason) => ({ actor: "agent", kind: "skip", reason }) as const),
   ...AGENT_SKIP_REASONS.map((reason) => ({ actor: "agent", kind: "agent_skip", reason }) as const),
   ...RECHECK_REASONS.map((reason) => ({ actor: "system", kind: "recheck", reason }) as const),
+  { actor: "system", kind: "recheck", reason: "CRITERIA_CHANGED", to: "skipped" },
   ...SUSPICIOUS_REASONS.flatMap((reason) => [
     { actor: "agent", kind: "mark_suspicious", reason } as const,
     { actor: "user", kind: "mark_suspicious", reason } as const,
@@ -130,6 +131,8 @@ const EXPECTED_EDGES = [
   "scored -> skipped agent:agent_skip",
   "scored -> queued system:recheck",
   "dry -> queued system:recheck",
+  "scored -> skipped system:recheck",
+  "dry -> skipped system:recheck",
   "queued -> dry agent:dry_prepared",
   "queued -> applying agent:about_to_submit",
   "queued -> blocked agent:stop",

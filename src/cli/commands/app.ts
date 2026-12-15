@@ -5,7 +5,7 @@ import { cvCheck } from "@/cli/commands/cv";
 import { blacklistAnswer, checkSite, parseId, readInputFile } from "@/cli/commands/job";
 import { limitsFor } from "@/cli/commands/limits";
 import { profileAction } from "@/cli/commands/profile";
-import { acceptedOrThrow, appSummary, cliTx, jobOf, requireApp, requireOpenRun, transitionOrThrow } from "@/cli/lifecycle";
+import { acceptedOrThrow, appSummary, cliTx, jobOf, requireApp, requireOpenRun, transitionOrThrow, workEvent } from "@/cli/lifecycle";
 import { CliError, printJson } from "@/cli/output";
 import type { Answers, Profile, ProfileData } from "@/core/profile/schema";
 import { chooseSalary } from "@/core/salary";
@@ -16,12 +16,12 @@ import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
   isApplicationStatus,
-  type Mode,
   type RecheckReason,
   type SkipReason,
 } from "@/core/status-values";
 import { type DuplicateJob, findPossibleDuplicate, findWinningDuplicate } from "@/io/applications/duplicates";
 import { fileInside, type FolderPaths, folderPaths, isFile, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
+import { redecide } from "@/io/applications/redecide";
 import { checkTransition, closeBlockedItems } from "@/io/applications/transitions";
 import { sha256Hex } from "@/io/cv/build";
 import { masterCvPath } from "@/io/cv/preflight";
@@ -52,11 +52,6 @@ import { runAttempts } from "@/io/runs";
 
 // ---------------------------------------------------------------------------------------------
 // prepare
-
-/** The transition that ends the work this run mode would do; used to ask "may I work on this?". */
-function workEvent(mode: Mode): TransitionEvent {
-  return mode === "real" ? { actor: "agent", kind: "about_to_submit" } : { actor: "agent", kind: "dry_prepared" };
-}
 
 interface SkipFinding {
   code: SkipReason;
@@ -116,6 +111,8 @@ function recheck(db: Db, data: ProfileData, app: Application, job: Job, now: Dat
     closeBlockedItems(db, profile, app.id, "skipped", now);
     return { status: application.status, code: skip.code, details: skip.details };
   }
+  const changed = redecide(db, data, app, job, now);
+  if (changed) return { status: changed.status, code: "CRITERIA_CHANGED", details: { codes: changed.codes } };
   const twin = findPossibleDuplicate(db, app, job);
   if (twin) {
     const { application } = transitionOrThrow(db, app, { actor: "system", kind: "recheck", reason: "POSSIBLE_DUPLICATE" }, { now });

@@ -74,7 +74,7 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_NOT_BUILT` | app applying | `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
 | `CV_BUILD_STALE` | app applying, app submitted | `cv.tex` son başarılı derlemeden (submitted'da: gönderimden) sonra değişmiş |
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
-| `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
+| `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
 | `SITE_SEARCH_ONLY` | app applying | Site yalnızca arama içindir (`linkedin`, RULES §4); burada hiç başvurulmaz. `limits check` ve `wait`'te hata değil, cevaptır |
 | `SITE_DISABLED` | app applying | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
 | `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait_seconds` kadar bekle (`jat wait --seconds`), sonra aynı komutu tekrarla |
@@ -311,11 +311,13 @@ Durum kimliği her zaman `application_id`'dir (`job add`, `run start`, `app list
 1. Açık kalmış çalıştırmaları kapatır (`end_reason: superseded`). 12 saatten genç bir tane varsa `--force` ister.
 2. `başvuruluyor` durumunda kalmış başvuruları `takıldı (UNCERTAIN_SUBMIT)` yapar ve `uncertain`'de verir. Bunlar **tekrar denenmez**; kararı mail veya profil sahibi verir (RULES §8).
 3. 30 gündür hareketsiz `başvuruldu` / `görüldü` kayıtlarını `sessiz` yapar (`silent_swept`).
+4. Önceki çalıştırmalardan kalan otomatik işleri **güncel** ayarlar ve kara listeyle, saklanan çıkarım ve puan üzerinden yeniden değerlendirir. Artık `auto` olmayan kuyruğa alınır veya atlanır, `resume`'a girmez ve `rechecked`'de yeni kodlarıyla gelir. Onaylı ilanlara dokunmaz.
 
 ```
 pnpm -s jat run start enes --mode real --max 15
 → {"run_id":4,"mode":"real","max":15,"started_at":"…","remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
    "resume":[{"application_id":7,"job_id":7,"company":"Acme","title":"Backend Developer","location":"İstanbul","source_site":"linkedin","url":"…","apply_url":"…","ats":"greenhouse","status":"scored","status_reason":null,"decision":"auto","score":84,"prepared":false}],
+   "rechecked":[{"application_id":5,…,"status":"queued","status_reason":"CRITERIA_CHANGED","codes":["SCORE_REVIEW"]}],
    "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…","closed_at":"…","reopenable":true}],"superseded_runs":[]}
 
 # çıkış 2
@@ -398,6 +400,7 @@ Başvuruyu hazırlar. Önce son bir kontrol yapar; takılan başvuru iş listesi
 | `JOB_CLOSED` | `skipped` | İlan kapalı |
 | `BLACKLISTED` | `skipped` | Şirket (çalışılan şirket dahil), ilan veya kelime kara listede |
 | `DUPLICATE` | `skipped` | Başka bir ilanla aynı adres; ya da gönderilmiş (gönderilmiş olabilecek dahil) bir başvuruyla aynı şirket, başlık ve yer |
+| `CRITERIA_CHANGED` | `queued` / `skipped` | Profil veya kara liste değişti, ilan artık `auto` değil; yeni nedenler `codes`'ta |
 | `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir |
 
 Yer, ilan listesinden değil **çıkarımdan** hesaplanır. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.

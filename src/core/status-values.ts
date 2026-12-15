@@ -200,9 +200,10 @@ export type AgentSkipReason = (typeof AGENT_SKIP_REASONS)[number];
 
 /**
  * Why a row that was ready to be sent went back to the owner when it was checked again (`run
- * start`, `app prepare`, `app applying`): the same company and title was sent for another place.
+ * start`, `app prepare`, `app applying`): the same company and title was sent for another place, or
+ * the rules engine no longer decides `auto` with the current settings.
  */
-export const RECHECK_REASONS = ["POSSIBLE_DUPLICATE"] as const;
+export const RECHECK_REASONS = ["POSSIBLE_DUPLICATE", "CRITERIA_CHANGED"] as const;
 export type RecheckReason = (typeof RECHECK_REASONS)[number];
 
 /**
@@ -243,6 +244,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   BLACKLISTED: "kara listede",
   POSTING_CONTRADICTS: "başvuru sayfasındaki şart kriterlere uymuyor",
   POSSIBLE_DUPLICATE: "aynı şirkete aynı başlıkla başka bir yer için başvuruldu",
+  CRITERIA_CHANGED: "ayarlar değişti, artık otomatik başvurulmuyor",
   SCORE_SKIP: "kriterlere veya puana uymadı",
   USER_SKIPPED: "profil sahibi atladı",
   NO_RESPONSE_30_DAYS: "30 gündür yanıt yok",

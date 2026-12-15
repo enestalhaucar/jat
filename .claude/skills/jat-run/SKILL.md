@@ -65,6 +65,7 @@ Cevaptaki listeler:
 - `remaining.total` 0 ise hemen §7'ye geç (`limit`).
 - `uncertain`: gönderilip gönderilmediği bilinmeyenler. **Dokunma**, özette listele. Kararı mail veya profil sahibi (dashboard) verir.
 - `resume`: önceki çalıştırmadan kalan, eşiği geçmiş ilanlar. Önce bunlar.
+- `rechecked`: ayarlar veya kara liste değiştiği için artık otomatik olmayanlar. Kayıtları yapıldı, işleme; özette tek satırla söyle.
 - `approved_queue`: yalnızca komut açıkça kapsıyorsa işle. Kapsamıyorsa özette listele. Komutun kapsadığından emin değilsen kapsamıyor say.
 - `sites_closed`: bu sitelere bugün gitme. `reopenable:true` olanlar için §5'teki "Site kapanınca" geçerlidir.
 
