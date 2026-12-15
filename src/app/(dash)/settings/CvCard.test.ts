@@ -1,9 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { CvStatus } from "@/app/(dash)/settings/CvCard";
+import { CvStatus, LinkedinStep } from "@/app/(dash)/settings/CvCard";
 import type { CvView } from "@/io/cv/view";
 import { importNotice } from "@/io/dashboard/cv-actions";
+import type { LinkedinCvView } from "@/io/dashboard/linkedin-cv";
 
 vi.mock("next/headers", () => ({}));
 vi.mock("next/cache", () => ({}));
@@ -78,6 +79,27 @@ describe("CvStatus", () => {
   it("a newer PDF next to a finished CV is pointed out", () => {
     expect(text({ mode: "tailored", state: "ready", pages: 1, source: { waiting: true } })).toContain("Daha yeni bir PDF yükledin");
     expect(text({ state: "ready", pages: 1, source: { waiting: false } })).not.toContain("jat-setup");
+  });
+});
+
+describe("LinkedinStep", () => {
+  const cv = { name: "Ayse-Kaya-CV.pdf", hash: "h" };
+  const step = (view: LinkedinCvView) => renderToStaticMarkup(createElement(LinkedinStep, { profile: "ayse", view }));
+
+  it("offers the file under its sending name and asks for the confirmation, again after a change", () => {
+    const never = step({ state: "never", cv, confirmedAt: null });
+    expect(never).toContain('href="/api/cv?file=linkedin" download="Ayse-Kaya-CV.pdf"');
+    expect(never).toContain("LinkedIn&#x27;e yükledim</button>");
+    const changed = step({ state: "changed", cv, confirmedAt: "2026-12-15T09:00:00Z" });
+    expect(changed).toContain("CV değişti, LinkedIn&#x27;e yeniden yükle");
+    expect(changed).toContain("<button");
+    const done = step({ state: "confirmed", cv, confirmedAt: "2026-12-15T22:30:00Z" });
+    expect(done).toContain("LinkedIn&#x27;e yüklendi · 16.12.2026"); // the owner's calendar
+    expect(done).not.toContain("<button");
+  });
+
+  it("with tailoring, or without a CV, there is nothing to upload", () => {
+    for (const state of ["tailored", "no_cv"] as const) expect(step({ state, cv: null, confirmedAt: null })).not.toMatch(/<button|href/);
   });
 });
 

@@ -5,6 +5,7 @@ import { getProfileContext } from "@/app/current-profile";
 import { MAX_CV_BYTES, tooBig } from "@/core/cv/upload";
 import { CvSettings } from "@/core/profile/schema";
 import { type CvNotice, rebuildCv, saveCvSettings, uploadCv } from "@/io/dashboard/cv-actions";
+import { confirmLinkedinCv } from "@/io/dashboard/linkedin-cv";
 import { getDb } from "@/io/db/client";
 import { TEMPLATE_PROFILE } from "@/io/profile/create";
 
@@ -34,6 +35,14 @@ export async function rebuildCvAction(formData: FormData): Promise<void> {
   const profile = await profileOf(formData);
   if (profile) await rebuildCv(profile, { db: getDb() });
   revalidatePath("/", "layout");
+}
+
+export async function confirmLinkedinCvAction(_prev: CvNotice | null, formData: FormData): Promise<CvNotice> {
+  const profile = await profileOf(formData);
+  if (!profile) return PROFILE_CHANGED;
+  const notice = confirmLinkedinCv(getDb(), profile, { name: String(formData.get("name")), hash: String(formData.get("hash")) });
+  revalidatePath("/", "layout");
+  return notice;
 }
 
 export async function saveCvSettingsAction(_prev: CvNotice | null, formData: FormData): Promise<CvNotice> {
