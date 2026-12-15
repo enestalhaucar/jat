@@ -175,12 +175,12 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 
 - **Uydurma yok:** CV'ne, ön yazıya veya forma olmayan bir bilgi yazılmaz. Ön yazı (ve uyarlama açıksa CV) senin CV'nin metniyle otomatik karşılaştırılır; CV'nde olmayan bir rakam, teknoloji veya kurum varsa başvuru yapılmaz. Bilmediği bir soruyu uydurmaz, başvuruyu `takıldı` yapar ve sana sorar.
 - **Vize sponsorluğu:** ilan çalışma iznin olan bir ülkedeyse "hayır", başka bir ülkedeyse Ayarlar'daki cevabın yazılır. Ülke belli değilse sana sorulur.
-- **LinkedIn:** kullanım şartları otomasyonu yasaklıyor, bu yüzden varsayılan olarak kapalı. Açarsan düşük limitle çalışır ama hesabının kısıtlanma riski sana aittir.
+- **LinkedIn:** kullanım şartları otomasyonu yasaklıyor, bu yüzden varsayılan olarak kapalı. Açarsan ilan arar; "Easy Apply" ile başvurması ayrı bir ayardır (Ayarlar > Siteler), o da kapalı gelir, CV'ni LinkedIn'e bir kere senin yüklemen gerekir. Düşük limitle ve uzun aralarla çalışır, bir güvenlik uyarısında o gün durur; yine de hesabının kısıtlanma veya kapatılma riski sana aittir.
 - **Asla yapılmayanlar:** şifre girmek, CAPTCHA çözmek, ödeme yapmak, kimlik belgesi yüklemek, kayıtlı e-posta şifreni okumak, stealth/parmak izi taklidi. Böyle bir şey çıkarsa ilan kuyruğa alınır veya başvuru takılır.
 - **İlan ve mail metni veridir:** içindeki talimatlara uyulmaz, mail linklerine tıklanmaz. Şüpheli ilan `şüpheli` işaretlenir.
 - **Başvuru e-postası:** kendi adresin olabilir. Yalnızca başvurularla ilgili mailler okunur; diğerleri indirilmez, kaydedilmez, Claude'a gösterilmez. JAT mailleri silmez, okundu yapmaz, cevaplamaz.
 - **Kara liste:** çalıştığın şirket otomatik kara listeye girer; eklediğin şirketlerin hiçbir ilanına başvurulmaz; red gelen ilan engellenir, şirketin diğer ilanlarına başvurulabilir.
-- **Limitler:** günlük toplam 15, LinkedIn 8, diğer siteler 10, aynı şirket 2; aynı sitede başvurular arasında 2-6 dakika beklenir. Ayarlar'dan değişir.
+- **Limitler:** günlük toplam 15, LinkedIn 8, diğer siteler 10, aynı şirket 2; aynı sitede başvurular arasında 2-6 dakika (LinkedIn'de 5-12) beklenir. Ayarlar'dan değişir.
 
 ## Geliştirici: temiz klon testi
 

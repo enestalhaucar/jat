@@ -184,7 +184,7 @@ Sayı ve `true`/`false` olduğu gibi, liste JSON olarak, metin tek tırnakla. Ç
 | 4. Maaş | `salary.TRY.net`*, `salary.TRY.gross`* (**aylık**), `salary.USD.net`*, `salary.USD.gross`*, `salary.EUR.net`*, `salary.EUR.gross`* (**yıllık**) |
 | 5. Form cevapları (`--file answers`) | `notice_period`*, `military_service`*, `requires_visa_sponsorship`*, `earliest_start_date`*, `driving_license`, `willing_to_relocate`, `demographics.gender`, `demographics.ethnicity`, `demographics.disability` (varsayılan "belirtmek istemiyorum") |
 | 6. Kara liste | Şirketler, kelimeler |
-| 7. Siteler ve eşikler | `sites.*`, `thresholds.auto_apply` (70), `thresholds.review` (55), `limits.daily_total` (15) |
+| 7. Siteler ve eşikler | `sites.*`, `linkedin_easy_apply.enabled` (aşağıda), `thresholds.auto_apply` (70), `thresholds.review` (55), `limits.daily_total` (15) |
 
 - `requires_visa_sponsorship` "çalışma iznin **olmayan** bir ülkede sponsorluk gerekir mi?" sorusudur: `work_authorization`'daki ülkelerin ilanlarında cevap zaten "hayır" verilir (RULES §7). Evet/hayır alanıdır, boş bırakılamaz ve yeni profilde `false` durur; **ön kontrol onu yakalamaz**, mutlaka sor. `sites.*`, `thresholds.*`, `limits.*`, `location.*` varsayılanlarını da göster, "uygun mu?" diye sor.
 - **Maaş:** altı sayının hepsini sor. Netten brüte veya kurdan kura kendin çevirip yazma; tahmin istenirse tahmin olduğunu söyle ve onayını al.
@@ -217,6 +217,19 @@ pnpm -s jat blacklist add <profil> --type keyword --value '<kelime>'
 ```
 
 - **Siteler:** Indeed, Glassdoor ve şirket sayfaları varsayılan olarak açık. **LinkedIn kapalıdır:** kullanım şartları otomasyonu yasaklar, hesap kısıtlanabilir veya kapatılabilir, risk profil sahibine aittir. Bunu söylemeden ve açık "evet" almadan `sites.linkedin` değerini `true` yapma.
+- **LinkedIn "Easy Apply":** yalnızca `sites.linkedin` açıksa ve `cv.mode` `as_is` ise, **bir kez** sor. Riski aynen söyle: "Şu an LinkedIn'de yalnızca arıyorum, 'Easy Apply' ilanlarını sana elle başvurman için listeliyorum. İstersen onlara da ben başvururum. LinkedIn otomasyonu yasaklıyor, hesabın kısıtlanabilir veya kapatılabilir. Riski kabul ediyor musun?" Önerme, ısrar etme. `linkedin_easy_apply.enabled` zaten `true` ise sorma. Yalnızca açık bir "evet"te:
+
+```bash
+pnpm -s jat profile set <profil> --path linkedin_easy_apply.enabled --value true
+```
+
+  Sonra CV'yi LinkedIn'e **profil sahibi** yükler, çünkü oradaki form dosya kabul etmiyor: http://127.0.0.1:4317/settings#linkedin-cv adresindeki adımlarla dosyayı indirir (adını değiştirmez), LinkedIn'e yükler, "LinkedIn'e yükledim" düğmesine basar. Bu düğmeye sen basma, komutu yoktur. CV'sini her değiştirdiğinde bunu yeniden yapması gerektiğini söyle. Kontrol: aşağıdaki komut `allowed:true` dönmeli, `LINKEDIN_CV_UNCONFIRMED` ise adım eksiktir.
+
+```bash
+pnpm -s jat limits check <profil> --site linkedin
+```
+
+  LinkedIn'deki bekleme `linkedin_easy_apply.delay_minutes` (varsayılan 5-12 dakika), günlük sınır `limits.per_site_per_day.linkedin` (8).
 
 ## 5. Başvuru e-postası
 

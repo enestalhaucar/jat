@@ -65,7 +65,7 @@ Limit, bekleme ve kapanış site anahtarıyla sayılır. Geçerli anahtarlar, el
 
 | Anahtar | El kitabı (`docs/sites/`) | Adres |
 |---|---|---|
-| `linkedin` | `linkedin.md` (yalnızca arama) | `linkedin.com` |
+| `linkedin` | `linkedin.md` (arama; "Easy Apply" yalnızca profil sahibi açtıysa) | `linkedin.com` |
 | `indeed` | `indeed.md` | `*.indeed.com`, `smartapply.indeed.com` (Glassdoor "Easy Apply" formu da budur) |
 | `glassdoor` | `glassdoor.md` | `glassdoor.com` |
 | `kariyer_net` | `kariyer-net.md` (henüz yok) | `kariyer.net` |
