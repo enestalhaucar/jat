@@ -1,0 +1,171 @@
+%-------------------------
+% Resume in LaTeX
+% Author : Jake Gutierrez (Jake's Resume, https://github.com/jakegut/resume)
+% Based off of: https://github.com/sb2nov/resume
+% License : MIT
+%
+% JAT example profile: the person, companies and school below are FICTIONAL.
+% Replace everything with your own CV. Compile check: pnpm -s jat preflight <profile>
+% Changes from the original template: the pdfTeX-only glyphtounicode lines are removed because
+% tectonic uses XeTeX, which writes Unicode text natively.
+%------------------------
+
+\documentclass[letterpaper,11pt]{article}
+
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+
+\pagestyle{fancy}
+\fancyhf{} % clear all header and footer fields
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Adjust margins
+\addtolength{\oddsidemargin}{-0.5in}
+\addtolength{\evensidemargin}{-0.5in}
+\addtolength{\textwidth}{1in}
+\addtolength{\topmargin}{-.5in}
+\addtolength{\textheight}{1.0in}
+
+\urlstyle{same}
+
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+% Sections formatting
+\titleformat{\section}{
+  \vspace{-4pt}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{-5pt}]
+
+%-------------------------
+% Custom commands
+\newcommand{\resumeItem}[1]{
+  \item\small{
+    {#1 \vspace{-2pt}}
+  }
+}
+
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-2pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & #2 \\
+      \textit{\small#3} & \textit{\small #4} \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+\newcommand{\resumeSubSubheading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \textit{\small#1} & \textit{\small #2} \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+\newcommand{\resumeProjectHeading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \small#1 & #2 \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+\newcommand{\resumeSubItem}[1]{\resumeItem{#1}\vspace{-4pt}}
+
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
+
+%-------------------------------------------
+%%%%%%  RESUME STARTS HERE  %%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\begin{document}
+
+%----------HEADING----------
+\begin{center}
+    \textbf{\Huge \scshape Deniz Arslan} \\ \vspace{1pt}
+    \small Istanbul, Turkey $|$ +90 500 000 00 00 $|$ \href{mailto:deniz.arslan@example.com}{\underline{deniz.arslan@example.com}} $|$
+    \href{https://www.linkedin.com/in/example}{\underline{linkedin.com/in/example}} $|$
+    \href{https://github.com/example}{\underline{github.com/example}}
+\end{center}
+
+
+%-----------SUMMARY-----------
+\section{Summary}
+\small{Backend developer with 3 years of experience building REST APIs and event-driven services in Java and
+Spring Boot on PostgreSQL. Comfortable with Docker and Kafka in production.}
+
+
+%-----------EXPERIENCE-----------
+\section{Experience}
+  \resumeSubHeadingListStart
+
+    \resumeSubheading
+      {Backend Developer}{Mar 2025 -- Present}
+      {Northwind Logistics}{Istanbul, Turkey}
+      \resumeItemListStart
+        \resumeItem{Built and maintained REST APIs in Java 17 and Spring Boot for a shipment tracking platform used by 40 partner companies}
+        \resumeItem{Designed PostgreSQL schemas and indexes, cutting the p95 latency of the tracking API from 900 ms to 250 ms}
+        \resumeItem{Introduced Kafka consumers for shipment status events, replacing a polling job that ran every minute}
+        \resumeItem{Containerized four services with Docker and added integration tests with JUnit and Testcontainers}
+      \resumeItemListEnd
+
+    \resumeSubheading
+      {Junior Backend Developer}{Jan 2024 -- Feb 2025}
+      {Bluefin Software}{Istanbul, Turkey}
+      \resumeItemListStart
+        \resumeItem{Developed invoicing features for a B2B web application with Spring MVC and Hibernate}
+        \resumeItem{Wrote database migrations with Flyway and raised unit test coverage of the billing module to 80\%}
+        \resumeItem{Fixed production bugs reported by the support team and documented the fixes in the team wiki}
+      \resumeItemListEnd
+
+  \resumeSubHeadingListEnd
+
+
+%-----------PROJECTS-----------
+\section{Projects}
+    \resumeSubHeadingListStart
+      \resumeProjectHeading
+          {\textbf{Parcel Rate Service} $|$ \emph{Java, Spring Boot, PostgreSQL, Docker}}{2023}
+          \resumeItemListStart
+            \resumeItem{Open-source service that compares parcel shipping rates through a single REST endpoint}
+            \resumeItem{Added caching of carrier responses and a GitHub Actions pipeline that runs the test suite}
+          \resumeItemListEnd
+    \resumeSubHeadingListEnd
+
+
+%-----------EDUCATION-----------
+\section{Education}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {Anatolia Technical University}{Istanbul, Turkey}
+      {Bachelor of Science in Computer Engineering}{Sep 2019 -- Jun 2023}
+  \resumeSubHeadingListEnd
+
+
+%-----------TECHNICAL SKILLS-----------
+\section{Technical Skills}
+ \begin{itemize}[leftmargin=0.15in, label={}]
+    \small{\item{
+     \textbf{Languages}{: Java, SQL, Bash} \\
+     \textbf{Frameworks}{: Spring Boot, Spring Data JPA, Hibernate, JUnit, Testcontainers} \\
+     \textbf{Tools}{: PostgreSQL, Docker, Kafka, Git, Maven, GitHub Actions, Linux} \\
+     \textbf{Languages (spoken)}{: Turkish (native), English (professional)}
+    }}
+ \end{itemize}
+
+
+%-------------------------------------------
+\end{document}

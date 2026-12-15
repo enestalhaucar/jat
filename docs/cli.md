@@ -34,7 +34,7 @@ pnpm -s jat <komut> [argümanlar]
 | `PROFILE_INVALID` | profili okuyan her komut | Profil şemaya uymuyor; `issues[{file, path, message}]` ile döner |
 | `YAML_PARSE_ERROR` | profile set, answers, blacklist | YAML ayrıştırılamadı |
 | `VALIDATION_FAILED` | profile set, answers, blacklist | Yazılacak değer şemaya uymuyor; dosya değişmedi |
-| `INVALID_PATH` | profile set | `--path` geçersiz |
+| `INVALID_PATH` | profile set, cv, cover | `--path` geçersiz; cv/cover'da dosya uzantısı yanlış (`.tex`, `.pdf`, `.md`/`.txt`) |
 | `INVALID_VALUE` | profile set, blacklist, job add, eval save, site event | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
 | `PROFILE_LOCKED` | profil yazan komutlar | Kilit alınamadı (başka yazma sürüyor); tekrar dene |
 | `LOCK_LOST` | profil yazan komutlar | Yazma sırasında kilit kaybedildi; dosya değişmedi, tekrar dene |
@@ -43,7 +43,7 @@ pnpm -s jat <komut> [argümanlar]
 | `INVALID_URL` | job add, job check | URL http(s) değil |
 | `INVALID_SITE` | job add, site event | Site anahtarı `^[a-z0-9][a-z0-9_.-]*$` değil |
 | `INVALID_ID` | eval save, site event | `--job` / `--run` pozitif tam sayı değil |
-| `FILE_NOT_FOUND` | job add, eval save | Verilen dosya okunamadı |
+| `FILE_NOT_FOUND` | job add, eval save, cv, cover | Verilen dosya yok veya okunamadı |
 | `FILE_TOO_LARGE` | job add, eval save | Dosya 1 MiB'dan büyük |
 | `INVALID_JSON` | eval save | `--extracted-file` JSON değil |
 | `EXTRACTED_INVALID` | eval save | ExtractedJob şemasına uymuyor; `issues[{path, message}]` ile döner |
@@ -51,6 +51,15 @@ pnpm -s jat <komut> [argümanlar]
 | `JOB_NOT_FOUND` | eval save | Bu profilde böyle bir `job_id` yok |
 | `APPLICATION_NOT_FOUND` | eval save | İlanın başvuru satırı yok (olmamalı) |
 | `STALE_WRITE` | eval save | Durum aynı anda başka yerden (dashboard) değişti; hiçbir şey yazılmadı, tekrar dene |
+| `PATH_NOT_ALLOWED` | cv, cover | Yol `data/` veya `profiles/<isim>/` dışında (sembolik linkler çözülerek bakılır) |
+| `CV_MISSING` | cv build, cv check, cover check, preflight | CV dosyası (`cv/main.tex`) yok |
+| `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır |
+| `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
+| `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
+| `CV_FABRICATION` | cv check | Uyarlanmış CV'de ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
+| `COVER_FABRICATION` | cover check | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
+| `COVER_TOO_LONG` | cover check | 200 kelimeden uzun |
+| `COVER_NOT_ENGLISH` | cover check | Türkçe harf oranı %2'den fazla |
 | `RUN_NOT_FOUND` | site event | `--run` bu profilde yok |
 | `ALREADY_SCORED`, `FINAL_STATUS`, … | durum değiştiren komutlar | Durum makinesi geçişi reddetti (`src/core/status.ts` `TRANSITION_ERROR_CODES`); `status` alanı mevcut durumu verir. Hiçbir şey yazılmaz |
 
@@ -113,11 +122,13 @@ RULES §2.1 ön kontrolü: zorunlu alanlar, şablon değerleri, maaşlar, sitele
 
 ```
 pnpm -s jat preflight enes
-→ {"ok":true,"profile":"enes","problems":[],"warnings":[],"checked_at":"2026-12-14T09:00:00.000Z","checks":["fields"],"skipped":[]}
+→ {"ok":true,"profile":"enes","problems":[],"warnings":[],"checked_at":"2026-12-14T09:00:00.000Z","checks":["fields","cv"],"skipped":[]}
 
 pnpm -s jat preflight example        # çıkış 2
-→ {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
+→ {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields","cv"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
 ```
+
+`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Sorun kodları: `CV_MISSING`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_NOT_ONE_PAGE` (`file`: `cv/main.tex`).
 
 Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 
@@ -200,4 +211,40 @@ Bir sitede olanı kaydeder (RULES §9). Bir `captcha` veya `block` o siteyi o g�
 ```
 pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare challenge"
 → {"ok":true,"id":1,"site":"indeed","type":"captcha","detail":"Cloudflare challenge","run_id":null,"created_at":"2026-12-14T15:40:50.640Z"}
+```
+
+### `cv build <profil> --tex <yol> --out <pdf yolu>`
+
+Uyarlanmış CV'yi tectonic ile geçici klasörde derler, tek sayfa olduğunu doğrular, PDF'i `--out`'a kopyalar. `hash`, derlenen `.tex` içeriğinin sha256'sıdır; son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
+
+```
+pnpm -s jat cv build enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex --out data/enes/applications/2026-12-14-acme-1/cv.pdf
+→ {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf"}
+
+# iki sayfa (çıkış 2)
+→ {"error":"the CV is 2 pages; it must fit on 1 page","code":"CV_NOT_ONE_PAGE","ok":false,"hash":"…","pages":2}
+```
+
+### `cv check <profil> --tex <yol>`
+
+Uyarlanmış CV'yi ana CV ile karşılaştırır (RULES §1.1, §6.1). Sıralama ve kısaltma serbesttir; ana CV'de olmayan bilgi hatadır. `kind`: `number` (sayı, yüzde, yıl, ölçü), `tech` (`src/core/cv/tech-terms.txt`'teki terim), `name` (kurum veya unvan gibi görünen ad). `warnings` (diğer yeni büyük harfli kelimeler) engellemez; ajan gözden geçirir.
+
+```
+pnpm -s jat cv check enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex
+→ {"ok":true,"errors":[],"warnings":[]}
+
+# çıkış 2
+→ {"ok":false,"errors":[{"token":"Kubernetes","kind":"tech"},{"token":"10M","kind":"number"}],"warnings":[{"token":"Ankara","kind":"capitalized"}],"error":"…","code":"CV_FABRICATION"}
+```
+
+### `cover check <profil> --file <yol> [--allow <metin>]…`
+
+Ön yazıya (`.md` / `.txt`) aynı kontrolü uygular; ayrıca en fazla 200 kelime ve İngilizce olmalıdır (RULES §6.2). İlandaki şirket adı ve iş unvanı `--allow` ile verilir (tekrarlanabilir). İzin yalnızca metnin aynen geçtiği yer içindir: unvandaki bir teknoloji başka cümlede yine hatadır. Uydurma varsa `code` `COVER_FABRICATION`'dır; diğer sorunlar `problems`'ta kalır.
+
+```
+pnpm -s jat cover check enes --file data/enes/applications/2026-12-14-acme-1/cover.md --allow "Acme" --allow "Backend Engineer"
+→ {"ok":true,"words":142,"errors":[],"warnings":[],"problems":[]}
+
+# çıkış 2
+→ {"ok":false,"words":231,"errors":[],"warnings":[],"problems":[{"code":"COVER_TOO_LONG","message":"…"}],"error":"…","code":"COVER_TOO_LONG"}
 ```

@@ -8,8 +8,10 @@ import {
   type PreflightReport,
   type RawFile,
   type RawProfileFiles,
+  registerPreflightCheck,
   runPreflightChecks,
 } from "@/core/profile/preflight";
+import { cvPreflightCheck } from "@/io/cv/preflight";
 import type { ProfileFileKind } from "@/core/profile/schema";
 import { getDb } from "@/io/db/client";
 import { type Db, kvSet } from "@/io/db/repo";
@@ -22,6 +24,7 @@ import { existingProfileDir } from "@/io/profile/names";
  *   registerPreflightCheck("cv", cvPreflightCheck);   // from @/core/profile/preflight
  * in a module imported here. Every registered check runs unless `--skip <name>` names it.
  */
+registerPreflightCheck("cv", cvPreflightCheck);
 
 /** Reads and YAML-parses the three files without schema validation (preflight judges them). */
 export function readRawProfileFiles(name: string): RawProfileFiles {
