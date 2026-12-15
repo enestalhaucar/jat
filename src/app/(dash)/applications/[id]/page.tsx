@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { AppliedByOwnerForm } from "@/app/(dash)/queue/shared";
+import { AppliedByOwnerForm, fmtDate } from "@/app/(dash)/queue/shared";
 import { StatusBadge } from "@/app/(dash)/applications/StatusBadge";
 import { getProfileContext } from "@/app/current-profile";
 import { markAppliedAction, resolveUncertainAction, setStatusAction } from "@/app/actions/applications";
 import { TRANSITION_NOTE_LABELS } from "@/core/status";
-import { BLOCKED_TYPE_LABELS, REMOTE_TYPE_LABELS } from "@/core/status-values";
+import { APPLIED_ELSEWHERE, BLOCKED_TYPE_LABELS, REMOTE_TYPE_LABELS } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
 import { BLOCKED_STATUS_HINT, UNCERTAIN_CHOICES, UNCERTAIN_CHOICE_LABELS } from "@/io/dashboard/application-actions";
-import { loadApplicationDetail } from "@/io/dashboard/applications";
+import { APPLIED_ELSEWHERE_LABEL, loadApplicationDetail } from "@/io/dashboard/applications";
 import { readFolderText, type ApplicationFileName } from "@/io/dashboard/files";
 import { DASHBOARD_TIME_ZONE } from "@/io/dashboard/overview";
 
@@ -133,7 +133,15 @@ export default async function ApplicationDetailPage({
           {job.company} <span className="font-normal text-neutral-500">·</span> {job.title}
           <StatusBadge status={app.status} label={detail.statusLabel} />
         </h1>
-        {detail.statusReasonLabel && <p className="mt-1 text-sm text-neutral-600">Neden: {detail.statusReasonLabel}</p>}
+        {detail.appliedElsewhere && (
+          <p className="mt-1 text-sm text-neutral-600">
+            {APPLIED_ELSEWHERE_LABEL}
+            {app.appliedElsewhereAt ? ` (${fmtDate(app.appliedElsewhereAt)})` : ""}. Sitede başvurulmuş göründüğü için kaydedildi, JAT göndermedi.
+          </p>
+        )}
+        {detail.statusReasonLabel && app.statusReason !== APPLIED_ELSEWHERE && (
+          <p className="mt-1 text-sm text-neutral-600">Neden: {detail.statusReasonLabel}</p>
+        )}
       </div>
 
       {msg && (
@@ -219,7 +227,7 @@ export default async function ApplicationDetailPage({
             <dt className="text-neutral-500">Mod</dt>
             <dd>{app.mode === "dry" ? "deneme" : "gerçek"}</dd>
             <dt className="text-neutral-500">Gönderildi</dt>
-            <dd>{app.submittedAt ? fmt(app.submittedAt) : "—"}</dd>
+            <dd>{app.submittedAt ? fmt(app.submittedAt) : app.appliedElsewhereAt ? `${fmtDate(app.appliedElsewhereAt)} (kendin)` : "—"}</dd>
             <dt className="text-neutral-500">İlan linki</dt>
             <dd className="break-all">
               {postingUrl ? (

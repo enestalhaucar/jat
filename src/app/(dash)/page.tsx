@@ -239,6 +239,11 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             ))}
           </ul>
         )}
+        {data.appliedElsewhere > 0 && (
+          <p className="mt-3 text-sm text-neutral-600">
+            JAT&apos;tan önce kendin başvurdukların: {data.appliedElsewhere}. Bu toplama ve günlük limite sayılmaz, aynı ilana tekrar başvurulmaz.
+          </p>
+        )}
       </Card>
     </div>
   );
