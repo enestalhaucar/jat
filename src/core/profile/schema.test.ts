@@ -47,6 +47,18 @@ describe("Profile schema", () => {
     expect(formatIssues(Profile.safeParse(raw).error!)).toEqual([{ path: "email_aliases.1", message: "Expected an e-mail address" }]);
   });
 
+  it("cv: a profile from before the key gets the defaults; half of it is enough; other values are refused", () => {
+    const raw = clone(example("profile.yaml"));
+    expect(Profile.parse(raw).cv).toEqual({ mode: "as_is", max_pages: 2 });
+    delete raw.cv;
+    expect(Profile.parse(raw).cv).toEqual({ mode: "as_is", max_pages: 2 });
+    raw.cv = { mode: "tailored" };
+    expect(Profile.parse(raw).cv).toEqual({ mode: "tailored", max_pages: 2 });
+    for (const cv of [{ mode: "other" }, { max_pages: 0 }, { max_pages: 4 }, { max_pages: 1.5 }]) {
+      expect(Profile.safeParse({ ...raw, cv }).success, JSON.stringify(cv)).toBe(false);
+    }
+  });
+
   it("gives a path-precise error for a wrong type", () => {
     const raw = clone(example("profile.yaml")) as { salary: { USD: { net: unknown } } };
     raw.salary.USD.net = "çok";

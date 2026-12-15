@@ -27,6 +27,16 @@ export const SITE_KEYS = ["linkedin", "indeed", "glassdoor", "kariyer_net", "com
 export const CURRENCIES = ["TRY", "USD", "EUR"] as const;
 export const APPLY_LANGUAGES = ["tr", "en"] as const;
 export const REMOTE_MODES = ["anywhere", "none"] as const;
+export const CV_MODES = ["as_is", "tailored"] as const;
+
+/** Which CV goes out (RULES §6.0): the owner's own file unchanged, or cv/main.tex rewritten per job. */
+export const CvSettings = z.strictObject({
+  mode: z.enum(CV_MODES).default("as_is"),
+  /** More pages than this are refused, in both modes. */
+  max_pages: z.number().int().min(1).max(3).default(2),
+});
+export type CvSettings = z.output<typeof CvSettings>;
+export const DEFAULT_CV_SETTINGS: CvSettings = { mode: "as_is", max_pages: 2 };
 
 /** Net and gross for one currency. TRY is monthly, USD and EUR yearly (RULES §7). */
 export const SalaryAmount = z.strictObject({ net: amount, gross: amount });
@@ -70,6 +80,8 @@ export const Profile = z.strictObject({
     cv: z.literal("en"),
     apply_in: z.array(z.enum(APPLY_LANGUAGES)),
   }),
+  /** Profiles from before this key existed get the defaults. */
+  cv: CvSettings.default(DEFAULT_CV_SETTINGS),
   salary: z.strictObject({
     TRY: SalaryAmount,
     USD: SalaryAmount,

@@ -130,6 +130,14 @@ function diff(orig: AnyNode, next: AnyNode, src: string): Patch[] | null {
   return replaceWhole(orig, next, src);
 }
 
+function renderPair(pair: Pair): string {
+  const map = new YAMLMap();
+  map.items.push(pair);
+  const doc = new Document();
+  doc.contents = map;
+  return doc.toString(TO_STRING);
+}
+
 /**
  * Re-renders one top-level `key: value` entry with the yaml stringifier and splices it over the
  * original entry. Used when a block value changed shape (an item appended to a block list), so the
@@ -157,11 +165,7 @@ function renderTopLevelPair(origPair: Pair, nextPair: Pair, src: string): Patch[
       key.spaceBefore = false;
     }
     if (value && origBlock) value.comment = undefined;
-    const map = new YAMLMap();
-    map.items.push(nextPair);
-    const doc = new Document();
-    doc.contents = map;
-    text = doc.toString(TO_STRING);
+    text = renderPair(nextPair);
   } finally {
     if (key && savedKey) Object.assign(key, savedKey);
     if (value && savedValue) Object.assign(value, savedValue);
@@ -172,7 +176,7 @@ function renderTopLevelPair(origPair: Pair, nextPair: Pair, src: string): Patch[
 
 function diffTopLevel(orig: AnyNode, next: AnyNode, src: string): Patch[] | null {
   if (!isMap(orig) || !isMap(next) || orig.flow) return diff(orig, next, src);
-  if (orig.items.length !== next.items.length || !orig.items.every((p, i) => Object.is(keyOf(p.key), keyOf(next.items[i]!.key)))) {
+  if (orig.items.length > next.items.length || !orig.items.every((p, i) => Object.is(keyOf(p.key), keyOf(next.items[i]!.key)))) {
     return null;
   }
   const out: Patch[] = [];
@@ -182,6 +186,12 @@ function diffTopLevel(orig: AnyNode, next: AnyNode, src: string): Patch[] | null
     const sub = diff(op.value, np.value, src) ?? renderTopLevelPair(op, np, src);
     if (sub === null) return null;
     out.push(...sub);
+  }
+  // Keys a profile from an older version does not have yet: written below everything else.
+  const added = next.items.slice(orig.items.length) as Pair[];
+  if (added.length > 0) {
+    const gap = src.endsWith("\n") ? "\n" : "\n\n";
+    out.push({ start: src.length, end: src.length, text: gap + added.map(renderPair).join("") });
   }
   return out;
 }
