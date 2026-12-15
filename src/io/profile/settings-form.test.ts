@@ -1,0 +1,258 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
+import { kvGet, kvSet } from "@/io/db/repo";
+import { openTempDb, type TempDb } from "@/io/db/repo/test-db";
+import { loadProfileOrThrow } from "@/io/profile/load";
+import {
+  changeBlacklist,
+  parseList,
+  parseNumberField,
+  parseSettingsForm,
+  saveSettings,
+  toFormValues,
+} from "@/io/profile/settings-form";
+import { useTempProfiles, type TempProfiles } from "@/io/profile/testing";
+
+let tp: TempProfiles;
+let tdb: TempDb;
+beforeEach(() => {
+  tp = useTempProfiles();
+  tdb = openTempDb();
+});
+afterEach(() => {
+  tdb.cleanup();
+  tp.cleanup();
+});
+
+const read = (file: string) => readFileSync(path.join(tp.dir(), file), "utf8");
+
+/** The form as the page would render it for the current files, with overrides applied. */
+function formFor(overrides: Record<string, string | string[] | null> = {}): FormData {
+  const d = loadProfileOrThrow("example");
+  const values = toFormValues(d.profile, d.answers);
+  const fd = new FormData();
+  for (const [name, list] of Object.entries(values)) {
+    if (name in overrides) continue;
+    for (const v of list) fd.append(name, v);
+  }
+  for (const [name, v] of Object.entries(overrides)) {
+    if (v === null) continue;
+    for (const item of Array.isArray(v) ? v : [v]) fd.append(name, item);
+  }
+  return fd;
+}
+
+describe("parsers", () => {
+  it("splits lists on commas and lines, trims and dedupes", () => {
+    expect(parseList("Backend Developer, backend developer\n  Go ,\n\n")).toEqual(["Backend Developer", "Go"]);
+    expect(parseList("")).toEqual([]);
+  });
+
+  it.each([
+    ["1500", 1500],
+    ["1,5", 1.5],
+    [" 0 ", 0],
+  ])("number %j", (raw, value) => {
+    expect(parseNumberField(raw, {})).toEqual({ value });
+  });
+
+  it.each(["", "abc", "-5", "1e3", "12 000"])("rejects number %j", (raw) => {
+    expect(parseNumberField(raw, {})).toHaveProperty("error");
+  });
+
+  it("enforces int and max", () => {
+    expect(parseNumberField("2.5", { int: true })).toHaveProperty("error");
+    expect(parseNumberField("101", { int: true, max: 100 })).toHaveProperty("error");
+  });
+});
+
+describe("parseSettingsForm", () => {
+  it("round-trips the current files without errors", () => {
+    const parsed = parseSettingsForm(formFor());
+    expect(parsed.errors).toEqual({});
+    const get = (p: string) => parsed.profile.find((u) => u.path === p)?.value;
+    expect(get("roles.primary")).toEqual(["Backend Developer", "Backend Engineer"]);
+    expect(get("sites.linkedin")).toBe(false);
+    expect(get("sites.indeed")).toBe(true);
+    expect(get("languages.apply_in")).toEqual(["tr", "en"]);
+    expect(get("limits.same_site_delay_minutes.0")).toBe(2);
+    expect(parsed.answers.find((u) => u.path === "willing_to_relocate")?.value).toBe(false);
+  });
+
+  it("handles checkboxes, lists, upper-case countries and empty optionals", () => {
+    const parsed = parseSettingsForm(
+      formFor({
+        "sites.linkedin": "on",
+        "sites.indeed": null,
+        "languages.apply_in": ["en"],
+        "work_authorization": "tr, de",
+        linkedin: "  ",
+        "roles.secondary": "",
+      }),
+    );
+    expect(parsed.errors).toEqual({});
+    const get = (p: string) => parsed.profile.find((u) => u.path === p)?.value;
+    expect(get("sites.linkedin")).toBe(true);
+    expect(get("sites.indeed")).toBe(false);
+    expect(get("languages.apply_in")).toEqual(["en"]);
+    expect(get("work_authorization")).toEqual(["TR", "DE"]);
+    expect(get("linkedin")).toBe("");
+    expect(get("roles.secondary")).toEqual([]);
+  });
+
+  it("reports per-field errors", () => {
+    const parsed = parseSettingsForm(
+      formFor({ "salary.USD.net": "-1", "salary.EUR.gross": "abc", "work_authorization": "Turkey", "thresholds.auto_apply": "150" }),
+    );
+    expect(Object.keys(parsed.errors).sort()).toEqual(["salary.EUR.gross", "salary.USD.net", "thresholds.auto_apply", "work_authorization"]);
+  });
+});
+
+describe("saveSettings", () => {
+  it("writes salary and answers, keeps comments and unrelated lines", async () => {
+    const before = read("profile.yaml");
+    const state = await saveSettings(
+      "example",
+      formFor({ "salary.TRY.net": "85000", "salary.USD.gross": "60000", "answers.notice_period": "2 hafta" }),
+      { db: tdb.db },
+    );
+    expect(state.status).toBe("saved");
+    const after = read("profile.yaml");
+    expect(after).not.toBe(before);
+    expect(after).toContain("# ZORUNLU: sadece iş için açılmış e-posta (RULES §12)");
+    expect(after).toContain("# aylık");
+    expect(after).toMatch(/TRY: \{ net: 85000, gross: 0 \}/);
+    const d = loadProfileOrThrow("example");
+    expect(d.profile.salary.USD.gross).toBe(60000);
+    expect(d.answers.notice_period).toBe("2 hafta");
+    expect(read("answers.yaml")).toContain("# Form cevap bankası.");
+    expect(read("answers.yaml")).toContain('notice_period: "2 hafta"');
+  });
+
+  it("does not rewrite files when nothing changed", async () => {
+    const state = await saveSettings("example", formFor(), { db: tdb.db });
+    expect(state.status).toBe("saved");
+    expect(read("profile.yaml")).toBe(readFileSync(path.resolve("profiles/example/profile.yaml"), "utf8"));
+    expect(read("answers.yaml")).toBe(readFileSync(path.resolve("profiles/example/answers.yaml"), "utf8"));
+  });
+
+  it("saves booleans, lists and sites", async () => {
+    await saveSettings(
+      "example",
+      formFor({
+        "sites.linkedin": "on",
+        "roles.primary": "Platform Engineer, SRE",
+        "location.relocation": "on",
+        "answers.requires_visa_sponsorship": "on",
+        "languages.apply_in": ["en"],
+      }),
+      { db: tdb.db },
+    );
+    const d = loadProfileOrThrow("example");
+    expect(d.profile.sites.linkedin).toBe(true);
+    expect(d.profile.roles.primary).toEqual(["Platform Engineer", "SRE"]);
+    expect(d.profile.location.relocation).toBe(true);
+    expect(d.profile.languages.apply_in).toEqual(["en"]);
+    expect(d.answers.requires_visa_sponsorship).toBe(true);
+  });
+
+  it.each([
+    ["negative", "-100"],
+    ["not a number", "çok"],
+  ])("invalid salary (%s) → per-field error, files unchanged", async (_label, bad) => {
+    const profileBefore = read("profile.yaml");
+    const answersBefore = read("answers.yaml");
+    const state = await saveSettings("example", formFor({ "salary.TRY.net": bad, "answers.notice_period": "3 ay" }), { db: tdb.db });
+    expect(state.status).toBe("error");
+    expect(state.errors["salary.TRY.net"]).toBeTruthy();
+    expect(state.values?.["salary.TRY.net"]).toEqual([bad]);
+    expect(read("profile.yaml")).toBe(profileBefore);
+    expect(read("answers.yaml")).toBe(answersBefore);
+    expect(kvGet(tdb.db, "example", PREFLIGHT_KV_KEY)).toBeUndefined();
+  });
+
+  it("recomputes field checks and updates the kv report, keeping other checks", async () => {
+    const now = new Date("2026-12-14T10:00:00.000Z");
+    const prev: PreflightReport = {
+      ok: false,
+      profile: "example",
+      problems: [
+        { code: "PLACEHOLDER", file: "profile.yaml", path: "name", message_tr: "eski alan sorunu" },
+        { code: "CV_NOT_ONE_PAGE", file: "cv/main.tex", path: "", message_tr: "CV bir sayfa değil" },
+      ],
+      warnings: [],
+      checked_at: "2026-12-13T10:00:00.000Z",
+      checks: ["fields", "cv", "mail"],
+      skipped: [],
+    };
+    kvSet(tdb.db, "example", PREFLIGHT_KV_KEY, prev);
+
+    // example template: salaries are 0 → ZERO_SALARY problems; set them all so field checks pass except placeholders
+    await saveSettings("example", formFor({ "salary.TRY.net": "80000" }), { db: tdb.db, now });
+    const report = kvGet<PreflightReport & { fields_refreshed?: boolean }>(tdb.db, "example", PREFLIGHT_KV_KEY)!.value;
+    expect(report.checked_at).toBe(now.toISOString());
+    expect(report.fields_refreshed).toBe(true);
+    expect(report.checks).toEqual(["fields", "cv", "mail"]);
+    expect(report.problems.some((p) => p.message_tr === "eski alan sorunu")).toBe(false);
+    expect(report.problems.some((p) => p.path === "salary.TRY.net")).toBe(false);
+    expect(report.problems.some((p) => p.path === "salary.TRY.gross")).toBe(true);
+    expect(report.problems.some((p) => p.code === "CV_NOT_ONE_PAGE")).toBe(true);
+    expect(report.ok).toBe(false);
+  });
+
+  it("does not cache a green result when no report existed (cv/mail never ran)", async () => {
+    const fd = formFor({
+      name: "Ayşe Yılmaz",
+      email: "ayse.jobs@gmail.com",
+      phone: "+90 532 111 22 33",
+      current_employer: "none",
+      "salary.TRY.net": "80000",
+      "salary.TRY.gross": "100000",
+      "salary.USD.net": "40000",
+      "salary.USD.gross": "50000",
+      "salary.EUR.net": "38000",
+      "salary.EUR.gross": "48000",
+      "answers.notice_period": "1 ay",
+      linkedin: "",
+      github: "",
+    });
+    const state = await saveSettings("example", fd, { db: tdb.db });
+    expect(state.status).toBe("saved");
+    expect(kvGet(tdb.db, "example", PREFLIGHT_KV_KEY)).toBeUndefined();
+  });
+});
+
+describe("changeBlacklist", () => {
+  it("adds with dedupe (case and diacritics folded) and removes", async () => {
+    expect(await changeBlacklist("example", "add", "company", "Acme A.Ş.")).toEqual({ ok: true, status: "added" });
+    expect(await changeBlacklist("example", "add", "company", "  ACME a.ş. ")).toEqual({ ok: true, status: "exists" });
+    expect(await changeBlacklist("example", "add", "keyword", "Sigorta")).toEqual({ ok: true, status: "added" });
+    expect(await changeBlacklist("example", "add", "keyword", "sıgorta")).toEqual({ ok: true, status: "exists" });
+    expect(loadProfileOrThrow("example").blacklist.companies).toEqual(["Acme A.Ş."]);
+    expect(await changeBlacklist("example", "remove", "company", "acme a.ş.")).toEqual({ ok: true, status: "removed" });
+    expect(await changeBlacklist("example", "remove", "company", "acme a.ş.")).toEqual({ ok: true, status: "absent" });
+    expect(read("blacklist.yaml")).toContain("# Bu şirketlerin hiçbir ilanına başvurulmaz");
+  });
+
+  it("stores jobs as {url, reason}, default reason, exact url dedupe", async () => {
+    expect(await changeBlacklist("example", "add", "job", "https://x.test/jobs/1", "red geldi")).toEqual({ ok: true, status: "added" });
+    expect(await changeBlacklist("example", "add", "job", "https://x.test/jobs/2")).toEqual({ ok: true, status: "added" });
+    expect(await changeBlacklist("example", "add", "job", "https://x.test/jobs/1", "başka")).toEqual({ ok: true, status: "exists" });
+    expect(loadProfileOrThrow("example").blacklist.jobs).toEqual([
+      { url: "https://x.test/jobs/1", reason: "red geldi" },
+      { url: "https://x.test/jobs/2", reason: "manual" },
+    ]);
+    expect(await changeBlacklist("example", "remove", "job", "https://x.test/jobs/1")).toEqual({ ok: true, status: "removed" });
+    expect(loadProfileOrThrow("example").blacklist.jobs).toHaveLength(1);
+  });
+
+  it("rejects empty values and non-http job urls without writing", async () => {
+    const before = read("blacklist.yaml");
+    expect(await changeBlacklist("example", "add", "company", "   ")).toMatchObject({ ok: false });
+    expect(await changeBlacklist("example", "add", "job", "javascript:alert(1)")).toMatchObject({ ok: false });
+    expect(await changeBlacklist("example", "add", "job", "not a url")).toMatchObject({ ok: false });
+    expect(read("blacklist.yaml")).toBe(before);
+  });
+});

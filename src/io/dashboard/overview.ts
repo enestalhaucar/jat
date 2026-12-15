@@ -1,0 +1,128 @@
+import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
+import {
+  APPLICATION_STATUSES,
+  APPLICATION_STATUS_LABELS,
+  type ApplicationStatus,
+} from "@/core/status-values";
+import {
+  countApplicationsToday,
+  kvGet,
+  latestRun,
+  localDayRange,
+  num,
+  iso,
+  type Db,
+  type Run,
+} from "@/io/db/repo";
+import { loadProfile } from "@/io/profile/load";
+
+/** The owner's day for "today" counts (RULES §9 uses the local day). */
+export const DASHBOARD_TIME_ZONE = "Europe/Istanbul";
+
+export interface TodayCounts {
+  /** Real applications that entered `applying` or got `submitted_at` today (limit semantics). */
+  applied: number;
+  /** Applications that moved to kuyrukta / takıldı / atlandı today. */
+  queued: number;
+  blocked: number;
+  skipped: number;
+}
+
+export interface StatusTotal {
+  status: ApplicationStatus;
+  label: string;
+  count: number;
+}
+
+export type PreflightView =
+  | { state: "never" }
+  | { state: "ok"; checkedAt: string }
+  | { state: "red"; checkedAt: string; problems: { message: string; file: string; path: string }[] };
+
+export interface OverviewData {
+  profile: string;
+  today: TodayCounts;
+  totals: StatusTotal[];
+  totalApplications: number;
+  lastRun: Run | null;
+  preflight: PreflightView;
+  /** profile.yaml limits.daily_total; null when the profile cannot be read. */
+  dailyTotal: number | null;
+}
+
+function movedToday(db: Db, profile: string, status: ApplicationStatus, start: Date, end: Date): number {
+  const row = db
+    .prepare(
+      `SELECT COUNT(DISTINCT application_id) AS n FROM status_events
+       WHERE profile = :profile AND to_status = :status AND created_at >= :start AND created_at < :end`,
+    )
+    .get({ profile, status, start: iso(start), end: iso(end) })!;
+  return num(row, "n");
+}
+
+export function loadTotals(db: Db, profile: string): StatusTotal[] {
+  const rows = db
+    .prepare("SELECT status, COUNT(*) AS n FROM applications WHERE profile = ? GROUP BY status")
+    .all(profile);
+  const counts = new Map(rows.map((r) => [r.status as ApplicationStatus, num(r, "n")]));
+  return APPLICATION_STATUSES.filter((s) => counts.has(s)).map((status) => ({
+    status,
+    label: APPLICATION_STATUS_LABELS[status],
+    count: counts.get(status)!,
+  }));
+}
+
+/** The cached preflight result (never runs checks). */
+export function loadPreflightView(db: Db, profile: string): PreflightView {
+  const entry = kvGet<PreflightReport>(db, profile, PREFLIGHT_KV_KEY);
+  if (!entry) return { state: "never" };
+  const report = entry.value;
+  const checkedAt = report.checked_at ?? entry.updatedAt;
+  if (report.ok) return { state: "ok", checkedAt };
+  return {
+    state: "red",
+    checkedAt,
+    problems: (report.problems ?? []).map((p) => ({ message: p.message_tr, file: p.file, path: p.path })),
+  };
+}
+
+/** limits.daily_total from the profile, or null when the profile does not load. */
+export function readDailyTotal(profile: string): number | null {
+  try {
+    const result = loadProfile(profile);
+    return result.ok ? result.data.profile.limits.daily_total : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadOverview(
+  db: Db,
+  profile: string,
+  opts: { now?: Date; timeZone?: string; dailyTotal?: number | null } = {},
+): OverviewData {
+  const now = opts.now ?? new Date();
+  const timeZone = opts.timeZone ?? DASHBOARD_TIME_ZONE;
+  const { start, end } = localDayRange(now, timeZone);
+  const totals = loadTotals(db, profile);
+  return {
+    profile,
+    today: {
+      applied: countApplicationsToday(db, { profile, now, timeZone }),
+      queued: movedToday(db, profile, "queued", start, end),
+      blocked: movedToday(db, profile, "blocked", start, end),
+      skipped: movedToday(db, profile, "skipped", start, end),
+    },
+    totals,
+    totalApplications: totals.reduce((sum, t) => sum + t.count, 0),
+    lastRun: latestRun(db, profile) ?? null,
+    preflight: loadPreflightView(db, profile),
+    dailyTotal: opts.dailyTotal === undefined ? readDailyTotal(profile) : opts.dailyTotal,
+  };
+}
+
+/** The text the owner pastes into Claude Code (RULES §8: the command itself is the send approval). */
+export function runCommandText(profile: string, dailyTotal: number | null): string {
+  const limit = dailyTotal ?? "?";
+  return `/jat-run ${profile} — bugün en fazla ${limit} başvuru, kriterlere uyanlara başvur ve gönder`;
+}

@@ -1,0 +1,401 @@
+import { isDeepStrictEqual } from "node:util";
+import type { Document } from "yaml";
+import {
+  FIELDS_CHECK,
+  PREFLIGHT_KV_KEY,
+  PROFILE_FILE_NAMES,
+  checkProfileFields,
+  type PreflightIssue,
+  type PreflightReport,
+  type RawFile,
+  type RawProfileFiles,
+} from "@/core/profile/preflight";
+import { APPLY_LANGUAGES, REMOTE_MODES, SITE_KEYS, type Answers, type Profile } from "@/core/profile/schema";
+import { getDb } from "@/io/db/client";
+import { kvGet, kvSet, type Db } from "@/io/db/repo";
+import { addJob, addToStringList, foldText, parsePath, removeFromStringList, removeJob, setAtPath } from "@/io/profile/edit";
+import { ProfileError } from "@/io/profile/errors";
+import { PROFILE_FILE_KINDS, parseYaml, readProfileText } from "@/io/profile/load";
+import { existingProfileDir } from "@/io/profile/names";
+import { updateProfileFile } from "@/io/profile/save";
+
+/**
+ * Dashboard settings form (P17): FormData → partial update → the existing locked writer.
+ *
+ * Input names are the dotted YAML paths (`salary.USD.net`); answers.yaml fields are prefixed
+ * `answers.`. Checkboxes are absent when off, so the form always posts the whole page.
+ */
+
+export type FormValues = Record<string, string[]>;
+
+type Kind = "text" | "optional" | "list" | "countries" | "number" | "int" | "bool" | "enum" | "multi";
+
+interface FieldSpec {
+  name: string;
+  kind: Kind;
+  label: string;
+  max?: number;
+  options?: readonly string[];
+}
+
+const ANSWERS_PREFIX = "answers.";
+
+export const PROFILE_FIELDS: readonly FieldSpec[] = [
+  { name: "name", kind: "text", label: "Ad soyad" },
+  { name: "email", kind: "text", label: "İş e-postası" },
+  { name: "phone", kind: "text", label: "Telefon" },
+  { name: "city", kind: "text", label: "Şehir" },
+  { name: "linkedin", kind: "optional", label: "LinkedIn" },
+  { name: "github", kind: "optional", label: "GitHub" },
+  { name: "current_employer", kind: "text", label: "Şu anki işveren" },
+  { name: "roles.primary", kind: "list", label: "Birincil roller" },
+  { name: "roles.secondary", kind: "list", label: "İkincil roller" },
+  { name: "roles.excluded", kind: "list", label: "Hariç tutulan roller" },
+  { name: "tech.core", kind: "list", label: "Ana teknolojiler" },
+  { name: "tech.familiar", kind: "list", label: "Tanıdık teknolojiler" },
+  { name: "experience.years", kind: "number", label: "Deneyim yılı", max: 80 },
+  { name: "experience.stretch_up", kind: "int", label: "Yukarı esneme (yıl)", max: 80 },
+  { name: "experience.stretch_down", kind: "int", label: "Aşağı esneme (yıl)", max: 80 },
+  { name: "location.remote", kind: "enum", label: "Uzaktan çalışma", options: REMOTE_MODES },
+  { name: "location.onsite_countries", kind: "countries", label: "Ofis ülkeleri" },
+  { name: "location.onsite_cities", kind: "list", label: "Ofis şehirleri" },
+  { name: "location.relocation", kind: "bool", label: "Taşınma" },
+  { name: "location.timezone_max_offset", kind: "number", label: "Saat dilimi farkı (saat)", max: 24 },
+  { name: "work_authorization", kind: "countries", label: "Çalışma izni olan ülkeler" },
+  { name: "languages.apply_in", kind: "multi", label: "Başvuru dilleri", options: APPLY_LANGUAGES },
+  { name: "salary.TRY.net", kind: "number", label: "TRY net (aylık)" },
+  { name: "salary.TRY.gross", kind: "number", label: "TRY brüt (aylık)" },
+  { name: "salary.USD.net", kind: "number", label: "USD net (yıllık)" },
+  { name: "salary.USD.gross", kind: "number", label: "USD brüt (yıllık)" },
+  { name: "salary.EUR.net", kind: "number", label: "EUR net (yıllık)" },
+  { name: "salary.EUR.gross", kind: "number", label: "EUR brüt (yıllık)" },
+  ...SITE_KEYS.map((key): FieldSpec => ({ name: `sites.${key}`, kind: "bool", label: key })),
+  { name: "thresholds.auto_apply", kind: "int", label: "Otomatik başvuru eşiği", max: 100 },
+  { name: "thresholds.review", kind: "int", label: "Kuyruk eşiği", max: 100 },
+  { name: "limits.daily_total", kind: "int", label: "Günlük toplam" },
+  { name: "limits.per_site_per_day.linkedin", kind: "int", label: "LinkedIn günlük" },
+  { name: "limits.per_site_per_day.default", kind: "int", label: "Diğer siteler günlük" },
+  { name: "limits.per_company_per_day", kind: "int", label: "Şirket başına günlük" },
+  { name: "limits.same_site_delay_minutes.0", kind: "number", label: "Bekleme en az (dk)" },
+  { name: "limits.same_site_delay_minutes.1", kind: "number", label: "Bekleme en fazla (dk)" },
+];
+
+export const ANSWER_FIELDS: readonly FieldSpec[] = [
+  { name: `${ANSWERS_PREFIX}notice_period`, kind: "text", label: "İhbar süresi" },
+  { name: `${ANSWERS_PREFIX}military_service`, kind: "text", label: "Askerlik durumu" },
+  { name: `${ANSWERS_PREFIX}requires_visa_sponsorship`, kind: "bool", label: "Vize sponsorluğu gerekiyor" },
+  { name: `${ANSWERS_PREFIX}earliest_start_date`, kind: "text", label: "En erken başlama tarihi" },
+  { name: `${ANSWERS_PREFIX}willing_to_relocate`, kind: "bool", label: "Taşınmaya açık" },
+  { name: `${ANSWERS_PREFIX}driving_license`, kind: "optional", label: "Ehliyet" },
+];
+
+const ALL_FIELDS = [...PROFILE_FIELDS, ...ANSWER_FIELDS];
+
+// ---------------------------------------------------------------------------------------------
+// Parsing
+
+/** "a, b\nc" → ["a","b","c"]; blanks dropped, duplicates (case-insensitive) dropped. */
+export function parseList(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,\n\r]+/)) {
+    const item = part.trim();
+    const key = foldText(item);
+    if (item === "" || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+export function parseNumberField(raw: string, spec: { int?: boolean; max?: number }): { value: number } | { error: string } {
+  const s = raw.trim().replace(",", ".");
+  if (s === "") return { error: "Sayı gerekli" };
+  if (s.startsWith("-") && /^-\d/.test(s)) return { error: "Negatif olamaz" };
+  if (!/^\d+(\.\d+)?$/.test(s)) return { error: "Geçerli bir sayı değil" };
+  const n = Number(s);
+  if (!Number.isFinite(n)) return { error: "Geçerli bir sayı değil" };
+  if (spec.int && !Number.isInteger(n)) return { error: "Tam sayı olmalı" };
+  if (spec.max !== undefined && n > spec.max) return { error: `En fazla ${spec.max} olabilir` };
+  return { value: n };
+}
+
+export interface Update {
+  path: string;
+  value: unknown;
+}
+
+export interface ParsedSettings {
+  /** What the form posted, to re-render it as typed (also on errors). */
+  values: FormValues;
+  profile: Update[];
+  answers: Update[];
+  /** Field name (dotted path) → Turkish message. */
+  errors: Record<string, string>;
+}
+
+export function parseSettingsForm(fd: FormData): ParsedSettings {
+  const values: FormValues = {};
+  const profile: Update[] = [];
+  const answers: Update[] = [];
+  const errors: Record<string, string> = {};
+
+  for (const spec of ALL_FIELDS) {
+    const raw = fd.getAll(spec.name).filter((v): v is string => typeof v === "string");
+    values[spec.name] = raw;
+    const first = raw[0] ?? "";
+    const isAnswer = spec.name.startsWith(ANSWERS_PREFIX);
+    const path = isAnswer ? spec.name.slice(ANSWERS_PREFIX.length) : spec.name;
+    let value: unknown;
+
+    switch (spec.kind) {
+      case "text":
+        value = first.trim();
+        break;
+      case "optional":
+        value = first.trim();
+        break;
+      case "list":
+        value = parseList(first);
+        break;
+      case "countries": {
+        const list = parseList(first).map((c) => c.toUpperCase());
+        const bad = list.find((c) => !/^[A-Z]{2}$/.test(c));
+        if (bad) {
+          errors[spec.name] = `"${bad}" 2 harfli ülke kodu değil (örn. TR, DE)`;
+          continue;
+        }
+        value = list;
+        break;
+      }
+      case "number":
+      case "int": {
+        const r = parseNumberField(first, { int: spec.kind === "int", max: spec.max });
+        if ("error" in r) {
+          errors[spec.name] = r.error;
+          continue;
+        }
+        value = r.value;
+        break;
+      }
+      case "bool":
+        value = raw.length > 0;
+        break;
+      case "enum":
+        if (!spec.options?.includes(first)) {
+          errors[spec.name] = `Seçenekler: ${spec.options?.join(", ")}`;
+          continue;
+        }
+        value = first;
+        break;
+      case "multi": {
+        const picked = raw.filter((v) => spec.options?.includes(v));
+        value = [...new Set(picked)];
+        break;
+      }
+    }
+    (isAnswer ? answers : profile).push({ path, value });
+  }
+  return { values, profile, answers, errors };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Form values from the files
+
+function getAt(root: unknown, path: string): unknown {
+  let node = root;
+  for (const key of path.split(".")) {
+    if (node === null || typeof node !== "object") return undefined;
+    node = (node as Record<string, unknown>)[key];
+  }
+  return node;
+}
+
+function textOf(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (typeof v === "number") return [String(v)];
+  return [""];
+}
+
+/** Current file values in the shape the form posts. */
+export function toFormValues(profile: Profile, answers: Answers): FormValues {
+  const out: FormValues = {};
+  for (const spec of ALL_FIELDS) {
+    const isAnswer = spec.name.startsWith(ANSWERS_PREFIX);
+    const v = isAnswer ? getAt(answers, spec.name.slice(ANSWERS_PREFIX.length)) : getAt(profile, spec.name);
+    switch (spec.kind) {
+      case "list":
+      case "countries":
+        out[spec.name] = [Array.isArray(v) ? v.join("\n") : ""];
+        break;
+      case "bool":
+        out[spec.name] = v === true ? ["on"] : [];
+        break;
+      case "multi":
+        out[spec.name] = Array.isArray(v) ? v.map(String) : [];
+        break;
+      default:
+        out[spec.name] = textOf(v);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Saving
+
+function applyUpdates(doc: Document, updates: Update[]): void {
+  const current = doc.toJS() as unknown;
+  for (const { path, value } of updates) {
+    const now = getAt(current, path);
+    if (isDeepStrictEqual(now, value)) continue;
+    if (value === "" && (now === null || now === undefined)) continue; // empty optional stays as it is
+    setAtPath(doc, parsePath(path), value);
+  }
+}
+
+export interface SettingsState {
+  status: "idle" | "saved" | "error";
+  errors: Record<string, string>;
+  /** Form-level message (e.g. lock timeout). */
+  message?: string;
+  values?: FormValues;
+}
+
+function issueErrors(err: ProfileError, prefix: string): Record<string, string> {
+  const issues = (err.details?.issues ?? []) as { path: string; message: string }[];
+  const out: Record<string, string> = {};
+  for (const i of issues) out[`${prefix}${i.path}`] = i.message;
+  return out;
+}
+
+export async function saveSettings(name: string, fd: FormData, opts: { db?: Db; now?: Date } = {}): Promise<SettingsState> {
+  const parsed = parseSettingsForm(fd);
+  if (Object.keys(parsed.errors).length > 0) {
+    return { status: "error", errors: parsed.errors, values: parsed.values };
+  }
+  try {
+    await updateProfileFile(name, "profile", (doc) => applyUpdates(doc, parsed.profile));
+    await updateProfileFile(name, "answers", (doc) => applyUpdates(doc, parsed.answers));
+  } catch (err) {
+    if (err instanceof ProfileError) {
+      const errors = err.code === "VALIDATION_FAILED" ? issueErrors(err, err.details?.file === "answers.yaml" ? ANSWERS_PREFIX : "") : {};
+      return {
+        status: "error",
+        errors,
+        message: Object.keys(errors).length > 0 ? undefined : err.message,
+        values: parsed.values,
+      };
+    }
+    throw err;
+  }
+  refreshFieldChecks(name, opts);
+  return { status: "saved", errors: {}, values: parsed.values };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Preflight cache
+
+export function readRawFiles(name: string): RawProfileFiles {
+  existingProfileDir(name);
+  const read = (kind: (typeof PROFILE_FILE_KINDS)[number]): RawFile => {
+    let text: string;
+    try {
+      text = readProfileText(name, kind);
+    } catch (err) {
+      if (err instanceof ProfileError && err.code === "PROFILE_FILE_MISSING") return { status: "missing" };
+      throw err;
+    }
+    const { doc, error } = parseYaml(text);
+    return error ? { status: "yaml_error", message: error } : { status: "ok", value: doc.toJS() };
+  };
+  return Object.fromEntries(PROFILE_FILE_KINDS.map((kind) => [kind, read(kind)])) as RawProfileFiles;
+}
+
+const FIELD_FILES = new Set(Object.values(PROFILE_FILE_NAMES));
+
+export type RefreshedReport = PreflightReport & { fields_refreshed?: true };
+
+/**
+ * Recomputes the FIELD checks only and updates the cached preflight report. Problems of other
+ * checks (cv, mail) and the `checks` / `skipped` lists of the last report are kept. Without a
+ * cached report a green result is NOT cached: it would say "ready" without cv/mail ever running.
+ */
+export function refreshFieldChecks(name: string, opts: { db?: Db; now?: Date } = {}): RefreshedReport | undefined {
+  const now = opts.now ?? new Date();
+  const db = opts.db ?? getDb();
+  const fields = checkProfileFields(readRawFiles(name));
+  const previous = kvGet<RefreshedReport>(db, name, PREFLIGHT_KV_KEY)?.value;
+  if (!previous && fields.ok) return undefined;
+
+  const keepProblems: PreflightIssue[] = (previous?.problems ?? []).filter((p) => !FIELD_FILES.has(p.file));
+  const keepWarnings: PreflightIssue[] = (previous?.warnings ?? []).filter((p) => !FIELD_FILES.has(p.file));
+  const problems = [...fields.problems, ...keepProblems];
+  const report: RefreshedReport = {
+    ok: problems.length === 0,
+    profile: name,
+    problems,
+    warnings: [...fields.warnings, ...keepWarnings],
+    checked_at: now.toISOString(),
+    checks: previous?.checks ?? [FIELDS_CHECK],
+    skipped: previous?.skipped ?? [],
+    fields_refreshed: true,
+  };
+  kvSet(db, name, PREFLIGHT_KV_KEY, report, now);
+  return report;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Blacklist
+
+export const BLACKLIST_TYPES = ["company", "job", "keyword"] as const;
+export type BlacklistType = (typeof BLACKLIST_TYPES)[number];
+export const DEFAULT_JOB_REASON = "manual";
+const LIST_KEY = { company: "companies", keyword: "keywords" } as const;
+
+export type BlacklistOutcome =
+  | { ok: true; status: "added" | "exists" | "removed" | "absent" }
+  | { ok: false; error: string };
+
+export function isBlacklistType(v: unknown): v is BlacklistType {
+  return typeof v === "string" && (BLACKLIST_TYPES as readonly string[]).includes(v);
+}
+
+function blacklistValue(type: BlacklistType, raw: string): { value: string } | { error: string } {
+  const value = raw.trim();
+  if (value === "") return { error: "Değer boş olamaz" };
+  if (type === "job") {
+    let url: URL | undefined;
+    try {
+      url = new URL(value);
+    } catch {
+      url = undefined;
+    }
+    if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return { error: "İlan için http(s) adresi gerekli" };
+  }
+  return { value };
+}
+
+/** Same dedupe semantics as `jat blacklist add|remove` (edit.ts primitives, locked writer). */
+export async function changeBlacklist(
+  name: string,
+  op: "add" | "remove",
+  type: BlacklistType,
+  rawValue: string,
+  reason?: string,
+): Promise<BlacklistOutcome> {
+  const checked = blacklistValue(type, rawValue);
+  if ("error" in checked) return { ok: false, error: checked.error };
+  const { value } = checked;
+  const jobReason = reason?.trim() || DEFAULT_JOB_REASON;
+  try {
+    const { result } = await updateProfileFile(name, "blacklist", (doc) => {
+      if (op === "add") return type === "job" ? addJob(doc, value, jobReason) : addToStringList(doc, LIST_KEY[type], value);
+      return type === "job" ? removeJob(doc, value) : removeFromStringList(doc, LIST_KEY[type], value);
+    });
+    return { ok: true, status: result };
+  } catch (err) {
+    if (err instanceof ProfileError) return { ok: false, error: err.message };
+    throw err;
+  }
+}

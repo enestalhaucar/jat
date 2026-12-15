@@ -1,5 +1,5 @@
 import type { Profile } from "@/core/profile/schema";
-import { localDayRange } from "@/io/db/repo/time";
+import { localDayRange } from "@/core/time";
 
 /**
  * Daily limits, site closing and pacing (RULES §9). Pure: counts and events are passed in. Counts
