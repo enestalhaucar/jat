@@ -7,8 +7,10 @@ import { kvGet, kvSet } from "@/io/db/repo";
 import { openTempDb, type TempDb } from "@/io/db/repo/test-db";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import {
+  INITIAL_INPUT,
   changeBlacklist,
   parseList,
+  parseMoneyField,
   parseNumberField,
   parseSettingsForm,
   type RefreshedReport,
@@ -82,6 +84,29 @@ describe("parsers", () => {
 
   it.each(["", "abc", "-5", "1e3", "12 000"])("rejects number %j", (raw) => {
     expect(parseNumberField(raw, {})).toHaveProperty("error");
+  });
+
+  it.each([
+    ["4 saat", 4],
+    ["2+", 2],
+    ["3 yıl", 3],
+  ])("number with a unit %j", (raw, value) => {
+    expect(parseNumberField(raw, {})).toEqual({ value });
+  });
+
+  it.each([
+    ["150000", 150000],
+    ["150.000", 150000],
+    ["150,000", 150000],
+    ["150 000 TL", 150000],
+    ["₺1.250.000,50", 1250000],
+    ["$75,000", 75000],
+  ])("salary %j", (raw, value) => {
+    expect(parseMoneyField(raw)).toEqual({ value });
+  });
+
+  it.each(["", "abc", "-5", "150k", "1.5", "15.00", "100-120"])("rejects salary %j instead of guessing", (raw) => {
+    expect(parseMoneyField(raw)).toHaveProperty("error");
   });
 
   it("enforces int and max", () => {
@@ -207,16 +232,42 @@ describe("saveSettings", () => {
   it.each([
     ["negative", "-100"],
     ["not a number", "çok"],
-  ])("invalid salary (%s) → per-field error, files unchanged", async (_label, bad) => {
-    const profileBefore = read("profile.yaml");
-    const answersBefore = read("answers.yaml");
+  ])("invalid salary (%s) → named, not written; the other fields are saved", async (_label, bad) => {
+    const before = loadProfileOrThrow("example").profile.salary.TRY.net;
     const state = await saveSettings("example", formFor({ "salary.TRY.net": bad, "answers.notice_period": "3 ay" }), { db: tdb.db });
-    expect(state.status).toBe("error");
-    expect(state.errors["salary.TRY.net"]).toBeTruthy();
+    expect(state.status).toBe("partial");
+    expect(state.failed).toEqual([{ name: "salary.TRY.net", label: "TRY net (aylık)", message: expect.any(String) }]);
     expect(state.values?.["salary.TRY.net"]).toEqual([bad]);
-    expect(read("profile.yaml")).toBe(profileBefore);
-    expect(read("answers.yaml")).toBe(answersBefore);
-    expect(kvGet(tdb.db, "example", PREFLIGHT_KV_KEY)).toBeUndefined();
+    const d = loadProfileOrThrow("example");
+    expect(d.profile.salary.TRY.net).toBe(before);
+    expect(d.answers.notice_period).toBe("3 ay");
+  });
+
+  it("a blank number keeps the stored value and blocks nothing", async () => {
+    const state = await saveSettings("example", formFor({ "location.timezone_max_offset": "", city: "Ankara" }), { db: tdb.db });
+    expect(state.status).toBe("saved");
+    expect(state.values?.["location.timezone_max_offset"]).toEqual(["4"]);
+    const d = loadProfileOrThrow("example");
+    expect(d.profile.location.timezone_max_offset).toBe(4);
+    expect(d.profile.city).toBe("Ankara");
+  });
+
+  it("an old page does not blank what /jat-setup wrote meanwhile", async () => {
+    const opened = formFor({ "tech.core": "" });
+    opened.set(INITIAL_INPUT, JSON.stringify({ "tech.core": [""], city: ["İstanbul"] }));
+    opened.set("city", "İzmir");
+    await updateProfileFile("example", "profile", (doc) => doc.setIn(["tech", "core"], ["Swift"]));
+    await saveSettings("example", opened, { db: tdb.db });
+    const d = loadProfileOrThrow("example");
+    expect(d.profile.tech.core).toEqual(["Swift"]);
+    expect(d.profile.city).toBe("İzmir");
+  });
+
+  it("clearing a list on purpose still clears it", async () => {
+    const fd = formFor({ "tech.familiar": "" });
+    fd.set(INITIAL_INPUT, JSON.stringify({ "tech.familiar": ["Docker"] }));
+    await saveSettings("example", fd, { db: tdb.db });
+    expect(loadProfileOrThrow("example").profile.tech.familiar).toEqual([]);
   });
 
   it("recomputes field checks and updates the kv report, keeping other checks", async () => {

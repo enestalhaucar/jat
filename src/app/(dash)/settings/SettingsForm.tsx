@@ -4,6 +4,9 @@ import { useActionState, type ReactNode } from "react";
 import { saveSettingsAction } from "@/app/actions/settings";
 import type { FormValues, SettingsState } from "@/io/profile/settings-form";
 
+// Same name as INITIAL_INPUT in io/profile/settings-form.ts (that module is server-only).
+const INITIAL_INPUT = "__initial";
+
 export interface FieldProblem {
   /** Form field name the problem belongs to or contains ("salary" matches every salary.* field). */
   name: string;
@@ -31,6 +34,30 @@ function Section({ id, title, hint, children }: { id?: string; title: string; hi
   );
 }
 
+/** Says what was saved and links to each field that was not. */
+function SaveProblems({ state }: { state: SettingsState }) {
+  const failed = state.failed ?? [];
+  const partial = state.status === "partial";
+  return (
+    <div role="alert" className={`rounded-md px-3 py-2 text-sm ${partial ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"}`}>
+      <p className="font-medium">
+        {partial
+          ? `Kaydedildi, ama ${failed.length} alan kaydedilemedi. Onları düzeltip tekrar kaydet:`
+          : (state.message ?? "Kaydedilmedi. Düzeltilmesi gereken alanlar:")}
+      </p>
+      {failed.length > 0 && (
+        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+          {failed.map((f) => (
+            <li key={f.name}>
+              <a href={`#${f.name}`} className="underline">{f.label}</a>: {f.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function SettingsForm({ initial, email, problems, required, siteKeys }: Props) {
   const [state, action, pending] = useActionState<SettingsState, FormData>(saveSettingsAction, { status: "idle", errors: {} });
   const values = state.values ?? initial;
@@ -44,7 +71,8 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
 
   const messages = (name: string) => {
     const err = state.errors[name];
-    const hints = fieldProblems(name);
+    // "Boş" notes come from the last saved files; they are noise next to a value typed just now.
+    const hints = state.status === "error" && (values[name]?.[0] ?? "").trim() !== "" ? [] : fieldProblems(name);
     return (
       <>
         {err && <p className="mt-1 text-xs font-medium text-red-700">{err}</p>}
@@ -88,11 +116,8 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
       {state.status === "saved" && (
         <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">Kaydedildi.</p>
       )}
-      {state.status === "error" && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
-          {state.message ?? "Kaydedilmedi: alanlardaki hataları düzelt."}
-        </p>
-      )}
+      {(state.status === "error" || state.status === "partial") && <SaveProblems state={state} />}
+      <input type="hidden" name={INITIAL_INPUT} value={JSON.stringify(values)} readOnly />
 
       <Section title="Kimlik">
         {text("name", "Ad soyad")}
@@ -115,13 +140,13 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
       </Section>
 
       <Section title="Hedef roller">
-        {list("roles.primary", "Birincil")}
+        {list("roles.primary", "Birincil", "Virgülle veya satır satır. Boş bırakabilirsin: /jat-setup CV'nden önerir")}
         {list("roles.secondary", "İkincil")}
         {list("roles.excluded", "Hariç tutulan")}
       </Section>
 
       <Section title="Teknolojiler">
-        {list("tech.core", "Ana (core)")}
+        {list("tech.core", "Ana (core)", "Virgülle veya satır satır. Boş bırakabilirsin: /jat-setup CV'nden çıkarır, sen onaylarsın")}
         {list("tech.familiar", "Tanıdık (familiar)")}
       </Section>
 
@@ -175,7 +200,7 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
         </div>
       </Section>
 
-      <Section title="Maaş beklentisi" hint="TRY aylık, USD ve EUR yıllık. Net ve brüt ayrı ayrı. Hepsi sıfırdan büyük olmalı.">
+      <Section title="Maaş beklentisi" hint="TRY aylık, USD ve EUR yıllık. Net ve brüt ayrı ayrı. 150000 veya 150.000 yazabilirsin.">
         {num("salary.TRY.net", "TRY net (aylık)")}
         {num("salary.TRY.gross", "TRY brüt (aylık)")}
         {num("salary.USD.net", "USD net (yıllık)")}
@@ -222,6 +247,8 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
       >
         {pending ? "Kaydediliyor…" : "Kaydet"}
       </button>
+      {(state.status === "error" || state.status === "partial") && <SaveProblems state={state} />}
+      {state.status === "saved" && <p className="text-sm text-green-800">Kaydedildi.</p>}
     </form>
   );
 }
