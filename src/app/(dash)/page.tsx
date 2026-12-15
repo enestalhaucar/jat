@@ -1,8 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Flash } from "@/app/(dash)/queue/shared";
+import { CvCard } from "@/app/(dash)/settings/CvCard";
 import { reopenSiteAction } from "@/app/actions/sites";
 import { CopyCommand } from "@/app/components/CopyCommand";
+import { NewProfileForm } from "@/app/components/NewProfileForm";
+import { SetupChecklist } from "@/app/components/SetupChecklist";
 import { getProfileContext } from "@/app/current-profile";
 import { APPLICATION_STATUS_LABELS, type ApplicationStatus, MODE_LABELS, runEndReasonLabel } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
@@ -14,6 +17,7 @@ import {
   type OverviewData,
   type PreflightView,
 } from "@/io/dashboard/overview";
+import { TEMPLATE_PROFILE } from "@/io/profile/create";
 
 // Never prerender: the DB is read per request, so `next build` must not open or create it.
 export const dynamic = "force-dynamic";
@@ -51,26 +55,21 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function SetupGuide() {
+/** No profile of the owner's own yet (only the template): the start page. */
+function StartPage() {
   return (
-    <div>
-      <h1 className="text-xl font-semibold text-neutral-900">Genel bakış</h1>
-      <div className="mt-4">
-        <Card title="Kurulum: henüz profil yok">
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-neutral-800">
-            <li>
-              Örnek profili kopyala: <code className="rounded bg-neutral-100 px-1">cp -r profiles/example profiles/&lt;isim&gt;</code>
-            </li>
-            <li>
-              Kendi İngilizce CV&apos;ni <code className="rounded bg-neutral-100 px-1">profiles/&lt;isim&gt;/cv/main.tex</code> olarak koy.
-            </li>
-            <li>
-              Claude Code&apos;u repo klasöründe aç ve <code className="rounded bg-neutral-100 px-1">/jat-setup</code> çalıştır.
-            </li>
-          </ol>
-          <p className="mt-3 text-sm text-neutral-500">Profil oluşunca bu sayfayı yenile.</p>
-        </Card>
-      </div>
+    <div className="space-y-4">
+      <h1 className="text-xl font-semibold text-neutral-900">JAT&apos;a hoş geldin</h1>
+      <p className="text-sm text-neutral-600">
+        Önce kendine bir profil aç. Sonra bu sayfa sırayla neyin eksik olduğunu gösterir: CV, bilgilerin, başvuru e-postası ve siteler.
+      </p>
+      <Card title="1. Profilini oluştur">
+        <NewProfileForm />
+      </Card>
+      <p className="text-sm text-neutral-600">
+        Claude ile kurmayı tercih edersen Claude Code&apos;u bu klasörde aç ve <code className="rounded bg-neutral-100 px-1">/jat-setup</code> yaz; aynı adımları
+        seninle birlikte yapar.
+      </p>
     </div>
   );
 }
@@ -99,11 +98,7 @@ function PreflightCard({ view, profile }: { view: PreflightView; profile: string
       <span className="inline-block rounded-full bg-red-100 px-2.5 py-0.5 font-medium text-red-800">
         Eksik var ({view.problems.length})
       </span>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-neutral-800">
-        {view.problems.map((p, i) => (
-          <li key={i}>{p.message}</li>
-        ))}
-      </ul>
+      <p className="mt-2 text-neutral-800">Eksikler yukarıda, &quot;Başlamak için&quot; listesinde.</p>
       <p className="mt-2 text-neutral-500">Kontrol zamanı: {fmt(view.checkedAt)}</p>
     </div>
   );
@@ -158,7 +153,7 @@ function RunCard({ run }: { run: OverviewData["lastRun"] }) {
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
   const { current } = await getProfileContext();
-  if (!current) return <SetupGuide />;
+  if (!current || current === TEMPLATE_PROFILE) return <StartPage />;
 
   const { msg, err } = await searchParams;
   const data = loadOverview(getDb(), current);
@@ -168,8 +163,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     data.preflight.state === "ok"
       ? undefined
       : data.preflight.state === "red"
-        ? "Ön kontrol kırmızı: eksikleri tamamlayıp `pnpm -s jat preflight " + current + "` çalıştır, sonra komut kopyalanabilir."
-        : "Ön kontrol hiç çalışmadı: önce `pnpm -s jat preflight " + current + "` çalıştır.";
+        ? "Ön kontrol kırmızı: eksikleri tamamlayıp yukarıdaki \"Yeniden kontrol et\" düğmesine bas, sonra komut kopyalanabilir."
+        : "Ön kontrol hiç çalışmadı: yukarıdaki \"Yeniden kontrol et\" düğmesine bas.";
 
   return (
     <div className="space-y-5">
@@ -178,6 +173,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </h1>
 
       <Flash msg={msg} err={err} />
+
+      {data.preflight.state !== "ok" && (
+        <>
+          <SetupChecklist setup={data.setup} checkedAt={data.preflight.state === "red" ? fmt(data.preflight.checkedAt) : null} profile={current} />
+          <CvCard profile={current} />
+        </>
+      )}
 
       <div>
         <h2 className="mb-2 text-sm font-semibold text-neutral-700">Bugün</h2>

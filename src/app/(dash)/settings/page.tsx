@@ -1,4 +1,5 @@
 import { getProfileContext } from "@/app/current-profile";
+import { CvCard } from "@/app/(dash)/settings/CvCard";
 import { MailCard } from "@/app/(dash)/settings/MailCard";
 import { SettingsForm, type FieldProblem } from "@/app/(dash)/settings/SettingsForm";
 import { REQUIRED_FIELDS, checkProfileFields, type PreflightIssue } from "@/core/profile/preflight";
@@ -57,6 +58,7 @@ export default async function SettingsPage() {
         </section>
       )}
 
+      <CvCard profile={current} />
       <MailCard key={`mail-${current}`} view={loadMailCard(getDb(), current)} />
 
       {loaded.ok ? (

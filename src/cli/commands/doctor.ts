@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Command } from "commander";
+import { installHint } from "@/core/install-hints";
 import { findPersonalData } from "@/core/security/personal-data";
 import { dataDir, jatRoot } from "@/io/paths";
 import { printJson } from "@/cli/output";
@@ -14,6 +15,8 @@ export interface Check {
   name: "node" | "tectonic" | "data_dir" | "personal_data" | "tectonic_warm";
   ok: boolean;
   detail: string;
+  /** Failing tool checks only: what to install, in Turkish, for this platform. */
+  fix?: string;
 }
 
 export interface DoctorReport {
@@ -32,15 +35,17 @@ export function versionAtLeast(actual: string, min: string): boolean {
   return true;
 }
 
-function checkNode(version: string = process.version): Check {
+export function checkNode(version: string = process.version): Check {
   const ok = versionAtLeast(version, MIN_NODE);
-  return { name: "node", ok, detail: ok ? version : `${version} < ${MIN_NODE}` };
+  return ok
+    ? { name: "node", ok, detail: version }
+    : { name: "node", ok, detail: `${version} < ${MIN_NODE}`, fix: installHint("node") };
 }
 
-function checkTectonic(): Check {
-  const r = spawnSync("tectonic", ["--version"], { encoding: "utf8", timeout: 15_000 });
+export function checkTectonic(bin = "tectonic"): Check {
+  const r = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 15_000 });
   if (r.error || r.status !== 0) {
-    return { name: "tectonic", ok: false, detail: "tectonic not found on PATH" };
+    return { name: "tectonic", ok: false, detail: "tectonic not found on PATH", fix: installHint("tectonic") };
   }
   return { name: "tectonic", ok: true, detail: r.stdout.trim() };
 }
@@ -70,12 +75,29 @@ JAT warm-up.
 \end{document}
 `;
 
-/** Compiles a tiny document so tectonic downloads its bundle before the first real CV build. */
+/**
+ * The documents that fill the tectonic cache: common packages, and the CV template itself, so the
+ * first build of an uploaded CV does not spend its 60 seconds downloading the template's packages.
+ */
+export function warmDocuments(root: string = jatRoot()): string[] {
+  const template = path.join(root, "profiles", "example", "cv", "main.tex");
+  return existsSync(template) ? [WARM_DOC, readFileSync(template, "utf8")] : [WARM_DOC];
+}
+
+/** Compiles the warm-up documents so tectonic downloads its bundle before the first real CV build. */
 function warmTectonic(timeoutMs: number = WARM_TIMEOUT_MS): Check {
+  for (const doc of warmDocuments()) {
+    const check = compileWarm(doc, timeoutMs);
+    if (!check.ok) return check;
+  }
+  return { name: "tectonic_warm", ok: true, detail: "compiled" };
+}
+
+function compileWarm(doc: string, timeoutMs: number): Check {
   const dir = mkdtempSync(path.join(os.tmpdir(), "jat-warm-"));
   try {
     const tex = path.join(dir, "warm.tex");
-    writeFileSync(tex, WARM_DOC);
+    writeFileSync(tex, doc);
     const r = spawnSync("tectonic", ["--chatter", "minimal", "--outdir", dir, tex], {
       encoding: "utf8",
       timeout: timeoutMs,
@@ -136,7 +158,7 @@ export function register(program: Command): void {
   program
     .command("doctor")
     .description("Check node version, tectonic, data dir and tracked personal files. --warm also fills the tectonic bundle cache.")
-    .option("--warm", "compile a tiny LaTeX document (10 minute timeout)")
+    .option("--warm", "compile a tiny LaTeX document and the CV template (10 minute timeout each)")
     .option("--staged", "only check staged files for personal data (used by the pre-commit hook)")
     .action((opts: { warm?: boolean; staged?: boolean }) => {
       const report = runDoctor({ warm: opts.warm, staged: opts.staged });

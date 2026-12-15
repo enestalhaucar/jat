@@ -79,9 +79,9 @@ describe("CLI references", () => {
     expect(complete).toBeGreaterThan(30);
   });
 
-  it("pnpm is always called as `pnpm -s jat` (the dashboard's `pnpm dev` aside)", () => {
+  it("pnpm is always called as `pnpm -s jat` (the dashboard and a fresh computer aside)", () => {
     for (const { name, text } of files) {
-      const bad = [...text.matchAll(/pnpm (?!-s jat\b)(?!dev\b)[^`\n]*/g)].map((m) => m[0]);
+      const bad = [...text.matchAll(/pnpm (?!-s jat\b)(?!(?:dev|install|--version)\b)[^`\n]*/g)].map((m) => m[0]);
       expect(bad, name).toEqual([]);
     }
   });

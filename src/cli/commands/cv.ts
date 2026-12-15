@@ -1,20 +1,27 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { Command } from "commander";
 import { CliError, printJson } from "@/cli/output";
 import { profileAction } from "@/cli/commands/profile";
 import { type CoverCheckResult, checkCover } from "@/core/cv/cover";
 import { type FabricationResult, checkCvFabrication } from "@/core/cv/fabrication";
-import { type CvBuildOk, buildCv } from "@/io/cv/build";
+import { MIN_COVERAGE, type SourceComparison, compareWithSource } from "@/core/cv/source";
+import { MAX_CV_BYTES, tooBig } from "@/core/cv/upload";
+import { type BuildCvOptions, type CvBuildOk, buildCv } from "@/io/cv/build";
+import { type CvImportResult, importCv, resolveCvFile } from "@/io/cv/master";
 import { CvPathError, resolveCvPath } from "@/io/cv/paths";
 import { masterCvPath } from "@/io/cv/preflight";
 import { recordCvBuild } from "@/io/cv/record";
+import { PdfReadError, hasReadableText, readSourcePdf } from "@/io/cv/source-pdf";
 import { getDb } from "@/io/db/client";
 import type { Db } from "@/io/db/repo";
 
 /**
- * jat cv build | cv check | cover check (RULES §6). --tex/--file/--out must be inside the data dir
- * or the profile folder. Exit 0 when the CV/letter passes, 2 with {error, code} otherwise.
+ * jat cv import | cv compare-source | cv build | cv check | cover check (RULES §2, §6).
+ * --tex/--file/--out must be inside the data dir or the profile folder; only `cv import` reads a
+ * file from anywhere, because the owner says where their CV is. Exit 0 when the CV/letter passes,
+ * 2 with {error, code} otherwise.
  */
 
 async function cvAction<T>(fn: () => Promise<T> | T): Promise<T> {
@@ -35,6 +42,47 @@ function readMaster(profile: string): string {
   } catch {
     throw new CliError("CV_MISSING", `profiles/${profile}/cv/main.tex not found`);
   }
+}
+
+/** Takes the owner's own .tex or .pdf over into profiles/<name>/cv (same code as the dashboard upload). */
+export async function cvImport(
+  profile: string,
+  opts: { file: string },
+  deps: { db?: Db; now?: Date; build?: Pick<BuildCvOptions, "tectonic" | "timeoutMs"> } = {},
+): Promise<Extract<CvImportResult, { ok: true }>> {
+  const file = path.resolve(opts.file.replace(/^~(?=\/)/, os.homedir()));
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw new CliError("FILE_NOT_FOUND", `--file not found: ${opts.file}`, { path: opts.file });
+  const r =
+    stat.size > MAX_CV_BYTES
+      ? tooBig()
+      : await importCv(profile, { name: path.basename(file), bytes: readFileSync(file) }, { ...deps, db: deps.db ?? getDb() });
+  if (!r.ok) throw new CliError(r.code, r.message_tr, { path: opts.file });
+  return r;
+}
+
+export interface SourceReport extends SourceComparison {
+  ok: boolean;
+  code?: "CV_SOURCE_MISMATCH" | "CV_SOURCE_UNREADABLE";
+  source_pages: number;
+}
+
+/** Facts of the .tex (default cv/main.tex) that the text of cv/source.pdf does not have. */
+export async function cvCompareSource(profile: string, opts: { tex?: string }): Promise<SourceReport> {
+  const tex = opts.tex ? readFileSync(resolveCvPath(opts.tex, profile, { extensions: [".tex"], mustExist: true, option: "--tex" }), "utf8") : readMaster(profile);
+  const file = resolveCvFile(profile, "source.pdf");
+  if (!file) throw new CliError("CV_SOURCE_MISSING", `profiles/${profile}/cv/source.pdf not found; add it with: pnpm -s jat cv import`);
+  let pdf;
+  try {
+    pdf = await readSourcePdf(readFileSync(file.path));
+  } catch (err) {
+    if (err instanceof PdfReadError) throw new CliError(err.code, err.message_tr);
+    throw err;
+  }
+  const comparison = compareWithSource(tex, pdf);
+  const unreadable = !hasReadableText(pdf) || comparison.coverage < MIN_COVERAGE;
+  const code = unreadable ? "CV_SOURCE_UNREADABLE" : comparison.errors.length > 0 ? "CV_SOURCE_MISMATCH" : undefined;
+  return { ok: code === undefined, ...(code ? { code } : {}), source_pages: pdf.pages, ...comparison };
 }
 
 export async function cvBuild(
@@ -94,6 +142,36 @@ function printResult(result: { ok: boolean }, code: string, error: string): void
 
 export function register(program: Command): void {
   const cv = program.command("cv").description("Compile a tailored CV and check it against profiles/<name>/cv/main.tex.");
+
+  cv.command("import")
+    .description(
+      "Take the owner's own CV over into the profile: .tex → cv/main.tex (built at once), .pdf → cv/source.pdf. Content is checked " +
+        "(at most 5 MB), the previous file is copied to cv/backup/. → {ok, kind, backup, …}; exit 2 with CV_FILE_TYPE | CV_FILE_EMPTY | CV_FILE_TOO_BIG | " +
+        "CV_NOT_TEX | CV_NOT_UTF8 | CV_NOT_PDF | CV_PDF_LOCKED | CV_PDF_TOO_LONG | CV_IS_EXAMPLE | CV_TEMPLATE_PROFILE | CV_FOLDER_UNSAFE.",
+    )
+    .argument("<profile>", "profile name")
+    .requiredOption("--file <path>", "the owner's .tex or .pdf, anywhere on this computer")
+    .action((profile: string, opts: { file: string }) =>
+      cvAction(async () => {
+        printJson(await cvImport(profile, opts));
+      }),
+    );
+
+  cv.command("compare-source")
+    .description(
+      "Compare a .tex with the text of cv/source.pdf. → {ok, errors: [{token, kind}], warnings, dropped, coverage}; exit 2 with " +
+        "CV_SOURCE_MISMATCH (facts the PDF does not have), CV_SOURCE_UNREADABLE (no usable text layer) or CV_SOURCE_MISSING. " +
+        "Cannot see facts joined wrongly: the owner still confirms.",
+    )
+    .argument("<profile>", "profile name")
+    .option("--tex <path>", "draft (.tex) inside the profile folder or the data dir; default cv/main.tex")
+    .action((profile: string, opts: { tex?: string }) =>
+      cvAction(async () => {
+        const r = await cvCompareSource(profile, opts);
+        const what = r.code === "CV_SOURCE_UNREADABLE" ? "the PDF's text is not usable for a comparison" : `${r.errors.length} fact(s) are not in cv/source.pdf`;
+        printResult(r, r.code ?? "", what);
+      }),
+    );
 
   cv.command("build")
     .description(

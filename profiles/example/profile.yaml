@@ -1,4 +1,4 @@
-# JAT örnek profil. Kopyala: cp -r profiles/example profiles/<isim>
+# JAT profili. Yeni profil: dashboard'da "Yeni profil" veya: pnpm -s jat profile create <isim>
 # Alanların anlamı için: docs/RULES.md
 # Zorunlu alanlar (RULES.md §2.1) doldurulmadan /jat-run çalışmaz.
 

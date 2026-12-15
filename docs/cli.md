@@ -34,6 +34,8 @@ pnpm -s jat <komut> [argümanlar]
 | `HOOK_NOT_OURS` | hooks uninstall | Kancayı JAT kurmamış, silinmedi |
 | `INVALID_PROFILE_NAME` | profil alan her komut | Ad `^[a-z0-9-]+$` değil |
 | `PROFILE_NOT_FOUND` | profil alan her komut | `profiles/<isim>/` yok |
+| `PROFILE_EXISTS` | profile create | Bu adda bir klasör zaten var; hiçbir şey değişmedi |
+| `TEMPLATE_MISSING` | profile create | `profiles/example` eksik; repoyu yeniden çek |
 | `PROFILE_FILE_MISSING` | profile, answers, blacklist | Profil dosyalarından biri yok |
 | `PROFILE_INVALID` | profili okuyan her komut | Profil şemaya uymuyor; `issues[{file, path, message}]` ile döner |
 | `YAML_PARSE_ERROR` | profile set, answers, blacklist | YAML ayrıştırılamadı |
@@ -57,8 +59,15 @@ pnpm -s jat <komut> [argümanlar]
 | `STALE_WRITE` | eval save, run, app, blocked | Durum aynı anda başka yerden (dashboard) değişti; hiçbir şey yazılmadı, tekrar dene |
 | `PATH_NOT_ALLOWED` | cv, cover, app submitted, app dry-done | Yol `data/` veya `profiles/<isim>/` dışında; `--evidence` için başvuru klasörünün dışında (sembolik linkler çözülerek bakılır) |
 | `CV_MISSING` | cv build, cv check, cover check, preflight, app | CV dosyası (`cv/main.tex` veya başvurunun `cv.tex`'i) yok |
-| `CV_IS_EXAMPLE` | preflight | `cv/main.tex` hâlâ `profiles/example`'ın örnek CV'si (boşluk farkları sayılmaz) |
-| `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır |
+| `CV_IS_EXAMPLE` | preflight, cv import | `cv/main.tex` hâlâ `profiles/example`'ın örnek CV'si (boşluk farkları sayılmaz) |
+| `CV_FILE_EMPTY`, `CV_FILE_TOO_BIG`, `CV_FILE_TYPE` | cv import | Dosya boş, 5 MB'tan büyük ya da uzantısı `.tex` / `.pdf` değil. Hiçbir şey yazılmadı |
+| `CV_NOT_TEX`, `CV_NOT_UTF8`, `CV_NOT_PDF` | cv import | İçerik uzantıya uymuyor (tam bir LaTeX belgesi değil, UTF-8 değil, PDF değil veya bozuk) |
+| `CV_PDF_LOCKED`, `CV_PDF_TOO_LONG` | cv import | PDF şifreli ya da 20 sayfadan uzun |
+| `CV_TEMPLATE_PROFILE`, `CV_FOLDER_UNSAFE` | cv import | `example` profiline CV konmaz (git'te izlenir); profilin `cv` klasörü dışarıya giden bir bağ |
+| `CV_SOURCE_MISSING` | cv compare-source | `cv/source.pdf` yok; önce `cv import` |
+| `CV_SOURCE_MISMATCH` | cv compare-source | `.tex`'te PDF metninde bulunmayan bilgi var; `errors` aynı JSON'da |
+| `CV_SOURCE_UNREADABLE` | cv compare-source | PDF'in metni karşılaştırmaya yetmiyor (taranmış, başka dilde, başka CV); tek güvence profil sahibinin kontrolüdür |
+| `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır. `tool_missing:true`: tectonic yok |
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
 | `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
 | `CV_FABRICATION` | cv check, app applying | Uyarlanmış CV'de ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
@@ -94,7 +103,8 @@ Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REG
 
 Node sürümü, tectonic, `data/` yazılabilirliği ve git'te izlenen kişisel dosya (`personal_data`: `profiles/*`, `data/`, `.env`, `*.db`).
 
-- `--warm`: tectonic paket önbelleğini ısıtır (10 dk).
+- Başarısız `node` ve `tectonic` kontrollerinde `fix`: bu işletim sisteminde neyin nasıl kurulacağı (Türkçe).
+- `--warm`: tectonic paket önbelleğini ısıtır (en fazla 10 dk); örnek CV şablonunu da derler, böylece ilk CV derlemesi paket indirmeye takılmaz.
 - `--staged`: yalnızca commit için stage'lenmiş dosyalarda kişisel veri arar, diğer kontrolleri yapmaz. pre-commit kancası bunu çağırır.
 
 ```
@@ -115,6 +125,15 @@ pnpm -s jat hooks install
 
 pnpm -s jat hooks uninstall
 → {"ok":true,"removed":true,"path":"/…/.git/hooks/pre-commit"}
+```
+
+### `profile create <profil>`
+
+`profiles/example`'daki üç YAML dosyasından yeni profil oluşturur. Örnek CV ve hiçbir `.env` dosyası kopyalanmaz; şablondaki kişiye ait değerler (ad, şehir, roller, teknolojiler, "1 ay", "Tamamlandı"…) boş gelir, böylece ön kontrol her birini eksik sayar. Tek istisna `requires_visa_sponsorship`'tir (evet/hayır alanı boş olamaz, `false` gelir). Var olan klasörün üzerine asla yazmaz. Dashboard'daki "Yeni profil" aynı kodu kullanır.
+
+```
+pnpm -s jat profile create ayse
+→ {"ok":true,"name":"ayse","dir":"/…/profiles/ayse"}
 ```
 
 ### `profile show <profil>`
@@ -255,6 +274,35 @@ CAPTCHA yüzünden kapanan siteyi yalnızca profil sahibi dashboard'dan yeniden 
 ```
 pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare challenge"
 → {"ok":true,"id":1,"site":"indeed","type":"captcha","detail":"Cloudflare challenge","run_id":null,"created_at":"2026-12-14T15:40:50.640Z"}
+```
+
+### `cv import <profil> --file <yol>`
+
+Profil sahibinin kendi CV'sini profile alır. `--file` bilgisayarın herhangi bir yerinde olabilir; yolu profil sahibi verir. Dosya adı değil içerik kontrol edilir, hedef adlar sabittir, önceki dosya `cv/backup/<ad>-<zaman>` olarak saklanır. Dashboard'daki CV kartı aynı kodu kullanır.
+
+- `.tex` → `cv/main.tex`, hemen derlenir. Sonuç `build`'dedir: `problem` `null` ise hazır, değilse ön kontroldeki gibi `{code, message_tr}` (`CV_NOT_ONE_PAGE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`). **Derlenmeyen dosya da yazılır ve çıkış 0'dır**: alındı, ama ön kontrol kırmızıdır. `commented_out`: Jake's Resume'nin tectonic'te çalışmayan pdfTeX satırlarından (`\input{glyphtounicode}`, `\pdfgentounicode=1`) kaçının yorum satırı yapıldığı. Önizleme PDF'i `data/<profil>/cv/cv.pdf`'tir.
+- `.pdf` → `cv/source.pdf`. `/jat-setup` bunu `.tex`'e çevirir. `readable_text:false`: PDF'te seçilebilir metin yok.
+
+```
+pnpm -s jat cv import ayse --file "~/Downloads/cv.tex"
+→ {"ok":true,"kind":"tex","backup":null,"commented_out":2,"build":{"hash":"9f2c…","pages":1,"problem":null,"log":[],"built_at":"…"}}
+
+pnpm -s jat cv import ayse --file "~/Downloads/cv.pdf"
+→ {"ok":true,"kind":"pdf","pages":2,"readable_text":true,"backup":null}
+```
+
+### `cv compare-source <profil> [--tex <yol>]`
+
+PDF'ten çevrilen `.tex`'i (varsayılan `cv/main.tex`) `cv/source.pdf`'in metniyle karşılaştırır. `errors`: `.tex`'te olup PDF'te bulunmayan `number`, `tech`, `name` (bkz. `cv check`) ve `link` (e-posta, adres). `dropped`: PDF'te olup `.tex`'e girmeyenler (bilgi amaçlı). `coverage`: `.tex`'teki kelimelerin PDF metninde bulunan oranı; 0,6'nın altında sonuç `CV_SOURCE_UNREADABLE`'dır.
+
+**Göremediği:** PDF'teki doğru bilgilerin yanlış birleştirilmesi (tarihin başka işverende olması) ve yeniden yazılmış cümleler. Bu yüzden temiz sonuç onay değildir; bilgi listesini profil sahibi doğrular.
+
+```
+pnpm -s jat cv compare-source ayse --tex profiles/ayse/cv/draft.tex
+→ {"ok":true,"source_pages":2,"errors":[],"warnings":[],"dropped":[{"token":"Flyway","kind":"tech"}],"coverage":0.98}
+
+# çıkış 2
+→ {"ok":false,"code":"CV_SOURCE_MISMATCH","source_pages":2,"errors":[{"token":"2022","kind":"number"},{"token":"Redwood Systems","kind":"name"}],"warnings":[],"dropped":[],"coverage":0.97,"error":"2 fact(s) are not in cv/source.pdf"}
 ```
 
 ### `cv build <profil> --tex <yol> --out <pdf yolu>`

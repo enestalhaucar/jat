@@ -47,5 +47,5 @@ export function existingProfileDir(name: string): string {
 }
 
 export function profileFilePath(name: string, file: ProfileFileKind): string {
-  return path.join(existingProfileDir(name), PROFILE_FILES[file]);
+  return path.join(/*turbopackIgnore: true*/ existingProfileDir(name), PROFILE_FILES[file]);
 }

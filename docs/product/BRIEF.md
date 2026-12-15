@@ -19,18 +19,18 @@ Başarı şöyle ölçülür:
 
 - **Profil sahibi:** iş arayan yazılımcı. Profilini ve CV'sini girer, sabah başlatır, akşam bakar.
 - **Repo kullanıcısı:** repoyu çeken başka bir arkadaş. Kendi profilini ve kendi Claude aboneliğini kullanır.
-- **İş e-postası:** profil sahibinin yalnızca iş arama için açtığı posta kutusu. Başvurularda bu adres kullanılır, gelen her şey (onay, red, mülakat, test) buradan okunur.
+- **Başvuru e-postası:** profil sahibinin başvurularda kullandığı adres; kişisel adresi olabilir. Başvurularla ilgili gelenler (onay, red, mülakat, test) buradan okunur, diğer mailler alınmaz.
 - **Claude Code ajanı:** işi yürüten taraf. Kuralları `CLAUDE.md` ve `docs/RULES.md`'den, siteleri `docs/sites/*.md` el kitaplarından öğrenir.
 
 ## Akışlar
 
 1. **Kurulum:**
-   1. `git clone` → `pnpm install` → `cp -r profiles/example profiles/<isim>`
-   2. `main.tex`'i koy
-   3. Claude Code'da `/jat-setup <isim>`: CV'den deneyim yılını, rolleri ve teknolojileri çıkarır, zorunlu alanları sorar
-   4. `pnpm jat preflight <isim>` yeşil olur
-   5. İş e-postası bağlantısı: `profiles/<isim>/.env` içine IMAP bilgileri (uygulama şifresi), `pnpm jat mail test` yeşil
-   6. Chrome'da sitelere elle giriş, Claude in Chrome eklentisini bağlama
+   1. `git clone` → klasörü Claude Code'da aç → `/jat-setup` (araçları kontrol eder, dashboard'u açar, profili oluşturur)
+   2. CV: dashboard'dan `.tex` veya PDF; PDF'i `/jat-setup` `.tex`'e çevirir, profil sahibi onaylar
+   3. `/jat-setup` CV'den deneyim yılını, rolleri ve teknolojileri çıkarır, zorunlu alanları sorar
+   4. Başvuru e-postası: adres ve uygulama şifresi dashboard > Ayarlar'dan girilir, bağlantı orada denenir
+   5. Chrome'da sitelere elle giriş, Claude in Chrome eklentisini bağlama
+   6. `pnpm -s jat preflight <isim>` yeşil olur
 2. **Günlük çalıştırma (`/jat-run <isim> …`):**
    1. Ön kontrol (kırmızıysa dur)
    2. İş e-postasını senkronla ve yeni mailleri işle (akış 7)
@@ -97,7 +97,7 @@ Başarı şöyle ölçülür:
 
 - **Claude Code** (abonelik): proje skill'leri `.claude/skills/jat-*`, ajan komutları `pnpm jat …` CLI'ını çağırır
 - **Tarayıcı:** Claude in Chrome (`mcp__claude-in-chrome__*`): kullanıcının Chrome'unda ayrı sekme grubu, CV için `file_upload`, ekran görüntüsü `save_to_disk`. Yerleşik tarayıcı dosya yükleyemediği için kullanılmaz (`docs/sites/_capabilities.md`). Site el kitapları araçtan bağımsız yazılır.
-- **E-posta:** IMAP (salt okunur), `imapflow`. Kimlik bilgisi `profiles/<isim>/.env` içinde (gitignored), yalnızca CLI okur; ajan bu dosyayı açmaz, şifreyi görmez. Gmail için uygulama şifresi (2 adımlı doğrulama gerekir).
+- **E-posta:** IMAP (salt okunur), `imapflow`. Kimlik bilgisi dashboard'dan girilir, repo dışında `~/.config/jat/<isim>.env` dosyasında durur, yalnızca JAT'ın kodu okur; ajan bu dosyayı açmaz, şifreyi görmez. Gmail için uygulama şifresi (2 adımlı doğrulama gerekir).
 - **tectonic:** LaTeX → PDF. Sayfa sayısı PDF'ten okunur.
 - **SQLite:** `better-sqlite3` + Drizzle
 - **Yok:** Claude API, CAPTCHA servisleri, mail gönderme (MVP'de sadece okuma)

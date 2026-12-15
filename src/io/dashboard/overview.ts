@@ -1,3 +1,6 @@
+import { statSync } from "node:fs";
+import path from "node:path";
+import { type SetupStep, setupSteps } from "@/core/profile/checklist";
 import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
 import {
   APPLICATION_STATUSES,
@@ -14,7 +17,10 @@ import {
   type Db,
   type Run,
 } from "@/io/db/repo";
+import { profileDir } from "@/io/paths";
 import { loadProfile } from "@/io/profile/load";
+import { PROFILE_FILES } from "@/io/profile/names";
+import type { RefreshedReport } from "@/io/profile/settings-form";
 import { closedSites, type ClosedSite } from "@/io/runs";
 
 /** The owner's day for "today" counts (RULES §9 uses the local day). */
@@ -40,6 +46,13 @@ export type PreflightView =
   | { state: "ok"; checkedAt: string }
   | { state: "red"; checkedAt: string; problems: { message: string; file: string; path: string }[] };
 
+export interface SetupView {
+  /** "Başlamak için" steps, from the cached preflight. */
+  steps: SetupStep[];
+  /** The profile or the CV was changed after the last check: the steps may be out of date. */
+  outdated: boolean;
+}
+
 export interface OverviewData {
   profile: string;
   today: TodayCounts;
@@ -49,6 +62,7 @@ export interface OverviewData {
   /** Sites the run leaves alone for the rest of today (RULES §9). */
   closedSites: ClosedSite[];
   preflight: PreflightView;
+  setup: SetupView;
   /** profile.yaml limits.daily_total; null when the profile cannot be read. */
   dailyTotal: number | null;
 }
@@ -89,6 +103,21 @@ export function loadPreflightView(db: Db, profile: string): PreflightView {
   };
 }
 
+function changedAfter(profile: string, iso: string): boolean {
+  const since = Date.parse(iso) + 5; // the stored time has whole milliseconds, file times do not
+  return [...Object.values(PROFILE_FILES), path.join("cv", "main.tex")].some((file) => {
+    const stat = statSync(path.join(profileDir(profile), file), { throwIfNoEntry: false });
+    return stat !== undefined && stat.mtimeMs > since;
+  });
+}
+
+/** The setup checklist from the cached preflight; reads file times, never the checks. */
+export function loadSetup(db: Db, profile: string): SetupView {
+  const report = kvGet<RefreshedReport>(db, profile, PREFLIGHT_KV_KEY)?.value;
+  const checkedAt = report && (report.fields_checked_at ?? report.checked_at);
+  return { steps: setupSteps(report), outdated: checkedAt ? changedAfter(profile, checkedAt) : false };
+}
+
 /** limits.daily_total from the profile, or null when the profile does not load. */
 export function readDailyTotal(profile: string): number | null {
   try {
@@ -121,6 +150,7 @@ export function loadOverview(
     lastRun: latestRun(db, profile) ?? null,
     closedSites: closedSites(db, profile, now),
     preflight: loadPreflightView(db, profile),
+    setup: loadSetup(db, profile),
     dailyTotal: opts.dailyTotal === undefined ? readDailyTotal(profile) : opts.dailyTotal,
   };
 }

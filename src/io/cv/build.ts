@@ -41,6 +41,8 @@ export interface CvBuildFailure {
   pages?: number;
   /** Last log lines (CV_BUILD_FAILED / CV_BUILD_TIMEOUT). */
   log?: string[];
+  /** tectonic could not be started: the CV itself was not judged. */
+  tool_missing?: true;
 }
 
 export type CvBuildResult = CvBuildOk | CvBuildFailure;
@@ -146,6 +148,7 @@ export async function buildCv(texPath: string, opts: BuildCvOptions = {}): Promi
         message: `tectonic could not be started (${r.error}); check it with: pnpm -s jat doctor`,
         hash,
         log: [],
+        tool_missing: true,
       };
     }
     const pdfPath = path.join(dir, "cv.pdf");
@@ -184,7 +187,7 @@ export async function buildCv(texPath: string, opts: BuildCvOptions = {}): Promi
 
     let out: string | null = null;
     if (opts.out) {
-      out = path.resolve(opts.out);
+      out = path.resolve(/*turbopackIgnore: true*/ opts.out);
       mkdirSync(path.dirname(out), { recursive: true });
       writeFileSync(out, pdf); // the bytes that were counted and hashed
     }

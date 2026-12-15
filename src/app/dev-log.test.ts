@@ -13,14 +13,14 @@ import { type TempProfiles, useTempProfiles } from "@/io/profile/testing";
 
 /** The mailbox password on its way through Next: terminal, action result, HTML. */
 
-vi.mock("@/app/current-profile", () => ({ getProfileContext: () => Promise.resolve({ profiles: ["example"], current: "example" }) }));
+vi.mock("@/app/current-profile", () => ({ getProfileContext: () => Promise.resolve({ profiles: ["ayse"], current: "ayse" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 
 let tmp: TempProfiles;
 let t: TempDb;
 beforeEach(() => {
   t = openTempDb();
-  tmp = useTempProfiles(["example"]);
+  tmp = useTempProfiles(["ayse"]);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -71,7 +71,7 @@ it("the actions print nothing and return no password", async () => {
 });
 
 it("the settings page shows that a password exists, not the password", async () => {
-  await writeMailConfig("example", { host: "imap.example.test", port: 993, user: "owner@example.test", password: new Secret(TEST_PASSWORD) });
+  await writeMailConfig("ayse", { host: "imap.example.test", port: 993, user: "owner@example.test", password: new Secret(TEST_PASSWORD) });
   const html = renderToStaticMarkup(createElement("div", null, await SettingsPage()));
   expect(html).toContain("Kayıtlı bir şifre var");
   expect(html).toContain("owner@example.test");
