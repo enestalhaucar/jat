@@ -36,7 +36,7 @@ Geçici dosyalar oturumun geçici klasörüne (yoksa `/tmp`) yazılır, adında 
 
 - CAPTCHA çözme, "robot değilim" kutusuna tıklama, engeli aşmaya çalışma, gizlenme tekniği kullanma.
 - Şifre, doğrulama kodu veya tek kullanımlık kod girme. Profil sahibi şifresini sohbete yazarsa kullanma, değiştirmesini söyle.
-- `profiles/*/.env` dosyasını açma; içeriğini isteme, gösterme.
+- Posta şifresinin durduğu dosyaları (`~/.config/jat/` ve `profiles/*/.env`) açma; içeriğini isteme, gösterme. Şifreyi profil sahibi dashboard'dan girer.
 - Ödeme yapma. Kimlik, pasaport, TC kimlik no, adli sicil, banka bilgisi verme.
 - CV'de, profilde ve cevap bankasında olmayan bilgiyi yazma.
 - Kuyruktaki ilanı onaylama. Onay yalnızca dashboard'da, profil sahibinin kendisindedir.

@@ -285,7 +285,7 @@ describe("dry run", () => {
 });
 
 describe("app prepare", () => {
-  it("creates the folder with cv.tex and job.json and keeps the edited CV unless --force", () => {
+  it("creates the folder with cv.tex and job.json and keeps the edited CV unless --force", async () => {
     const run = fx.start("real");
     const appId = fx.posting({ company: "Acme Teknoloji A.Ş." });
     const p = fx.prepare(appId, run.run_id);
@@ -304,6 +304,8 @@ describe("app prepare", () => {
       cover_path: path.join(p.folder, "cover.md"),
       evidence_path: path.join(p.folder, "confirmation.png"),
       salary: { TRY: { basis: "net", period: "monthly" }, USD: { basis: "gross", period: "yearly" }, EUR: { basis: "gross", period: "yearly" } },
+      email: fx.data().profile.email,
+      email_aliases: [],
       answers: { notice_period: "1 ay" },
     });
     expect(fx.app(appId).folder).toBe(path.join(P, "applications", path.basename(p.folder)));
@@ -311,7 +313,9 @@ describe("app prepare", () => {
     writeFileSync(p.cv_tex, "% tailored");
     writeFileSync(p.cover_path, "cover");
     // the next day: same folder, nothing lost
+    await fx.setProfile({ path: "email_aliases", value: '["indeed.account@example.test"]' });
     const again = fx.prepare(appId, run.run_id, { now: minutes(DAY) });
+    expect(again.email_aliases).toEqual(["indeed.account@example.test"]);
     expect(again).toMatchObject({ already_prepared: true, folder: p.folder });
     expect(readFileSync(p.cv_tex, "utf8")).toBe("% tailored");
     fx.prepare(appId, run.run_id, { force: true });

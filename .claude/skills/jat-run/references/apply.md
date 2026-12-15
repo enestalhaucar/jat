@@ -71,7 +71,7 @@ pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
 - `skipped:true` → bu ilanı bırak, sonraki ilana geç. `status:"skipped"` ise atlandı (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`), nedeni `run end` sayar. `status:"queued"` ise karar profil sahibinin: `POSSIBLE_DUPLICATE` (aynı şirkete aynı başlıkla başka bir yer için başvurulmuş), özette kuyruktakiler arasında yaz. `CRITERIA_CHANGED`: ayarlar değişmiş, ilan artık otomatik değil; nedenleri `codes`'ta.
 - `already_prepared:true` → yarım kalmış iş. Var olan `cv.tex` ile devam et ama §4'teki derleme ve kontrolü yine yap.
 - İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
-- Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `answers` değerlerini kullan. Yolları kendin kurma.
+- Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `email`, `email_aliases`, `answers` değerlerini kullan. Yolları kendin kurma.
 
 ## 4. CV
 
@@ -103,7 +103,7 @@ pnpm -s jat cv check <profil> --tex '<cv_tex>'
 
 Doldurmadan önce görünen **bütün** soruları oku (`read_page`) ve her birine cevap bul:
 
-1. `profile.yaml` alanları: ad, e-posta (**her zaman** `profile.email`), telefon, şehir, linkler, `work_authorization`.
+1. `profile.yaml` alanları: ad, e-posta (**her zaman** `profile.email`; site hesabının adresini kendisi yazıyorsa `docs/sites/_common.md`, "E-posta adresi"), telefon, şehir, linkler, `work_authorization`.
 2. `answers`: sabit alanlar ve `custom` (soru aynı anlamdaysa kullanılabilir; anlamı farklıysa kullanma).
 3. Ana CV: iş geçmişi, eğitim, "X yıl Y deneyimin var mı?". Cevap CV'deki gerçektir; ilanı eleyecek olsa bile doğrusu yazılır. CV'den yıl hesaplanamıyorsa bilinmeyen sorudur.
 4. Maaş: yalnızca `salary` komutundan. Formda yazmayan seçeneği verme:
@@ -161,7 +161,7 @@ Verdiğin bütün cevapları `<folder>/answers.json` dosyasına yaz (gönderimde
 Göndermeden önce ekrandan doğrula:
 
 - [ ] Doğru şirket ve pozisyon
-- [ ] E-posta `profile.email`
+- [ ] E-posta `profile.email` (site kendi hesabınınkini yazdıysa `email_aliases` listesinde; özette belirt)
 - [ ] Yüklenen dosya bu başvurunun `cv.pdf`'i
 - [ ] Her cevap `answers.json` ile aynı, zorunlu boş alan yok
 - [ ] Çözülmesi gereken CAPTCHA yok (yalnızca köşedeki reCAPTCHA rozeti engel değildir)
