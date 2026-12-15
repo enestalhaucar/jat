@@ -1,7 +1,7 @@
 # CLAUDE.md — JAT (Job Application Tracker)
 
 Bu repo, Claude Code ve Claude aboneliğiyle yerelde çalışan bir iş başvuru sistemidir.
-Claude API kullanılmaz. Ajan sensin: ilanları tarayıcıda bulur, puanlar, CV'yi uyarlar ve başvurursun.
+Claude API kullanılmaz. Ajan sensin: ilanları tarayıcıda bulur, puanlar ve başvurursun. CV varsayılan olarak değiştirilmeden gönderilir (RULES.md §6.0).
 
 **Her işten önce `docs/RULES.md` dosyasını oku.** Bu dosya özet niteliğindedir. Bir çelişki varsa RULES.md geçerlidir. Başvuru işleri `.claude/skills/jat-*` skill'leriyle yapılır; adımları orada.
 
@@ -40,7 +40,7 @@ JAT'a tek erişim yolu CLI'dır: `pnpm -s jat <komut>` (`-s` şart, yoksa JSON b
 1. `preflight` (kırmızıysa dur, siteye gitme) → tarayıcı bağlı mı.
 2. `mail sync` ve yeni mailleri sınıfla (hata verirse başlama).
 3. `run start` (`--mode real|dry`, `--max`). `resume`, `uncertain`, `approved_queue`, `sites_closed` listelerini oku. Belirsiz gönderimlere dokunma.
-4. Döngü: ara → `job add` (tekrar/kara liste) → `eval save` (kararı kod verir) → `auto` olanlara `app prepare` → CV uyarla → `cv build` / `cv check` → ön yazı + `cover check` → `limits check` / `wait` → formu doldur → `app applying` → gönder → `app submitted` (deneme: `app dry-done`). Takılırsa `blocked add`.
+4. Döngü: ara → `job add` (tekrar/kara liste) → `eval save` (kararı kod verir) → `auto` olanlara `app prepare` → CV (`as_is`: olduğu gibi; `tailored`: uyarla, `cv build` / `cv check`) → ön yazı + `cover check` → `limits check` / `wait` → formu doldur → `app applying` → gönder → `app submitted` (deneme: `app dry-done`). Takılırsa `blocked add`.
 5. Aynı sitede başvurular arasında 2-6 dakika bekle (`wait`). Site ve şirket limitlerine uy.
 6. `mail sync` tekrar, `run end`, özet: başvurulan / kuyrukta / takılan / atlanan sayıları ve nedenleri.
 
@@ -55,7 +55,8 @@ docs/sites/              Site el kitapları (olmayan site atlanır)
 profiles/example/        Şablon profil (repoda tek profil budur)
 profiles/<isim>/         Gerçek profiller (gitignore)
   profile.yaml, answers.yaml, blacklist.yaml
-  cv/main.tex            Ana CV (İngilizce, Jake's Resume). Değiştirme, sadece oku
+  cv/source.pdf          Yüklenen PDF CV. Değiştirme, sadece oku
+  cv/main.tex            LaTeX CV (`.tex` yükleyen veya `tailored` seçen için). Değiştirme, sadece oku
   .env                   Başvuru e-postasının IMAP bilgileri. Sadece CLI okur, sen açma
 data/                    Veritabanı ve başvuru kayıtları (gitignore)
 ```

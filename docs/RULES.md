@@ -28,7 +28,8 @@ Her kişinin kendi profili vardır: `profiles/<isim>/`. Profil şu dosyalardan o
 | `profile.yaml` | Kimlik ve iletişim bilgisi, hedef roller, deneyim, lokasyon, dil, maaş, site ayarları, limitler |
 | `answers.yaml` | Form soruları için cevap bankası (ihbar süresi, askerlik, çalışma izni, vb.) |
 | `blacklist.yaml` | Şirket, ilan ve anahtar kelime kara listeleri |
-| `cv/main.tex` | Ana CV: İngilizce, LaTeX, Jake's Resume şablonu. Tek gerçek kaynak budur. Türkçe CV yoktur. Panelden `.tex` veya PDF olarak yüklenebilir; PDF'i `/jat-setup` `.tex`'e çevirir, profil sahibi onaylar |
+| `cv/source.pdf` | Profil sahibinin yüklediği PDF. `as_is` ayarında gönderilen dosya budur (§6.0) |
+| `cv/main.tex` | LaTeX CV, İngilizce. `.tex` yükleyen veya `tailored` seçen için. PDF'i `/jat-setup` yalnızca `tailored` istenirse `.tex`'e çevirir, profil sahibi onaylar |
 
 Dashboard'daki **Ayarlar** sekmesi bu dosyaları düzenler. Dosyalar ile dashboard aynı kaynağı kullanır.
 
@@ -109,7 +110,7 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 
 | Site | Varsayılan | Not |
 |---|---|---|
-| LinkedIn | kapalı (profil sahibi açar) | **Yalnızca arama.** "Easy Apply" ilanlarına başvurulmaz: formuna uyarlanmış CV yüklenemiyor (2026-12-15'te denendi) ve kullanım şartları otomasyonu yasaklıyor. Şirketin kendi sitesine giden ilanlarda başvuru o sitede yapılır. Aramada da hesap riski sıfır değildir |
+| LinkedIn | kapalı (profil sahibi açar) | **Yalnızca arama.** "Easy Apply" ilanlarına başvurulmaz: formuna CV yüklenemiyor (2026-12-15'te denendi) ve kullanım şartları otomasyonu yasaklıyor. Şirketin kendi sitesine giden ilanlarda başvuru o sitede yapılır. Aramada da hesap riski sıfır değildir |
 | Indeed | açık | CAPTCHA ve Cloudflare çıkarsa o gün için site bırakılır |
 | Glassdoor | açık | Indeed ile aynı kural |
 | Kariyer.net | kapalı | El kitabı yok (Enes, 2026-12-15: şimdilik kullanılmıyor). İsteyen el kitabı yazıp açabilir |
@@ -119,7 +120,7 @@ Her site profilde ayrı ayrı açılıp kapatılır. Her sitenin tarifi `docs/si
 
 Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres başvuru e-postası (§12) veya `email_aliases` listesinden biri değilse başvuru gönderilmez.
 
-**Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda uyarlanmış CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
+**Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
 
 ---
 
@@ -205,7 +206,7 @@ Her iki durumda da gönderilen PDF'in bir kopyası başvurunun klasöründe sakl
 - Bir kez kuyruğa girmiş ilan, puanı otomatik eşiği geçmiş olsa bile yalnızca yeni bir onayla gönderilir.
 - **Elle yapılan başvuru:** profil sahibi takılan veya kuyruktaki bir ilana kendisi başvurduysa dashboard'dan "Kendim başvurdum" der. Başvuru yapılmış sayılır, aynı ilanın başka sitedeki kopyasına başvurulmaz, günlük limite sayılmaz. Bu düğmeye yalnızca profil sahibi basar.
 - Daha önce otomatik başvuruya ayrılmış ilanlar, gönderilmeden önce **güncel ayarlarla** yeniden değerlendirilir. Artık uymayanlara başvurulmaz.
-- **Deneme modu (`--dry`):** her şey hazırlanır (CV, ön yazı, doldurulmuş form), yalnızca "gönder"e basılmaz. Deneme başvuruları `deneme` durumunda kalır, günlük limite sayılmaz ve "başvurulmuş" sayılmaz. Sonraki gerçek çalıştırma aynı ilana başvurabilir (CV yeniden hazırlanır).
+- **Deneme modu (`--dry`):** her şey hazırlanır (CV, ön yazı, doldurulmuş form), yalnızca "gönder"e basılmaz. Deneme başvuruları `deneme` durumunda kalır, günlük limite sayılmaz ve "başvurulmuş" sayılmaz. Sonraki gerçek çalıştırma aynı ilana başvurabilir (hazırlık yenilenir).
 - **Yarıda kalan gönderim:** gönder butonuna basıldıktan sonra kayıt tamamlanamadan çalıştırma kesilirse (ör. kullanım limiti), başvuru bir sonraki çalıştırmada `takıldı (gönderim belirsiz)` olur ve **otomatik tekrar denenmez**. Başvuru e-postasına "başvurunuz alındı" maili gelirse `başvuruldu` olur; gelmezse profil sahibi dashboard'dan karar verir.
 - **Gönder'e basıldıktan sonraki her durma** (e-posta kodu, CAPTCHA, test, hata) aynı şekilde ele alınır: başvurunun gitmiş olabileceği varsayılır, başvuru `takıldı` olur ve kararı yalnızca profil sahibi veya gelen mail verir. Tek istisna, formun gönderimi açıkça reddettiğinin sayfada görünmesidir (ör. eksik alan uyarısı).
 - Başvuru e-postası çalıştırma başında senkronlanamazsa çalıştırma başlamaz. Son başarılı senkron en fazla 2 saat önce olmalıdır; deneme modu da buna dahildir.
@@ -327,7 +328,7 @@ Başvurularda kullanılan ve cevapların geldiği adrestir. `profile.yaml > emai
 Her başvuru için `data/<profil>/applications/<tarih>-<şirket>-<id>/` klasörü oluşturulur:
 
 - `job.json`: ilan bilgisi, URL, kaynak site, ham ilan metni, puan ve gerekçesi
-- `cv.pdf` ve `cv.tex`: gönderilen CV
+- `<Ad-Soyad>-CV.pdf`: gönderilen CV. `tailored` ayarında ayrıca `cv.tex`
 - `cover.md`: ön yazı (varsa)
 - `answers.json`: forma verilen tüm cevaplar
 - `confirmation.png`: gönderim sonrası onay ekranının görüntüsü (Claude in Chrome ekran görüntüsü, diske kaydedilip başvuru klasörüne kopyalanır)
