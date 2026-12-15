@@ -18,6 +18,7 @@ function input(over: Partial<LimitsInput> = {}): LimitsInput {
     site: "indeed",
     company_norm: "acme",
     limits,
+    delay_minutes: [2, 6],
     counts: { today_total: 0, today_site: 0, today_company: 0 },
     site_events_today: [],
     last_submit_at_site: null,

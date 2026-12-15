@@ -535,7 +535,7 @@ describe("app submitted", () => {
 
 describe("limits check", () => {
   const check = (site: string, company?: string, now = minutes(20)) =>
-    limitsFor(fx.db, P, { site, company, limits: fx.data().profile.limits, now, random: () => 0.5 });
+    limitsFor(fx.db, P, { site, company, settings: fx.data().profile, now, random: () => 0.5 });
 
   it("answers with the wait since the last submit at the site, and the denial code", () => {
     const run = fx.start("real");
@@ -547,9 +547,10 @@ describe("limits check", () => {
   });
 
   it("a used-up daily total still says that the site is closed", () => {
-    const limits = { ...fx.data().profile.limits, daily_total: 0 };
+    const { profile } = fx.data();
+    const settings = { ...profile, limits: { ...profile.limits, daily_total: 0 } };
     const at = minutes(20);
-    const ask = () => limitsFor(fx.db, P, { site: "indeed", limits, now: at });
+    const ask = () => limitsFor(fx.db, P, { site: "indeed", settings, now: at });
     expect(ask()).toEqual({ allowed: false, code: "DAILY_TOTAL_REACHED", reset_at: "2026-12-15T21:00:00.000Z" });
     recordSiteEvent(fx.db, P, { site: "indeed", type: "captcha", now: minutes(19) });
     expect(ask()).toMatchObject({ code: "DAILY_TOTAL_REACHED", site_closed: { code: "SITE_CLOSED_CAPTCHA", reset_at: "2026-12-15T21:00:00.000Z" } });

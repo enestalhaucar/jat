@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_SITE_KEYS, formSite, isSearchOnly, isSiteEnabled, siteDailyLimit, siteKey } from "@/core/sites";
+import { ALL_SITE_KEYS, formSite, isSiteEnabled, searchOnlyReason, siteDailyLimit, siteDelayMinutes, siteKey } from "@/core/sites";
 import { makeProfile } from "@/core/rules/testing";
 
 describe("siteKey", () => {
@@ -26,10 +26,23 @@ describe("siteKey", () => {
 });
 
 describe("site facts", () => {
-  it("Glassdoor's form is Indeed's; LinkedIn is search only", () => {
+  it("Glassdoor's form is Indeed's", () => {
     expect(formSite("glassdoor")).toBe("indeed");
     expect(formSite("lever")).toBe("lever");
-    expect(ALL_SITE_KEYS.filter(isSearchOnly)).toEqual(["linkedin"]);
+  });
+
+  it("LinkedIn is search only unless the owner switched Easy Apply on and sends the CV as it is", () => {
+    const profile = makeProfile();
+    expect(ALL_SITE_KEYS.filter((s) => searchOnlyReason(s, profile))).toEqual(["linkedin"]);
+    expect(searchOnlyReason("linkedin", profile)).toBe("EASY_APPLY_OFF");
+    const on = makeProfile({ linkedin_easy_apply: { enabled: true, delay_minutes: [5, 12] } });
+    expect(searchOnlyReason("linkedin", on)).toBeNull();
+    expect(searchOnlyReason("linkedin", { ...on, cv: { mode: "tailored", max_pages: 2 } })).toBe("CV_NOT_AS_IS");
+  });
+
+  it("LinkedIn has its own pause", () => {
+    expect(siteDelayMinutes(makeProfile(), "linkedin")).toEqual([5, 12]);
+    expect(siteDelayMinutes(makeProfile(), "indeed")).toEqual([2, 6]);
   });
 
   it("ATS sites follow the company_ats switch", () => {

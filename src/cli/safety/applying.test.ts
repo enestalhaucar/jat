@@ -50,13 +50,13 @@ describe("applying checks again what may have changed since prepare", () => {
     expect(fx.app(appId).status).toBe("scored");
   });
 
-  it("LinkedIn is search only, switched on or not: applying and limits check say the same", async () => {
+  it("LinkedIn is search only by default, the site switched on or not: applying and limits check say the same", async () => {
     const { run, appId } = prepared();
     await fx.setProfile({ path: "sites.linkedin", value: "true" });
     expect(() => fx.applying(appId, run.run_id, { site: "linkedin" })).toThrow(code("SITE_SEARCH_ONLY"));
     expect(fx.app(appId).status).toBe("scored");
-    const check = () => limitsFor(fx.db, P, { site: "linkedin", limits: fx.data().profile.limits, now: minutes(5) });
-    expect(check()).toEqual({ allowed: false, code: "SITE_SEARCH_ONLY" });
+    const check = () => limitsFor(fx.db, P, { site: "linkedin", settings: fx.data().profile, now: minutes(5) });
+    expect(check()).toEqual({ allowed: false, code: "SITE_SEARCH_ONLY", reason: "EASY_APPLY_OFF" });
     expect(fx.start("real", { now: minutes(6), force: true }).remaining.per_site.linkedin).toBe(0);
     // a closed site may not be searched either, so that is the answer then
     recordSiteEvent(fx.db, P, { site: "linkedin", type: "captcha", now: minutes(4) });
@@ -92,7 +92,7 @@ describe("applying checks again what may have changed since prepare", () => {
     for (const [i, appId] of [auto, approved].entries()) {
       const p = fx.ready(appId, run.run_id, minutes(10 * i + 1));
       writeFileSync(p.cover_path, "I build REST APIs in Java. I am applying for the Backend Developer role.");
-      const wait = limitsFor(fx.db, P, { site: "greenhouse", limits: fx.data().profile.limits, now: minutes(10 * i + 2), random: () => 1 });
+      const wait = limitsFor(fx.db, P, { site: "greenhouse", settings: fx.data().profile, now: minutes(10 * i + 2), random: () => 1 });
       expect(wait).toMatchObject({ allowed: true, wait_seconds: 0 });
       fx.applying(appId, run.run_id, { now: minutes(10 * i + 2) });
       expect(fx.submitted(appId, p, { now: minutes(10 * i + 3) })).toMatchObject({ status: "applied", already: false });

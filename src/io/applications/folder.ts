@@ -35,7 +35,8 @@ export function companySlug(company: string): string {
   return slug === "" ? "company" : slug;
 }
 
-function localDate(now: Date, timeZone: string): string {
+/** "2026-12-15" on the owner's calendar. */
+export function localDate(now: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const get = (type: string) => parts.find((p) => p.type === type)!.value;
   return `${get("year")}-${get("month")}-${get("day")}`;

@@ -28,8 +28,8 @@ describe("one key per site", () => {
     ["smartrecruiters", "smartrecruiters"],
   ])("%s is %s", (alias, key) => {
     recordSiteEvent(fx.db, P, { site: alias, type: "block", now: minutes(1) });
-    expect(limitsFor(fx.db, P, { site: key, limits: fx.data().profile.limits, now: minutes(2) })).toMatchObject({ code: "SITE_CLOSED_CAPTCHA" });
-    expect(limitsFor(fx.db, P, { site: alias, limits: fx.data().profile.limits, now: minutes(2) })).toMatchObject({ code: "SITE_CLOSED_CAPTCHA" });
+    expect(limitsFor(fx.db, P, { site: key, settings: fx.data().profile, now: minutes(2) })).toMatchObject({ code: "SITE_CLOSED_CAPTCHA" });
+    expect(limitsFor(fx.db, P, { site: alias, settings: fx.data().profile, now: minutes(2) })).toMatchObject({ code: "SITE_CLOSED_CAPTCHA" });
   });
 
   it("job add and app applying store the key, so limits add up", async () => {
@@ -43,8 +43,9 @@ describe("one key per site", () => {
   });
 
   it("an alias in the profile's limits is the same limit", () => {
-    const limits = { ...fx.data().profile.limits, per_site_per_day: { linkedin: 8, default: 10, "kariyer-net": 0 } };
-    expect(limitsFor(fx.db, P, { site: "kariyer_net", limits, now: minutes(2) })).toMatchObject({ code: "SITE_DAILY_REACHED" });
+    const { profile } = fx.data();
+    const settings = { ...profile, limits: { ...profile.limits, per_site_per_day: { linkedin: 8, default: 10, "kariyer-net": 0 } } };
+    expect(limitsFor(fx.db, P, { site: "kariyer_net", settings, now: minutes(2) })).toMatchObject({ code: "SITE_DAILY_REACHED" });
   });
 
   it("an unknown site is refused with the list of valid keys", () => {

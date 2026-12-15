@@ -11,7 +11,7 @@ import type { CvText } from "@/core/cv/cover";
 import type { CvKind } from "@/core/cv/upload";
 import type { Answers, CvSettings, Profile, ProfileData } from "@/core/profile/schema";
 import { chooseSalary } from "@/core/salary";
-import { formSite, isSearchOnly, isSiteEnabled } from "@/core/sites";
+import { formSite, isSiteEnabled, searchOnlyReason, siteKey } from "@/core/sites";
 import type { TransitionEvent } from "@/core/status";
 import {
   type AgentSkipReason,
@@ -23,11 +23,12 @@ import {
 } from "@/core/status-values";
 import { type VisaAnswer, visaAnswer } from "@/core/visa";
 import { type DuplicateJob, findPossibleDuplicate, findWinningDuplicate } from "@/io/applications/duplicates";
-import { fileInside, type FolderPaths, folderPaths, isFile, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
+import { fileInside, type FolderPaths, folderPaths, isFile, localDate, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
 import { redecide } from "@/io/applications/redecide";
 import { checkTransition, closeBlockedItems } from "@/io/applications/transitions";
 import { sha256Hex } from "@/io/cv/build";
 import { masterCvPath } from "@/io/cv/issues";
+import { confirmedLinkedinCv, type EasyApplyRefusal, easyApplyRefusal, REFUSAL_HINTS } from "@/io/cv/linkedin";
 import { type OwnerCv, type OwnerCvCheck, checkOwnerCv, employerFileName } from "@/io/cv/owner";
 import { forgetAppCv, lastAppCv, lastCvBuild, recordAppCv } from "@/io/cv/record";
 import { getDb } from "@/io/db/client";
@@ -183,6 +184,11 @@ export interface PreparedAnswer {
   /** null with as_is. */
   cv_tex: string | null;
   cv_pdf_target: string;
+  /**
+   * Only when the form is LinkedIn's own: the stored CV to select there, or why nothing may be sent
+   * (RULES §4). null: another site's form.
+   */
+  easy_apply: { allowed: true; resume: string } | ({ allowed: false } & EasyApplyRefusal) | null;
   cover_path: string;
   evidence_path: string;
   salary: ReturnType<typeof salaryDefaults>;
@@ -222,6 +228,18 @@ function visaFor(job: Job, data: ProfileData): VisaAnswer {
   const extracted = job.extracted as { location?: string | null; remote_allowed_regions?: string[] | null } | null;
   const place = { location: extracted?.location ?? job.location, remote_allowed_regions: extracted?.remote_allowed_regions ?? null };
   return visaAnswer(place, data.profile, data.answers);
+}
+
+/** The posting is applied to on LinkedIn itself: no other form address is known. */
+function usesLinkedinForm(job: Job): boolean {
+  return job.applyUrl && URL.canParse(job.applyUrl) ? siteKey(new URL(job.applyUrl).hostname) === "linkedin" : job.sourceSite === "linkedin";
+}
+
+function easyApplyFor(db: Db, job: Job, settings: Profile, cv: OwnerCv | null): PreparedAnswer["easy_apply"] {
+  if (!usesLinkedinForm(job)) return null;
+  const resume = employerFileName(settings.name);
+  const refusal = easyApplyRefusal(db, job.profile, settings, cv ? { name: resume, hash: cv.hash } : undefined);
+  return refusal ? { allowed: false, ...refusal } : { allowed: true, resume };
 }
 
 export function prepareApp(
@@ -279,6 +297,7 @@ export function prepareApp(
       cv_pages: cv?.pages ?? null,
       cv_tex: asIs ? null : paths.cvTex,
       cv_pdf_target: target,
+      easy_apply: easyApplyFor(db, job, data.profile, cv),
       cover_path: paths.cover,
       evidence_path: paths.evidence,
       salary: salaryDefaults(data.profile),
@@ -397,6 +416,23 @@ function requireTailoredCv(db: Db, profile: string, { absolute: paths, relative 
   return { tex: relative.cvTex, texHash: hash, pdf: relative.cvPdf, pdfHash };
 }
 
+/**
+ * LinkedIn's form takes no file (RULES §4): what is sent is the entry the agent selected there. It
+ * must carry the name of the prepared CV, and the owner must have confirmed the upload of these bytes.
+ * Returns the note that records it.
+ */
+function requireLinkedinResume(db: Db, app: Application, settings: Profile, cv: CheckedCv, selected: string | undefined): string {
+  const name = path.basename(cv.pdf);
+  const refusal = easyApplyRefusal(db, app.profile, settings, { name, hash: cv.pdfHash });
+  if (refusal) throw new CliError(refusal.code, REFUSAL_HINTS[refusal.reason], { reason: refusal.reason });
+  if (selected?.trim() !== name) {
+    const got = selected === undefined ? "--resume is required on linkedin" : `${JSON.stringify(selected)} is selected`;
+    throw new CliError("LINKEDIN_RESUME_MISMATCH", `${got}; the entry must be named exactly ${name}`, { resume: name });
+  }
+  const { confirmed_at } = confirmedLinkedinCv(db, app.profile)!;
+  return `LinkedIn'de seçilen kayıtlı CV: ${name} (profil sahibi LinkedIn'e yüklediğini ${localDate(new Date(confirmed_at))} tarihinde onayladı)`;
+}
+
 /** A letter in the folder goes into the form, so it must pass the same check as `cover check` (RULES §6.2). */
 function requireCheckedCover(profile: string, paths: FolderPaths, job: Job, master: CvText | undefined): void {
   const extracted = job.extracted as { company?: string | null; title?: string | null } | null;
@@ -420,7 +456,7 @@ export function markApplying(
   db: Db,
   profile: string,
   data: ProfileData,
-  input: { appId: number; runId: number; site: string; now?: Date; cv?: OwnerCvCheck },
+  input: { appId: number; runId: number; site: string; now?: Date; cv?: OwnerCvCheck; resume?: string },
 ) {
   const now = input.now ?? new Date();
   const site = formSite(checkSite(input.site));
@@ -433,9 +469,8 @@ export function markApplying(
       return { ok: true, already: true, application_id: app.id, status: app.status, apply_site: app.applySite };
     }
 
-    if (isSearchOnly(site)) {
-      throw new CliError("SITE_SEARCH_ONLY", `${site} is only for finding jobs (RULES §4); apply on the company's own site or leave it to the owner`);
-    }
+    const searchOnly = searchOnlyReason(site, data.profile);
+    if (searchOnly) throw new CliError("SITE_SEARCH_ONLY", REFUSAL_HINTS[searchOnly], { reason: searchOnly });
     if (!isSiteEnabled(data.profile.sites, site)) {
       throw new CliError("SITE_DISABLED", `${site} is switched off in profile.yaml > sites`, { site });
     }
@@ -445,13 +480,14 @@ export function markApplying(
 
     const folder = requireFolder(app);
     const cv = data.profile.cv.mode === "as_is" ? requireOwnerCv(app, folder, input.cv) : requireTailoredCv(db, profile, folder);
+    const resumeNote = site === "linkedin" ? requireLinkedinResume(db, app, data.profile, cv, input.resume) : null;
     requireCheckedCover(profile, folder.absolute, job, input.cv?.cv?.text);
 
     // Counts may have moved since `limits check`; this is the last point before the quota is used.
     if (run.maxApplications !== null && runAttempts(db, run) >= run.maxApplications) {
       throw new CliError("RUN_MAX_REACHED", `run ${run.id} was started with --max ${run.maxApplications}`, { max: run.maxApplications });
     }
-    const limit = limitsFor(db, profile, { site, company: job.company, limits: data.profile.limits, now, random: () => 0 });
+    const limit = limitsFor(db, profile, { site, company: job.company, settings: data.profile, now, random: () => 0 });
     if (!limit.allowed) {
       const reset_at = "reset_at" in limit ? limit.reset_at : undefined;
       throw new CliError(limit.code, `${site} does not allow another application now (${limit.code})`, { reset_at });
@@ -479,6 +515,7 @@ export function markApplying(
       },
       now,
     );
+    if (resumeNote) appendApplicationNote(db, profile, app.id, { text: resumeNote, by: "agent" }, now);
     const { application } = transitionOrThrow(db, app, event, { mode: run.mode, now });
     return { ok: true, already: false, application_id: app.id, status: application.status, apply_site: application.applySite };
   });
@@ -694,7 +731,7 @@ export function register(program: Command): void {
   app
     .command("prepare")
     .description(
-      "Re-check duplicate and blacklist, create the application folder with job.json and the CV → {folder, cv_mode, cv_pdf_target, cv_tex, " +
+      "Re-check duplicate and blacklist, create the application folder with job.json and the CV → {folder, cv_mode, cv_pdf_target, cv_tex, easy_apply, " +
         "cover_path, evidence_path, salary, email, email_aliases, answers, visa}, or {skipped:true, code}. cv_mode as_is: cv_pdf_target is the owner's CV, " +
         "ready to upload; tailored: cv_tex is to be edited and built. A prepared folder is kept unless --force.",
     )
@@ -738,10 +775,11 @@ export function register(program: Command): void {
     .requiredOption("--app <id>", "application_id")
     .requiredOption("--run <id>", "run_id from run start")
     .requiredOption("--site <site>", "site where the form is submitted (greenhouse, indeed, …); glassdoor means Indeed's form")
-    .action((profile: string, opts: { app: string; run: string; site: string }) =>
+    .option("--resume <name>", "linkedin only, and required there: the name of the stored CV that is selected in the form")
+    .action((profile: string, opts: { app: string; run: string; site: string; resume?: string }) =>
       profileAction(async () => {
         const data = loadProfileOrThrow(profile);
-        const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), site: opts.site };
+        const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), site: opts.site, resume: opts.resume };
         const cv = await ownerCvFor(getDb(), profile, data, { build: false });
         printJson(markApplying(getDb(), profile, data, { ...input, cv }));
       }),

@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(() => fx.cleanup());
 
 const event = (type: AgentSiteEventType, minute: number, site = "indeed") => recordSiteEvent(fx.db, P, { site, type, now: minutes(minute) });
-const check = (minute: number) => limitsFor(fx.db, P, { site: "indeed", limits: fx.data().profile.limits, now: minutes(minute) });
+const check = (minute: number) => limitsFor(fx.db, P, { site: "indeed", settings: fx.data().profile, now: minutes(minute) });
 const onOverview = (minute: number) => loadOverview(fx.db, P, { now: minutes(minute), dailyTotal: 15 }).closedSites;
 
 describe("reopenSite (RULES §9: the owner solved the CAPTCHA)", () => {
