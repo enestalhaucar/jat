@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "@/io/db/client";
 import { currentVersion, loadMigrations, migrate } from "@/io/db/migrate";
@@ -6,6 +7,8 @@ import {
   insertEmail,
   insertEvaluation,
   insertJob,
+  insertRun,
+  insertSiteEvent,
   isCheckViolation,
   isForeignKeyViolation,
   isUniqueViolation,
@@ -21,6 +24,7 @@ import {
   DECISIONS,
   MAIL_CLASSES,
   SITE_EVENT_TYPES,
+  type SiteEventType,
 } from "@/io/db/status-values";
 
 let t: TempDb;
@@ -80,7 +84,7 @@ describe("0002_core migration", () => {
       "site_events",
       "status_events",
     ]);
-    expect(currentVersion(t.db)).toBe(2);
+    expect(currentVersion(t.db)).toBe(3);
     expect(migrate(t.db).applied).toEqual([]);
 
     // A second connection to the same file migrates nothing and keeps the data.
@@ -91,8 +95,8 @@ describe("0002_core migration", () => {
     again.close();
   });
 
-  it("is the last bundled migration", () => {
-    expect(loadMigrations().map((m) => m.name)).toEqual(["init", "core"]);
+  it("is followed by the later bundled migrations", () => {
+    expect(loadMigrations().map((m) => m.name)).toEqual(["init", "core", "site_reopened"]);
   });
 });
 
@@ -166,6 +170,39 @@ describe("foreign keys (RESTRICT, evaluations CASCADE)", () => {
     insertEvaluation(t.db, { jobId: j.id, profile: P, decision: "skip", reasonCodes: ["ROLE_EXCLUDED"] });
     t.db.prepare("DELETE FROM jobs WHERE id = ?").run(j.id);
     expect(listEvaluations(t.db, P, j.id)).toEqual([]);
+  });
+});
+
+describe("0003_site_reopened migration", () => {
+  it("keeps every site event, its id, its run link and the index of a database in use", () => {
+    const file = path.join(path.dirname(t.file), "v2.db");
+    const db = openDb(file);
+    const all = loadMigrations();
+    migrate(db, all.filter((m) => m.version <= 2));
+    const run = insertRun(db, { profile: P, mode: "real" });
+    const add = (type: SiteEventType, runId: number | null, at: string) =>
+      insertSiteEvent(db, { profile: P, site: "indeed", type, detail: `${type} detayı`, runId, now: new Date(at) });
+    const gone = add("ok", null, "2026-12-14T08:00:00.000Z");
+    db.prepare("DELETE FROM site_events WHERE id = ?").run(gone.id); // ids do not have to start at 1
+    add("error", run.id, "2026-12-14T09:00:00.000Z");
+    add("captcha", run.id, "2026-12-14T10:00:00.000Z");
+    expectThrow(() => add("reopened", null, "2026-12-14T11:00:00.000Z"), isCheckViolation);
+    const rows = () => db.prepare("SELECT * FROM site_events ORDER BY id").all();
+    const before = rows();
+    expect(before).toHaveLength(2);
+
+    expect(migrate(db).applied).toEqual([3]);
+    expect(rows()).toEqual(before);
+    expect(add("reopened", null, "2026-12-14T11:00:00.000Z").id).toBe(before.at(-1)!.id as number + 1);
+    expect(migrate(db).applied).toEqual([]);
+
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'site_events%' ORDER BY name").all().map((r) => r.name)).toEqual([
+      "site_events",
+      "site_events_profile_site_created",
+    ]);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expectThrow(() => db.prepare("DELETE FROM runs WHERE id = ?").run(run.id), isForeignKeyViolation);
+    db.close();
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Allowed values of the enumerated TEXT columns in 0002_core.sql, with the Turkish labels the
  * dashboard shows. The database stores the ASCII ids; the lists here and the CHECK constraints
- * in the migration must stay identical (src/io/db/schema.test.ts inserts every value).
+ * in the migrations (site_events: 0003) must stay identical (src/io/db/schema.test.ts inserts every value).
  *
  * Only the values live here. Which transitions are allowed is src/core/status.ts (P5b).
  * Pure constants: safe to import from core/, io/, cli/ and app/. The old path
@@ -95,8 +95,15 @@ export const BLOCKED_TYPE_LABELS: Record<BlockedType, string> = {
   other: "diğer",
 };
 
-/** Site health events that drive the per-site daily closure (RULES §9). */
-export const SITE_EVENT_TYPES = ["captcha", "error", "block", "ok"] as const;
+/** Site health events that drive the per-site daily closure (RULES §9), as the agent reports them. */
+export const AGENT_SITE_EVENT_TYPES = ["captcha", "error", "block", "ok"] as const;
+export type AgentSiteEventType = (typeof AGENT_SITE_EVENT_TYPES)[number];
+
+/**
+ * `reopened` is the owner's: they solved the CAPTCHA themselves and opened the site again for today.
+ * Only the dashboard writes it (src/io/dashboard/site-actions.ts); the CLI refuses it.
+ */
+export const SITE_EVENT_TYPES = [...AGENT_SITE_EVENT_TYPES, "reopened"] as const;
 export type SiteEventType = (typeof SITE_EVENT_TYPES)[number];
 
 export const SITE_EVENT_TYPE_LABELS: Record<SiteEventType, string> = {
@@ -104,6 +111,7 @@ export const SITE_EVENT_TYPE_LABELS: Record<SiteEventType, string> = {
   error: "hata",
   block: "engel",
   ok: "sorunsuz",
+  reopened: "yeniden açıldı",
 };
 
 /** Mail classes, RULES §12.3. */

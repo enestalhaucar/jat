@@ -1,8 +1,8 @@
-import { checkLimits, DEFAULT_TIME_ZONE, type LimitCode } from "@/core/limits";
+import { DEFAULT_TIME_ZONE, type SiteClosure, siteClosure } from "@/core/limits";
 import { type Profile, SITE_KEYS } from "@/core/profile/schema";
+import type { SiteEventType } from "@/core/status-values";
 import { localDayRange } from "@/core/time";
 import { countApplicationsToday, type Db, getRun, iso, listSiteEvents, num, type Run, type RunCounts, str } from "@/io/db/repo";
-import { limitsInputFor } from "@/io/limits";
 
 /** Reads for the run lifecycle (`jat run …`): counts, remaining quota, closed sites. */
 
@@ -40,25 +40,28 @@ export function runAttempts(db: Db, run: Run): number {
 
 export interface ClosedSite {
   site: string;
-  code: LimitCode;
+  code: SiteClosure["code"];
   reset_at: string;
+  closed_at: string;
+  /** The owner may open it again today from the dashboard (a CAPTCHA they solved themselves). */
+  reopenable: boolean;
 }
 
-/** Sites closed for the local day by a CAPTCHA, a block or repeated errors (RULES §9). */
-export function closedSites(db: Db, profile: string, limits: Profile["limits"], now: Date): ClosedSite[] {
+/** Sites closed for the local day by a CAPTCHA, a block or repeated errors (RULES §9), by site key. */
+export function closedSites(db: Db, profile: string, now: Date): ClosedSite[] {
   const day = localDayRange(now, DEFAULT_TIME_ZONE);
-  const sites = new Set(listSiteEvents(db, { profile, since: day.start, until: day.end }).map((e) => e.site));
-  // checkLimits with limits that cannot be reached: only a closure can deny.
-  const open: Profile["limits"] = {
-    ...limits,
-    daily_total: Infinity,
-    per_site_per_day: { linkedin: Infinity, default: Infinity },
-    per_company_per_day: Infinity,
-  };
+  const bySite = new Map<string, { type: SiteEventType; created_at: Date }[]>();
+  for (const e of listSiteEvents(db, { profile, since: day.start, until: day.end })) {
+    const events = bySite.get(e.site) ?? [];
+    events.push({ type: e.type, created_at: new Date(e.createdAt) });
+    bySite.set(e.site, events);
+  }
   const out: ClosedSite[] = [];
-  for (const site of [...sites].sort()) {
-    const r = checkLimits(limitsInputFor(db, profile, site, "", now, { limits: open }));
-    if (!r.allowed) out.push({ site, code: r.code, reset_at: r.reset_at });
+  for (const site of [...bySite.keys()].sort()) {
+    const closure = siteClosure(bySite.get(site)!);
+    if (!closure) continue;
+    const { code, closed_at, reopenable } = closure;
+    out.push({ site, code, reset_at: day.end.toISOString(), closed_at: closed_at.toISOString(), reopenable });
   }
   return out;
 }
@@ -80,7 +83,7 @@ export function remainingFor(db: Db, run: Run, profile: Profile, now: Date): Rem
     dry ? 0 : countApplicationsToday(db, { profile: run.profile, now, timeZone: DEFAULT_TIME_ZONE, site });
   const runLeft = run.maxApplications === null ? Infinity : run.maxApplications - (dry ? 0 : runAttempts(db, run));
   const total = Math.max(0, Math.min(limits.daily_total - count(), runLeft));
-  const closed = new Set(closedSites(db, run.profile, limits, now).map((c) => c.site));
+  const closed = new Set(closedSites(db, run.profile, now).map((c) => c.site));
   const per_site: Record<string, number> = {};
   for (const site of SITE_KEYS) {
     if (!profile.sites[site]) continue;

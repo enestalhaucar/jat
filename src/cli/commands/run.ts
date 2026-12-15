@@ -102,7 +102,7 @@ export function startRun(db: Db, profile: string, data: ProfileData, input: Star
       approved_queue: approvedQueue(db, profile, input.mode),
       uncertain: uncertain.map((app) => appSummary(db, app)),
       silent_swept: silent.length,
-      sites_closed: closedSites(db, profile, data.profile.limits, now),
+      sites_closed: closedSites(db, profile, now),
       superseded_runs: open.map((r) => r.id),
     };
   });
@@ -149,7 +149,7 @@ export function runStatus(db: Db, profile: string, data: ProfileData, now: Date 
   return {
     run: { ...runAnswer(run), counts: runCounts(db, run, now), open: true },
     remaining: remainingFor(db, run, data.profile, now),
-    sites_closed: closedSites(db, profile, data.profile.limits, now),
+    sites_closed: closedSites(db, profile, now),
   };
 }
 

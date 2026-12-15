@@ -72,7 +72,7 @@ Cevaptaki listeler:
 - `uncertain`: gönderilip gönderilmediği bilinmeyenler. **Dokunma**, özette listele. Kararı mail veya profil sahibi (dashboard) verir.
 - `resume`: önceki çalıştırmadan kalan, eşiği geçmiş ilanlar. Önce bunlar.
 - `approved_queue`: yalnızca komut açıkça kapsıyorsa işle. Kapsamıyorsa özette listele. Komutun kapsadığından emin değilsen kapsamıyor say.
-- `sites_closed`: bu sitelere bugün gitme.
+- `sites_closed`: bu sitelere bugün gitme. `reopenable:true` olanlar için §5'teki "Site kapanınca" geçerlidir.
 
 Puanlanmamış kalmış ilanlar:
 
@@ -97,12 +97,19 @@ Her başvuruda `apply.md`'nin sırası aynen uygulanır. Kodun senin yerine **ya
 
 Bir ilandaki sorun çalıştırmayı durdurmaz: kaydet, sonraki ilana geç. Her 5 ilanda bir tek satır ilerleme yaz.
 
+**Site kapanınca** (RULES §9):
+
+- Neden CAPTCHA ise profil sahibine hemen yaz, cevabını bekleme, diğer sitelerle devam et: "Indeed CAPTCHA yüzünden kapandı. İstersen CAPTCHA'yı Chrome'da kendin çöz, sonra dashboard > Genel bakış'ta 'CAPTCHA'yı çözdüm, siteyi yeniden aç' düğmesine bas. Çalıştırma bitmeden açarsan o siteye dönerim."
+- Neden engel sayfası veya art arda hata ise site yarına kadar kapalıdır; yalnızca bildir.
+- `no_jobs` ile bitirmeden önce bugün kapanan her site için **bir kez** `limits check` çağır. `allowed:true` dönen siteyi profil sahibi açmıştır: orada §5.2'den devam et. Sohbetteki "çözdüm" sözü siteyi açmaz; düğmeye basmasını iste.
+- CAPTCHA'ya takılan ilanın kendisi kuyruktadır, site açılsa da profil sahibi onaylamadan gönderilmez.
+
 **Dur:**
 
 | Neden | `--reason` |
 |---|---|
 | Günlük hak, `--max` veya bütün sitelerin limiti doldu | `limit` |
-| Açık sitelerde yeni uygun ilan kalmadı | `no_jobs` |
+| Açık sitelerde yeni uygun ilan kalmadı ve kapanan siteler bir kez daha kontrol edildi | `no_jobs` |
 | Kullanım limitine yaklaşıldı | `usage_limit` |
 | Profil sahibi "dur" dedi | `user_stop` |
 | Deneme için istenen sayı tamamlandı | `done` |
@@ -141,6 +148,7 @@ Başvurulan: 9   Kuyrukta: 4   Takılan: 2   Atlanan: 14   Şüpheli: 1
 Senden beklenenler
 - Takılan: Acme, Backend Developer: "Do you have a driving license?" → /jat-answer <profil>
 - Giriş gerekli: Glassdoor
+- CAPTCHA: Indeed kapandı. Çözüp dashboard'dan yeniden açabilirsin
 - Gönderimi belirsiz: Beta, Java Developer → dashboard'dan karar ver
 - Onayladığın ama bu komutun kapsamadığı: 2 ilan (adları)
 

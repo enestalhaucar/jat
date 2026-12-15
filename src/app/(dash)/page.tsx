@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Flash } from "@/app/(dash)/queue/shared";
+import { reopenSiteAction } from "@/app/actions/sites";
 import { CopyCommand } from "@/app/components/CopyCommand";
 import { getProfileContext } from "@/app/current-profile";
 import { APPLICATION_STATUS_LABELS, type ApplicationStatus, MODE_LABELS, runEndReasonLabel } from "@/core/status-values";
@@ -107,6 +109,34 @@ function PreflightCard({ view, profile }: { view: PreflightView; profile: string
   );
 }
 
+function ClosedSites({ sites }: { sites: OverviewData["closedSites"] }) {
+  return (
+    <ul className="divide-y divide-neutral-100 text-sm">
+      {sites.map((s) => (
+        <li key={s.site} className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+          <div>
+            <span className="font-medium text-neutral-900">{s.site}</span>
+            <span className="text-neutral-600">
+              {" "}
+              · {s.reopenable ? "CAPTCHA" : s.code === "SITE_CLOSED_ERRORS" ? "art arda hata" : "engel"} · {fmt(s.closed_at)}
+            </span>
+          </div>
+          {s.reopenable ? (
+            <form action={reopenSiteAction}>
+              <input type="hidden" name="site" value={s.site} />
+              <button type="submit" className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 font-medium text-neutral-800 hover:bg-neutral-100">
+                CAPTCHA&apos;yı çözdüm, siteyi yeniden aç
+              </button>
+            </form>
+          ) : (
+            <span className="text-neutral-500">Yarına kadar kapalı</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function RunCard({ run }: { run: OverviewData["lastRun"] }) {
   if (!run) return <p className="text-sm text-neutral-500">Henüz çalıştırma yok</p>;
   const counts = Object.entries(run.counts);
@@ -126,10 +156,11 @@ function RunCard({ run }: { run: OverviewData["lastRun"] }) {
   );
 }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
   const { current } = await getProfileContext();
   if (!current) return <SetupGuide />;
 
+  const { msg, err } = await searchParams;
   const data = loadOverview(getDb(), current);
   const importantMails = countImportantRecent(getDb(), current, new Date());
   const command = runCommandText(current, data.dailyTotal);
@@ -146,6 +177,8 @@ export default async function OverviewPage() {
         Genel bakış <span className="font-normal text-neutral-500">· {current}</span>
       </h1>
 
+      <Flash msg={msg} err={err} />
+
       <div>
         <h2 className="mb-2 text-sm font-semibold text-neutral-700">Bugün</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -155,6 +188,15 @@ export default async function OverviewPage() {
           <Stat label="Atlandı" value={data.today.skipped} />
         </div>
       </div>
+
+      {data.closedSites.length > 0 && (
+        <Card title="Bugün kapanan siteler">
+          <p className="mb-3 text-sm text-neutral-600">
+            Claude bu sitelere bugün gitmez. CAPTCHA&apos;yı Chrome&apos;da kendin çözdüysen siteyi yeniden açabilirsin.
+          </p>
+          <ClosedSites sites={data.closedSites} />
+        </Card>
+      )}
 
       {importantMails > 0 && (
         <Link

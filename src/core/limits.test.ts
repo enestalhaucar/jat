@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLimits, type LimitsInput, type SiteEventInput } from "@/core/limits";
+import { checkLimits, type LimitsInput, siteClosure, type SiteEventInput } from "@/core/limits";
 
 const limits: LimitsInput["limits"] = {
   daily_total: 15,
@@ -85,6 +85,31 @@ describe("checkLimits", () => {
     expect(checkLimits(input({ site_events_today: events }))).toMatchObject({ allowed: true });
   });
 
+  it("a captcha before the owner reopened the site no longer closes it; a new one does", () => {
+    const reopened = [ev("captcha", 0), ev("reopened", 5)];
+    expect(checkLimits(input({ site_events_today: reopened }))).toMatchObject({ allowed: true });
+    expect(checkLimits(input({ site_events_today: [...reopened, ev("ok", 6), ev("captcha", 9)] }))).toMatchObject({
+      allowed: false,
+      code: "SITE_CLOSED_CAPTCHA",
+    });
+  });
+
+  it("errors before a reopening do not count towards the streak", () => {
+    const events = [ev("error", 0), ev("error", 1), ev("captcha", 2), ev("reopened", 3), ev("error", 4), ev("error", 5)];
+    expect(checkLimits(input({ site_events_today: events }))).toMatchObject({ allowed: true });
+    expect(checkLimits(input({ site_events_today: [...events, ev("error", 6)] }))).toMatchObject({ code: "SITE_CLOSED_ERRORS" });
+  });
+
+  it("yesterday's reopening does not open a site closed today", () => {
+    const yesterday: SiteEventInput = { type: "reopened", created_at: new Date("2026-12-13T12:00:00Z") };
+    expect(checkLimits(input({ site_events_today: [yesterday, ev("captcha", 0)] }))).toMatchObject({ code: "SITE_CLOSED_CAPTCHA" });
+  });
+
+  it("reopening does not lift the other limits", () => {
+    const counts = { today_total: 10, today_site: 10, today_company: 0 };
+    expect(checkLimits(input({ counts, site_events_today: [ev("captcha", 0), ev("reopened", 1)] }))).toMatchObject({ code: "SITE_DAILY_REACHED" });
+  });
+
   it("daily total is checked before site closing", () => {
     const r = checkLimits(
       input({ counts: { today_total: 15, today_site: 0, today_company: 0 }, site_events_today: [ev("captcha", 0)] }),
@@ -129,5 +154,35 @@ describe("checkLimits", () => {
     const after = new Date("2026-12-14T21:30:00Z");
     const r2 = checkLimits(input({ now: after, counts: { today_total: 15, today_site: 0, today_company: 0 } }));
     expect(r2).toMatchObject({ reset_at: "2026-12-15T21:00:00.000Z" });
+  });
+});
+
+describe("siteClosure", () => {
+  it("is null for an open site", () => {
+    expect(siteClosure([])).toBeNull();
+    expect(siteClosure([ev("error", 0), ev("ok", 1)])).toBeNull();
+  });
+
+  it("says when the site closed, and that only a captcha closure can be reopened the same day", () => {
+    const at = (minute: number) => ev("ok", minute).created_at;
+    expect(siteClosure([ev("ok", 0), ev("captcha", 1), ev("captcha", 2)])).toEqual({
+      code: "SITE_CLOSED_CAPTCHA",
+      closed_at: at(1),
+      reopenable: true,
+    });
+    expect(siteClosure([ev("block", 3)])).toEqual({ code: "SITE_CLOSED_CAPTCHA", closed_at: at(3), reopenable: false });
+    expect(siteClosure([ev("captcha", 1), ev("block", 3)])).toMatchObject({ reopenable: false });
+    expect(siteClosure([ev("error", 0), ev("error", 1), ev("error", 2), ev("error", 3)])).toEqual({
+      code: "SITE_CLOSED_ERRORS",
+      closed_at: at(2),
+      reopenable: false,
+    });
+    expect(siteClosure([ev("error", 0), ev("error", 1), ev("error", 2), ev("captcha", 3)])).toMatchObject({ reopenable: false });
+  });
+
+  it("orders events by time; at the same instant the later insert wins", () => {
+    expect(siteClosure([ev("reopened", 5), ev("captcha", 1)])).toBeNull();
+    expect(siteClosure([ev("captcha", 5), ev("reopened", 5)])).toBeNull();
+    expect(siteClosure([ev("reopened", 5), ev("captcha", 5)])).not.toBeNull();
   });
 });

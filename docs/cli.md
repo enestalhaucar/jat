@@ -219,6 +219,8 @@ ExtractedJob örneği:
 
 Bir sitede olanı kaydeder (RULES §9). Bir `captcha` veya `block` o siteyi o gün (yerel gün, Europe/Istanbul) kapatır (`SITE_CLOSED_CAPTCHA`); arada `ok` olmadan art arda 3 `error` da kapatır (`SITE_CLOSED_ERRORS`). Kapanış kararı limit kontrolündedir (`limits check`). `--site`, `job add`'deki anahtarla aynı olmalıdır.
 
+CAPTCHA yüzünden kapanan siteyi yalnızca profil sahibi dashboard'dan yeniden açar (`reopened` olayı). **CLI'da bunun komutu yoktur**; `--type reopened` `USAGE` ile reddedilir. Yeniden açılınca önceki olaylar sayılmaz, yeni bir CAPTCHA siteyi tekrar kapatır.
+
 ```
 pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare challenge"
 → {"ok":true,"id":1,"site":"indeed","type":"captcha","detail":"Cloudflare challenge","run_id":null,"created_at":"2026-12-14T15:40:50.640Z"}
@@ -284,7 +286,7 @@ Durum kimliği her zaman `application_id`'dir (`job add`, `run start`, `app list
 pnpm -s jat run start enes --mode real --max 15
 → {"run_id":4,"mode":"real","max":15,"started_at":"…","remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
    "resume":[{"application_id":7,"job_id":7,"company":"Acme","title":"Backend Developer","location":"İstanbul","source_site":"linkedin","url":"…","apply_url":"…","ats":"greenhouse","status":"scored","status_reason":null,"decision":"auto","score":84,"prepared":false}],
-   "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…"}],"superseded_runs":[]}
+   "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…","closed_at":"…","reopenable":true}],"superseded_runs":[]}
 
 # çıkış 2
 → {"error":"the last preflight failed; run: pnpm -s jat preflight enes","code":"PREFLIGHT_REQUIRED","state":"red","checked_at":"…","problems":[…]}
@@ -293,6 +295,7 @@ pnpm -s jat run start enes --mode real --max 15
 - `remaining.total`: günlük kalan hak ile `--max`'ın küçüğü. `per_site`: açık siteler; `default`: listede olmayan site anahtarları (ATS adları). Kesin cevap her zaman `limits check`'tir. Deneme modunda günlük sayı düşülmez.
 - `resume`: önceki çalıştırmalardan kalan, kararı `auto`, ilanı açık işler (puana göre). Gerçek modda `deneme` durumundakiler de gelir; deneme modunda gelmez.
 - `approved_queue`: profil sahibinin dashboard'dan onayladığı kuyruk ilanları. **Yalnızca başlatma komutu bunları açıkça kapsıyorsa** işlenir (RULES §8); kapsamıyorsa özette listelenir.
+- `sites_closed`: bugün kapalı siteler (RULES §9). `reopenable:true` ise kapanma nedeni CAPTCHA'dır: profil sahibi CAPTCHA'yı Chrome'da kendisi çözüp dashboard'dan (Genel bakış > "Bugün kapanan siteler") siteyi yeniden açabilir. Engel sayfası veya art arda 3 hata yüzünden kapanan site yarına kadar kapalı kalır.
 
 ### `run end <run_id> --reason done|limit|no_jobs|usage_limit|user_stop|error [--note <metin>]`
 
