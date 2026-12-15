@@ -154,11 +154,11 @@ describe("syncNow", () => {
     expect(again).toEqual({ ok: true, message: "Başvurularla ilgili yeni mail yok." });
   });
 
-  it("MAIL_NOT_CONFIGURED explains the .env setup and stores the error for the strip", async () => {
+  it("MAIL_NOT_CONFIGURED points to the settings card and stores the error for the strip", async () => {
     const res = await syncNow(P, { db: t.db, now: NOW, createClient: fakeImap({ uidValidity: 1n, mails: [] }).factory });
     expect(res.ok).toBe(false);
-    expect(!res.ok && res.error).toContain(".env");
-    expect(loadMailSyncView(t.db, P).lastError).toContain(".env");
+    expect(!res.ok && res.error).toContain("Ayarlar > Başvuru e-postası");
+    expect(loadMailSyncView(t.db, P).lastError).toContain("Ayarlar > Başvuru e-postası");
   });
 
   it("auth and connection failures: Turkish text, no secret anywhere", async () => {

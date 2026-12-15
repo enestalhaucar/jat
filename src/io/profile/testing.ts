@@ -9,6 +9,8 @@ export const EXAMPLE_DIR = path.resolve("profiles/example");
 export interface TempProfiles {
   root: string;
   profilesDir: string;
+  /** JAT_CONFIG_DIR: where the mailbox password goes. Not created here. */
+  configDir: string;
   dir(name?: string): string;
   cleanup(): void;
 }
@@ -47,7 +49,7 @@ export function runJatAsync(args: string[], profilesDir: string): Promise<CliRun
 }
 
 /**
- * Copies profiles/example into a temp profiles dir and points JAT_PROFILES_DIR at it.
+ * Copies profiles/example into a temp profiles dir and points JAT_PROFILES_DIR (and JAT_CONFIG_DIR) at it.
  * Test-only helper (not a CLI command; lives here so every profile test shares it).
  */
 export function useTempProfiles(names: string[] = ["example"]): TempProfiles {
@@ -56,13 +58,19 @@ export function useTempProfiles(names: string[] = ["example"]): TempProfiles {
   for (const name of names) cpSync(EXAMPLE_DIR, path.join(profilesDir, name), { recursive: true });
   const previous = process.env.JAT_PROFILES_DIR;
   process.env.JAT_PROFILES_DIR = profilesDir;
+  const configDir = path.join(root, "config");
+  const previousConfig = process.env.JAT_CONFIG_DIR;
+  process.env.JAT_CONFIG_DIR = configDir;
   return {
     root,
     profilesDir,
+    configDir,
     dir: (name = "example") => path.join(profilesDir, name),
     cleanup() {
       if (previous === undefined) delete process.env.JAT_PROFILES_DIR;
       else process.env.JAT_PROFILES_DIR = previous;
+      if (previousConfig === undefined) delete process.env.JAT_CONFIG_DIR;
+      else process.env.JAT_CONFIG_DIR = previousConfig;
       rmSync(root, { recursive: true, force: true });
     },
   };

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeBlacklist, makeProfile } from "@/core/rules/testing";
 import { getApplication, getMailSync, listEmails } from "@/io/db/repo";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
 import { readMailConfig } from "@/io/mail/env";
@@ -99,6 +100,19 @@ describe('preflight check "mail"', () => {
     const { problems } = await check(ctx);
     expect(problems).toEqual([{ code: "MAIL_AUTH_FAILED", file: ".env", path: "", message_tr: expect.stringContaining("uygulama şifresi") }]);
     expect(JSON.stringify(problems)).not.toContain(TEST_PASSWORD);
+  });
+});
+
+describe('preflight warning "MAIL_ADDRESS_MISMATCH"', () => {
+  const check = (email: string) =>
+    makeMailPreflightCheck({ createClient: fakeImap(box([])).factory })({
+      profile: P,
+      data: { profile: makeProfile({ email }), answers: { custom: [] } as never, blacklist: makeBlacklist() },
+      now: NOW,
+    });
+  it("applications go out with another address than the mailbox that is read", async () => {
+    expect((await check("Other@example.test")).warnings).toMatchObject([{ code: "MAIL_ADDRESS_MISMATCH" }]);
+    expect(await check("Owner.Jobs@example.test")).toEqual({ problems: [] });
   });
 });
 
