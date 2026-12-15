@@ -56,3 +56,7 @@ Adımlar ilana göre değişir. Üstte yüzde gösterir.
 Sayfadan çıkarken "Leave site?" uyarısı çıkabilir; gönderilmemiş formda `navigate` ile `force: true` kullan.
 
 **Onay ekranı** (ilk gerçek başvuru, 2026-12-15): adres `…/indeedapply/form/post-apply`, sayfa başlığı "Başvurun gönderildi | Indeed", büyük yazıyla "Başvurunuz gönderildi!" ve "… adresine bir onay e-mail'i göndereceğiz". CAPTCHA veya kod çıkmadı. "Önerilen işleri etkinleştir"e basma.
+
+**CAPTCHA** (görüldü, 2026-12-15, aynı gün ikinci form): son sayfada gönder düğmesinin üstünde "Ben robot değilim" kutusu, düğme soluk. İşaretleme. `site event --type captcha` ve `blocked add --reason CAPTCHA`; sekmeyi **açık bırak** ve profil sahibine hemen yaz: form dolu, kutuyu işaretleyip gönderebilir, sonra dashboard'da "Kendim başvurdum"a basar. Başka işe yeni sekmede devam et.
+
+**Adres soruları** (görüldü, 2026-12-15): bazı işverenler "Address", "State/Province", "Postal/ZIP" zorunlu ister. Profilde yalnızca şehir vardır: cevap bankasında yoksa `QUESTION_NOT_IN_BANK`, şehirden tahmin etme.

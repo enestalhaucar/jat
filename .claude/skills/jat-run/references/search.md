@@ -50,7 +50,7 @@ pnpm -s jat site event <profil> --site <site> --type captcha --detail '<ne görd
 pnpm -s jat job applied-elsewhere <profil> --site <site> --url '<ilan URL>' --company '<şirket>' --title '<başlık>' --location '<lokasyon>'
 ```
 
-- Tarih yazıyorsa `--applied-at <YYYY-AA-GG>` ekle. "2 hafta önce" gibi bir süreyse bugünden geri say. Tarih yoksa verme, tahmin etme.
+- Tarih yazıyorsa `--applied-at <YYYY-AA-GG>` ekle. "2 hafta önce" gibi bir süreyse o sürenin **en eski** gününü yaz ("1w ago" 7-13 gündür: 13 gün geri say; "2mo ago": 89 gün). Daha yeni bir tarih yazılırsa "başvurun alındı" maili başvurudan eski görünür ve eşleşmez. Tarih yoksa verme, tahmin etme.
 - Yalnızca **sitenin gösterdiği** durum için. Profil sahibi sohbette "ona başvurdum" derse bu komutu kullanma: dashboard'daki "Kendim başvurdum" düğmesi onundur.
 - "Actively reviewing applicants", "50 applicants", "Applied" adlı bir şirket veya bölüm başlığı bu işaret değildir. Emin değilsen kaydetme, normal devam et.
 

@@ -120,19 +120,22 @@ https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r6
 
 İlan metnini okumak için `/jobs/view/<kimlik>/` sayfasını aç, "… more"u genişlet.
 
-## Daha önce başvurulanlar listesi (doğrulanmadı)
+## Daha önce başvurulanlar listesi
 
-`/jat-setup` §7 buraya bakar. Henüz kimse görmedi: aşağıdakiler beklentidir, **adresi tahmin edip yazma**, menüden git.
+Görüldü: 2026-12-15. Adres: `https://www.linkedin.com/jobs-tracker/?stage=applied`. `/jat-setup` §7 buraya bakar.
 
-| Yer | Beklenen |
+| Yer | Görülen |
 |---|---|
-| Menü | "Jobs" sayfasında "My jobs" (veya "Job tracker"), içinde "Applied" sekmesi |
-| Satır | Pozisyon, şirket, yer, "Applied … ago" gibi bir süre, ilana bağlantı |
+| Sekmeler | "Saved", "In Progress", "Applied", "Interview", "Archived"; yanlarında sayı |
+| Satır | Pozisyon, "şirket · yer (Remote / Hybrid / On-site)", "Applied 6d ago" (`d` gün, `w` hafta, `mo` ay), bazen "No longer accepting applications" |
+| Sayfa | 10 satır, altta "Next". En yeni başvuru üstte |
+| "In Progress" > "Clicked apply" | Profil sahibinin şirket sitesine geçtiği ilanlar, "Did you finish applying?" sorusuyla. LinkedIn bitirip bitirmediğini **bilmez** |
 
 - Yalnızca profil sahibi isterse, yalnızca listeyi oku. **İlan, şirket ve profil sayfası açma.** En fazla 3 liste sayfası, sayfalar arasında 5-10 saniye. Bu sayfalar o günün LinkedIn aramasından düşer: aynı gün başka arama yapma.
 - İlanın adresini bağlantıdaki kimlikle kur: `https://www.linkedin.com/jobs/view/<kimlik>/`. Kimlik görünmüyorsa o satırı atla, sayısını söyle.
+- "Clicked apply" listesini **kaydetme**: profil sahibine "bunlara başvurmuş muydun?" diye tek seferde sor. Cevap gelene kadar bu ilanlara başvurma.
+- "Did you hear back?" ve "Did you finish applying?" düğmelerine basma.
 - "Uyarı görürsen" bölümü burada da geçerlidir: dur, kalanını okuma.
-- **İlk gören çalıştırma kaydeder:** gerçek adres, sekmenin adı, satırda ne yazdığı, tarihin biçimi. Özette "LinkedIn el kitabına eklenecek" başlığıyla, tarihle yaz; profil sahibi isterse bu bölümü düzelt ve "doğrulanmadı"yı kaldır.
 
 ## Başvuru düğmesi (`/jobs/view/<kimlik>/`)
 

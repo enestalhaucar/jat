@@ -122,7 +122,7 @@ Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adre
 
 **LinkedIn "Easy Apply":** LinkedIn kullanım şartları otomasyonu yasaklar; hesap kısıtlanabilir veya kapatılabilir. Bu yüzden `linkedin_easy_apply.enabled` kapalı gelir ve yalnızca profil sahibi, bu risk kendisine açıkça yazılıp gösterildikten sonra Ayarlar'dan veya sohbette açar. Açıkken:
 
-- Yalnızca `cv.mode: as_is` ile çalışır. Form dosya yüklemeye izin vermediği için profil sahibi CV'sini LinkedIn'e **bir kere kendisi** yükler; JAT yalnızca adı gönderilecek CV'nin adıyla aynı olan kaydı seçer. Öyle bir kayıt yoksa başvurmaz. Profil sahibi yüklediğini Ayarlar'da "LinkedIn'e yükledim" ile onaylar; CV değişirse yeniden yükleyip yeniden onaylaması gerekir.
+- Yalnızca `cv.mode: as_is` ile çalışır. Form dosya yüklemeye izin vermediği için profil sahibi CV'sini LinkedIn'e **bir kere kendisi** yükler (LinkedIn'in başvuru ayarları sayfasından; formun içinde yüklenip kapatılan dosya saklanmaz); JAT yalnızca adı gönderilecek CV'nin adıyla aynı olan kaydı seçer. Öyle bir kayıt yoksa başvurmaz. Profil sahibi yüklediğini Ayarlar'da "LinkedIn'e yükledim" ile onaylar; CV değişirse yeniden yükleyip yeniden onaylaması gerekir.
 - Başvurular arasında diğer sitelerden daha uzun beklenir (varsayılan 5-12 dakika) ve günlük LinkedIn sınırı uygulanır (varsayılan 8).
 - LinkedIn güvenlik uyarısı, doğrulama veya "olağandışı etkinlik" gösterirse o gün LinkedIn'de hiçbir şey yapılmaz ve profil sahibine söylenir. Bunu aşmaya çalışılmaz.
 
@@ -136,7 +136,7 @@ Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adre
 |---|---|---|
 | **Şirket kara listesi** | Şirketin **hiçbir** ilanına başvurulmaz | Profil sahibi ekler. **Profil sahibinin çalıştığı şirket otomatik olarak buraya girer** (`profile.yaml > current_employer`) |
 | **İlan kara listesi** | O ilana başvurulmaz | Profil sahibi ekler, **red gelen ilan otomatik eklenir** |
-| **Başvurulmuş ilanlar** | Aynı ilana ikinci kez başvurulmaz | Her başvuru otomatik eklenir |
+| **Başvurulmuş ilanlar** | Aynı ilana ikinci kez başvurulmaz | Her başvuru otomatik eklenir. Sitenin zaten başvurulmuş gösterdiği ilanı da Claude kaydeder: gönderilmiş sayılır, günlük sınıra sayılmaz |
 | **Anahtar kelime kara listesi** | Başlığında veya metninde bu ifadeler geçen ilan atlanır | Profil sahibi ekler (ör. "staj", "komisyonlu", "ücretli eğitim") |
 
 Ek kurallar:
@@ -278,6 +278,7 @@ bulundu → puanlandı → atlandı
 ```
 
 - `takıldı` sonsuz değildir: sebep çözülünce (`/jat-answer`, dashboard kararı) `kuyrukta`, `başvuruldu` veya `atlandı` olur. Otomatik başvuru eşiğini geçmiş ve **hiç kuyruğa girmemiş** bir ilan bilinmeyen soru yüzünden takıldıysa, cevap verilince tekrar `puanlandı (otomatik)` olur ve bir sonraki çalıştırmada onay beklemeden yeniden denenir (§7). `gönderim belirsiz`i yalnızca profil sahibi ya da "başvurunuz alındı" maili çözer.
+- Sitenin "başvuruldu" gösterdiği ilan, JAT onda çalışmadıysa doğrudan `başvuruldu` olur (not: sitede öyle görünüyor). JAT'ın formuna başladığı ilanda kararı profil sahibi verir.
 - `sessiz` her `/jat-run` ve mail senkronunda tarihe bakılarak otomatik verilir; sonra mail gelirse durum yine ilerler.
 - Mailden gelen ve durumu **geri** götürecek bir geçiş (ör. `mülakat` iken gelen geç bir "başvurunuz alındı") uygulanmaz, başvuruya not olarak eklenir.
 

@@ -173,7 +173,7 @@ export function LinkedinStep({ profile, view }: { profile: string; view: Linkedi
               </a>
               . Adını değiştirme: JAT LinkedIn&apos;de tam bu adı arar.
             </li>
-            <li>LinkedIn&apos;de bir &quot;Easy Apply&quot; formunun &quot;Resume&quot; adımında &quot;Upload resume&quot; ile yükle, listede göründüğünü kontrol et, sonra formu göndermeden kapat.</li>
+            <li>LinkedIn&apos;de <a className="underline" href="https://www.linkedin.com/jobs/application-settings/" target="_blank" rel="noreferrer">başvuru ayarları</a> sayfasını aç, CV&apos;ni orada yükle ve listede göründüğünü kontrol et. Başvuru formunun içinde yükleyip kapatma: LinkedIn o dosyayı saklamaz.</li>
             <li>Aşağıdaki düğmeye bas. CV&apos;ni değiştirirsen bu adımları tekrarla.</li>
           </ol>
         </>
