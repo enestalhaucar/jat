@@ -32,7 +32,8 @@ export function register(program: Command): void {
   limits
     .command("check")
     .description(
-      "→ {allowed:true, wait_seconds, delay_seconds} or {allowed:false, code, reset_at}. Both exit 0: a denial is an answer.",
+      "→ {allowed:true, wait_seconds, delay_seconds} or {allowed:false, code, reset_at}. Both exit 0: a denial is an answer. " +
+        "DAILY_TOTAL_REACHED also carries site_closed when the site itself is closed today.",
     )
     .argument("<profile>", "profile name")
     .requiredOption("--site <site>", "site where the form is submitted (the --site of app applying)")

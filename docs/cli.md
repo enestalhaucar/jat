@@ -28,6 +28,10 @@ pnpm -s jat <komut> [argümanlar]
 |---|---|---|
 | `USAGE` | hepsi | Eksik/yanlış seçenek, bilinmeyen komut, `--type` gibi seçimlerde geçersiz değer |
 | `UNEXPECTED` | hepsi | Beklenmeyen hata (çıkış 1) |
+| `DOCTOR_FAILED` | doctor | En az bir kontrol başarısız; `checks` aynı JSON'da |
+| `NOT_GIT_REPO` | hooks | Klasör bir git deposu değil |
+| `HOOK_EXISTS` | hooks install | Başka bir `pre-commit` kancası var, dokunulmadı; mesaj nasıl birleştirileceğini söyler |
+| `HOOK_NOT_OURS` | hooks uninstall | Kancayı JAT kurmamış, silinmedi |
 | `INVALID_PROFILE_NAME` | profil alan her komut | Ad `^[a-z0-9-]+$` değil |
 | `PROFILE_NOT_FOUND` | profil alan her komut | `profiles/<isim>/` yok |
 | `PROFILE_FILE_MISSING` | profile, answers, blacklist | Profil dosyalarından biri yok |
@@ -35,7 +39,7 @@ pnpm -s jat <komut> [argümanlar]
 | `YAML_PARSE_ERROR` | profile set, answers, blacklist | YAML ayrıştırılamadı |
 | `VALIDATION_FAILED` | profile set, answers, blacklist | Yazılacak değer şemaya uymuyor; dosya değişmedi |
 | `INVALID_PATH` | profile set, cv, cover | `--path` geçersiz; cv/cover'da dosya uzantısı yanlış (`.tex`, `.pdf`, `.md`/`.txt`) |
-| `INVALID_VALUE` | profile set, blacklist, job add, eval save, site event, run start (`--max`), wait, app list, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
+| `INVALID_VALUE` | profile set, blacklist, job add, eval save, site event, run start (`--max`), wait, app list, app skip, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
 | `PROFILE_LOCKED` | profil yazan komutlar | Kilit alınamadı (başka yazma sürüyor); tekrar dene |
 | `LOCK_LOST` | profil yazan komutlar | Yazma sırasında kilit kaybedildi; dosya değişmedi, tekrar dene |
 | `INVALID_SKIP` | preflight | `--skip fields` verilemez |
@@ -53,6 +57,7 @@ pnpm -s jat <komut> [argümanlar]
 | `STALE_WRITE` | eval save, run, app, blocked | Durum aynı anda başka yerden (dashboard) değişti; hiçbir şey yazılmadı, tekrar dene |
 | `PATH_NOT_ALLOWED` | cv, cover, app submitted, app dry-done | Yol `data/` veya `profiles/<isim>/` dışında; `--evidence` için başvuru klasörünün dışında (sembolik linkler çözülerek bakılır) |
 | `CV_MISSING` | cv build, cv check, cover check, preflight, app | CV dosyası (`cv/main.tex` veya başvurunun `cv.tex`'i) yok |
+| `CV_IS_EXAMPLE` | preflight | `cv/main.tex` hâlâ `profiles/example`'ın örnek CV'si (boşluk farkları sayılmaz) |
 | `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır |
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
 | `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
@@ -71,7 +76,7 @@ pnpm -s jat <komut> [argümanlar]
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
-| `USER_DECISION_REQUIRED` | blocked resolve | Gönderim belirsiz; kararı yalnızca profil sahibi dashboard'dan verir |
+| `USER_DECISION_REQUIRED` | blocked resolve, app skip | Gönderim belirsiz veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
 | `ALREADY_SCORED`, `FINAL_STATUS`, … | durum değiştiren komutlar | Durum makinesi geçişi reddetti (`src/core/status.ts` `TRANSITION_ERROR_CODES`); `status` alanı mevcut durumu verir. Hiçbir şey yazılmaz |
 
 Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REGION_UNKNOWN`, …) hata değildir; başarılı cevabın `codes` / `code` alanında gelir. Listesi ve Türkçe karşılıkları: `src/core/rules/codes.ts`.
@@ -80,11 +85,29 @@ Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REG
 
 ### `doctor`
 
-Node sürümü, tectonic ve `data/` yazılabilirliği. `--warm` tectonic paket önbelleğini ısıtır (10 dk).
+Node sürümü, tectonic, `data/` yazılabilirliği ve git'te izlenen kişisel dosya (`personal_data`: `profiles/*`, `data/`, `.env`, `*.db`).
+
+- `--warm`: tectonic paket önbelleğini ısıtır (10 dk).
+- `--staged`: yalnızca commit için stage'lenmiş dosyalarda kişisel veri arar, diğer kontrolleri yapmaz. pre-commit kancası bunu çağırır.
 
 ```
 pnpm -s jat doctor
-→ {"ok":true,"checks":[{"name":"node","ok":true,"detail":"v26.4.0"},{"name":"tectonic","ok":true,"detail":"Tectonic 0.17.0"},{"name":"data_dir","ok":true,"detail":"/…/data"}]}
+→ {"ok":true,"checks":[{"name":"node","ok":true,"detail":"v26.4.0"},{"name":"tectonic","ok":true,"detail":"Tectonic 0.17.0"},{"name":"data_dir","ok":true,"detail":"/…/data"},{"name":"personal_data","ok":true,"detail":"no personal files tracked"}]}
+
+pnpm -s jat doctor --staged          # çıkış 2
+→ {"ok":false,"checks":[{"name":"personal_data","ok":false,"detail":"Kişisel veri dosyası commit için stage'lenmiş: data/jat.db"}],"error":"doctor checks failed: personal_data","code":"DOCTOR_FAILED"}
+```
+
+### `hooks install` · `hooks uninstall`
+
+`install`, kişisel veri commit edilmesini engelleyen `pre-commit` kancasını kurar (`doctor --staged` çalıştırır, sorun varsa commit'i reddeder). Var olan yabancı bir kancanın üzerine yazmaz (`HOOK_EXISTS`); tekrar kurmak kendi kancasını günceller. `uninstall` yalnızca JAT'ın kurduğu kancayı siler (`removed:false`: zaten yok).
+
+```
+pnpm -s jat hooks install
+→ {"ok":true,"installed":true,"path":"/…/.git/hooks/pre-commit"}
+
+pnpm -s jat hooks uninstall
+→ {"ok":true,"removed":true,"path":"/…/.git/hooks/pre-commit"}
 ```
 
 ### `profile show <profil>`
@@ -139,7 +162,7 @@ pnpm -s jat preflight example        # çıkış 2
 → {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields","cv"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
 ```
 
-`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Sorun kodları: `CV_MISSING`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_NOT_ONE_PAGE` (`file`: `cv/main.tex`).
+`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Dosya örnek CV ile aynıysa derlemeden `CV_IS_EXAMPLE` verir (`example` profilinin kendisi hariç). Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_NOT_ONE_PAGE` (`file`: `cv/main.tex`).
 
 Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 
@@ -219,6 +242,8 @@ ExtractedJob örneği:
 
 Bir sitede olanı kaydeder (RULES §9). Bir `captcha` veya `block` o siteyi o gün (yerel gün, Europe/Istanbul) kapatır (`SITE_CLOSED_CAPTCHA`); arada `ok` olmadan art arda 3 `error` da kapatır (`SITE_CLOSED_ERRORS`). Kapanış kararı limit kontrolündedir (`limits check`). `--site`, `job add`'deki anahtarla aynı olmalıdır.
 
+CAPTCHA yüzünden kapanan siteyi yalnızca profil sahibi dashboard'dan yeniden açar (`reopened` olayı). **CLI'da bunun komutu yoktur**; `--type reopened` `USAGE` ile reddedilir. Yeniden açılınca önceki olaylar sayılmaz, yeni bir CAPTCHA siteyi tekrar kapatır.
+
 ```
 pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare challenge"
 → {"ok":true,"id":1,"site":"indeed","type":"captcha","detail":"Cloudflare challenge","run_id":null,"created_at":"2026-12-14T15:40:50.640Z"}
@@ -267,6 +292,7 @@ run start → limits check (gerekirse wait) → app prepare → cv.tex'i düzenl
   gerçek:  app applying → GÖNDER → app submitted
   deneme:  app dry-done (gönder'e basılmaz)
   takıldı: blocked add
+  sayfa ilanla çelişiyor: app skip
 → run end
 ```
 
@@ -284,7 +310,7 @@ Durum kimliği her zaman `application_id`'dir (`job add`, `run start`, `app list
 pnpm -s jat run start enes --mode real --max 15
 → {"run_id":4,"mode":"real","max":15,"started_at":"…","remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
    "resume":[{"application_id":7,"job_id":7,"company":"Acme","title":"Backend Developer","location":"İstanbul","source_site":"linkedin","url":"…","apply_url":"…","ats":"greenhouse","status":"scored","status_reason":null,"decision":"auto","score":84,"prepared":false}],
-   "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…"}],"superseded_runs":[]}
+   "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…","closed_at":"…","reopenable":true}],"superseded_runs":[]}
 
 # çıkış 2
 → {"error":"the last preflight failed; run: pnpm -s jat preflight enes","code":"PREFLIGHT_REQUIRED","state":"red","checked_at":"…","problems":[…]}
@@ -293,6 +319,7 @@ pnpm -s jat run start enes --mode real --max 15
 - `remaining.total`: günlük kalan hak ile `--max`'ın küçüğü. `per_site`: açık siteler; `default`: listede olmayan site anahtarları (ATS adları). Kesin cevap her zaman `limits check`'tir. Deneme modunda günlük sayı düşülmez.
 - `resume`: önceki çalıştırmalardan kalan, kararı `auto`, ilanı açık işler (puana göre). Gerçek modda `deneme` durumundakiler de gelir; deneme modunda gelmez.
 - `approved_queue`: profil sahibinin dashboard'dan onayladığı kuyruk ilanları. **Yalnızca başlatma komutu bunları açıkça kapsıyorsa** işlenir (RULES §8); kapsamıyorsa özette listelenir.
+- `sites_closed`: bugün kapalı siteler (RULES §9). `reopenable:true` ise kapanma nedeni CAPTCHA'dır: profil sahibi CAPTCHA'yı Chrome'da kendisi çözüp dashboard'dan (Genel bakış > "Bugün kapanan siteler") siteyi yeniden açabilir. Engel sayfası veya art arda 3 hata yüzünden kapanan site yarına kadar kapalı kalır.
 
 ### `run end <run_id> --reason done|limit|no_jobs|usage_limit|user_stop|error [--note <metin>]`
 
@@ -300,16 +327,18 @@ Bitirir ve sayıları saklar. `counts`: çalıştırma sırasında her duruma **
 
 ```
 pnpm -s jat run end 4 --reason limit --note "Günlük limit doldu"
-→ {"run_id":4,"profile":"enes","mode":"real","max":15,"started_at":"…","ended_at":"…","end_reason":"limit","note":"Günlük limit doldu","counts":{"applied":12,"applying":12,"blocked":1,"found":31,"queued":4,"scored":13,"skipped":14},"already":false}
+→ {"run_id":4,"profile":"enes","mode":"real","max":15,"started_at":"…","ended_at":"…","end_reason":"limit","note":"Günlük limit doldu","counts":{"applied":12,"applying":12,"blocked":1,"found":31,"queued":4,"scored":13,"skipped":14},"skip_reasons":{"SENIORITY_ABOVE_RANGE":6,"REMOTE_REGION_NO_AUTH":4,"DUPLICATE":3,"POSTING_CONTRADICTS":1},"already":false}
 ```
+
+`skip_reasons`: çalıştırma sırasında atlanan (`counts.skipped`) ilanların nedenleri, çoktan aza. Kuralların elediği ilanda değerlendirmenin kodları (`src/core/rules/codes.ts`), sonradan atlananda durum nedeni (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSTING_CONTRADICTS`; `src/core/status-values.ts`). Birden çok filtreye takılan ilan her kodda bir kez sayılır, bu yüzden toplam `counts.skipped`'ten büyük olabilir. `job check` / `job add`'de elenip hiç kaydedilmeyen ilanlar burada yoktur.
 
 ### `run status <profil>`
 
-Son çalıştırma. Açıksa (`open:true`) sayılar canlıdır; `remaining` ve `sites_closed` de gelir. Hiç yoksa `{"run":null}`.
+Son çalıştırma. Açıksa (`open:true`) `counts` ve `skip_reasons` canlıdır; `remaining` ve `sites_closed` de gelir. Hiç yoksa `{"run":null}`.
 
 ```
 pnpm -s jat run status enes
-→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"open":true},"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
+→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"skip_reasons":{"SENIORITY_ABOVE_RANGE":2},"open":true},"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
 ```
 
 ### `limits check <profil> --site <site> [--company <şirket>]`
@@ -320,9 +349,10 @@ Bu sitede şimdi başvurulabilir mi (RULES §9)? İki cevap da çıkış 0'dır.
 pnpm -s jat limits check enes --site greenhouse --company "Acme"
 → {"allowed":true,"wait_seconds":140,"delay_seconds":251}
 → {"allowed":false,"code":"COMPANY_DAILY_REACHED","reset_at":"2026-12-15T21:00:00.000Z"}
+→ {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"}}
 ```
 
-`code`: `DAILY_TOTAL_REACHED` | `SITE_CLOSED_CAPTCHA` | `SITE_CLOSED_ERRORS` | `SITE_DAILY_REACHED` | `COMPANY_DAILY_REACHED`.
+`code`: `DAILY_TOTAL_REACHED` | `SITE_CLOSED_CAPTCHA` | `SITE_CLOSED_ERRORS` | `SITE_DAILY_REACHED` | `COMPANY_DAILY_REACHED`. Günlük toplam doluyken site de kapalıysa `code` `DAILY_TOTAL_REACHED` kalır, sitenin durumu `site_closed`'da gelir.
 
 ### `wait --seconds N` · `wait <profil> --site <site>`
 
@@ -366,6 +396,22 @@ pnpm -s jat app prepare enes --app 7 --run 4
 - `code`: `DUPLICATE` | `BLACKLISTED` | `JOB_CLOSED`.
 - Klasör zaten varsa (yarıda kalan iş) `cv.tex` ve `job.json`'a dokunulmaz, `already_prepared:true` döner. `--force` ikisini yeniden yazar, diğer dosyalara dokunmaz. `deneme`den gerçek başvuruya geçerken CV yeniden hazırlanacağı için `--force` verilir (RULES §8).
 - Onaysız kuyruk ilanı, takılı veya sonuçlanmış başvuru hazırlanmaz: `QUEUE_NOT_APPROVED`, `ILLEGAL_TRANSITION`, `ALREADY_APPLIED`, …
+
+### `app skip <profil> --app <id> --reason posting_contradicts|job_closed [--note "<metin>"]`
+
+Kuralların kabul ettiği (`auto`) bir ilanın başvuru sayfası çıkarımla açıkça çelişiyorsa (ör. "US citizens only") veya ilan kapanmışsa ajan onu gönderimden **önce** atlar → `atlandı`. Geçerli durumlar: `puanlandı` ve otomatik kararlı `deneme`.
+
+- `posting_contradicts` (`POSTING_CONTRADICTS`): `--note` zorunlu, en fazla 500 karakter; sayfada ne yazdığı. Başvurunun notlarında görünür.
+- `job_closed` (`JOB_CLOSED`): `--note` isteğe bağlı.
+- Kuyruktan gelen ilanda (onaylı, onaysız veya denenmiş) `USER_DECISION_REQUIRED`: karar profil sahibinindir, `blocked add --reason OTHER_STOP` kullanılır. `başvuruluyor`da `ILLEGAL_TRANSITION`, gönderilmişte `ALREADY_APPLIED`.
+- İkinci çağrı no-op'tur (`already:true`, `status_reason` ilk nedendir).
+
+Yeni bilgi çıkarımı değiştiriyorsa önce `eval save` tekrarlanır: kararı kod verir. `app skip` yalnızca `eval save` `ALREADY_SCORED` + `outcome:"skip"` döndüğünde veya bu durumda çağrılamadığında (`deneme`) gerekir.
+
+```
+pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: US citizens only"
+→ {"ok":true,"already":false,"application_id":7,"status":"skipped","status_reason":"POSTING_CONTRADICTS"}
+```
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 

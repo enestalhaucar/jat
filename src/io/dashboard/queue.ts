@@ -196,7 +196,7 @@ export interface SkippedRow {
   title: string;
   postingUrl: string;
   score: number | null;
-  /** Latest evaluation's codes; when it has none, the application's status reason. */
+  /** Latest evaluation's codes when the rules engine skipped it, otherwise the application's status reason. */
   reasons: CodeLabel[];
   scoreReasons: string | null;
   date: string;
@@ -248,8 +248,9 @@ export function listSkipped(db: Db, profile: string, filters: SkippedFilters = {
     .map<SkippedRow>((r) => {
       let reasons = codesOf(strOrNull(r, "codes"));
       const status = strOrNull(r, "status_reason");
-      // The owner's own decision is the reason; the evaluation codes then only describe a queue item.
-      if (status === "USER_SKIPPED" || (reasons.length === 0 && status)) {
+      // Only a SCORE_SKIP is explained by the evaluation's codes; any other skip came after it (the
+      // owner's decision, a duplicate, the application page) and the codes say why it was accepted.
+      if (status && (status !== "SCORE_SKIP" || reasons.length === 0)) {
         reasons = [{ code: status, label: (STATUS_REASON_LABELS as Record<string, string>)[status] ?? status }];
       }
       return {

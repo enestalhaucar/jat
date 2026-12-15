@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addJob } from "@/cli/commands/job";
 import { recordSiteEvent } from "@/cli/commands/site";
@@ -73,6 +75,23 @@ describe("site event → limits", () => {
       json: { code: "INVALID_ID" },
     });
     expect(listSiteEvents(tdb.db, { profile: "example", since: new Date(0) })).toHaveLength(1);
+  });
+
+  it("the CLI cannot reopen a site: the type is refused and nothing is written", () => {
+    recordSiteEvent(tdb.db, "example", { site: "indeed", type: "captcha" });
+    expect(runJat(["site", "event", "example", "--site", "indeed", "--type", "reopened"], tmp.profilesDir)).toMatchObject({
+      status: 2,
+      json: { code: "USAGE" },
+    });
+    expect(() => recordSiteEvent(tdb.db, "example", { site: "indeed", type: "reopened" as "ok" })).toThrow(
+      expect.objectContaining({ code: "INVALID_VALUE" }),
+    );
+    expect(listSiteEvents(tdb.db, { profile: "example", since: new Date(0) }).map((e) => e.type)).toEqual(["captcha"]);
+    // No command module names the event, the reopening function or the dashboard module that writes it.
+    const dir = path.resolve("src/cli");
+    const sources = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    const writers = sources.filter((f) => /type: "reopened"|reopenSite|site-actions/.test(readFileSync(path.join(dir, f), "utf8")));
+    expect(writers).toEqual([]);
   });
 });
 

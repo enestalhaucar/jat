@@ -1,12 +1,11 @@
 import type { Profile } from "@/core/profile/schema";
+import type { SiteEventType } from "@/core/status-values";
 import { localDayRange } from "@/core/time";
 
 /**
  * Daily limits, site closing and pacing (RULES §9). Pure: counts and events are passed in. Counts
  * are real applications only (the caller excludes dry runs); events are for the same site.
  */
-
-export type SiteEventType = "captcha" | "error" | "block" | "ok";
 
 export interface SiteEventInput {
   type: SiteEventType;
@@ -36,39 +35,76 @@ export interface LimitsInput {
 
 export type LimitsResult =
   | { allowed: true; wait_seconds: number; delay_seconds: number }
-  | { allowed: false; code: LimitCode; reset_at: string };
+  | {
+      allowed: false;
+      code: LimitCode;
+      reset_at: string;
+      /** With DAILY_TOTAL_REACHED: the site is closed as well, which the total alone would hide. */
+      site_closed?: { code: SiteClosure["code"]; reset_at: string };
+    };
 
 export const DEFAULT_TIME_ZONE = "Europe/Istanbul";
 const CONSECUTIVE_ERRORS_TO_CLOSE = 3;
 
-function closedByErrors(events: SiteEventInput[]): boolean {
-  const ordered = [...events].sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+/** The event that completed a streak of errors with no `ok` in between. */
+function closingError(ordered: SiteEventInput[]): SiteEventInput | undefined {
   let streak = 0;
   for (const e of ordered) {
     if (e.type === "error") {
       streak += 1;
-      if (streak >= CONSECUTIVE_ERRORS_TO_CLOSE) return true;
+      if (streak >= CONSECUTIVE_ERRORS_TO_CLOSE) return e;
     } else if (e.type === "ok") {
       streak = 0;
     }
   }
-  return false;
+  return undefined;
+}
+
+export interface SiteClosure {
+  code: "SITE_CLOSED_CAPTCHA" | "SITE_CLOSED_ERRORS";
+  /** When the event that closed the site happened. */
+  closed_at: Date;
+  /**
+   * RULES §9 lets the owner solve a CAPTCHA and continue the same day. A block page or repeated
+   * errors leave the site closed until tomorrow.
+   */
+  reopenable: boolean;
+}
+
+/**
+ * Why a site is closed, from one local day's events at that site; null when it is open. Events up
+ * to and including the latest `reopened` no longer count, so a new CAPTCHA closes the site again.
+ */
+export function siteClosure(events: readonly SiteEventInput[]): SiteClosure | null {
+  const ordered = [...events].sort((a, b) => a.created_at.getTime() - b.created_at.getTime()); // stable: ties keep insert order
+  const counted = ordered.slice(ordered.findLastIndex((e) => e.type === "reopened") + 1);
+  const wall = counted.find((e) => e.type === "captcha" || e.type === "block");
+  const error = closingError(counted);
+  if (wall) {
+    const reopenable = !error && !counted.some((e) => e.type === "block");
+    return { code: "SITE_CLOSED_CAPTCHA", closed_at: wall.created_at, reopenable };
+  }
+  return error ? { code: "SITE_CLOSED_ERRORS", closed_at: error.created_at, reopenable: false } : null;
 }
 
 export function checkLimits(input: LimitsInput): LimitsResult {
   const { now, limits, counts } = input;
   const tz = input.tz ?? DEFAULT_TIME_ZONE;
   const day = localDayRange(now, tz);
-  const deny = (code: LimitCode): LimitsResult => ({ allowed: false, code, reset_at: day.end.toISOString() });
+  const reset_at = day.end.toISOString();
+  const deny = (code: LimitCode): Extract<LimitsResult, { allowed: false }> => ({ allowed: false, code, reset_at });
 
   const events = input.site_events_today.filter(
     (e) => e.created_at.getTime() >= day.start.getTime() && e.created_at.getTime() < day.end.getTime(),
   );
   const siteLimit = limits.per_site_per_day[input.site] ?? limits.per_site_per_day.default;
 
-  if (counts.today_total >= limits.daily_total) return deny("DAILY_TOTAL_REACHED");
-  if (events.some((e) => e.type === "captcha" || e.type === "block")) return deny("SITE_CLOSED_CAPTCHA");
-  if (closedByErrors(events)) return deny("SITE_CLOSED_ERRORS");
+  const closure = siteClosure(events);
+  if (counts.today_total >= limits.daily_total) {
+    const denial = deny("DAILY_TOTAL_REACHED");
+    return closure ? { ...denial, site_closed: { code: closure.code, reset_at } } : denial;
+  }
+  if (closure) return deny(closure.code);
   if (counts.today_site >= siteLimit) return deny("SITE_DAILY_REACHED");
   if (counts.today_company >= limits.per_company_per_day) return deny("COMPANY_DAILY_REACHED");
 

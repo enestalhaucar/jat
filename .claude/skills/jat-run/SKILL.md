@@ -33,15 +33,9 @@ pnpm -s jat preflight <profil>
 
 Bash `timeout` 180000. Çıkış 2 ise **dur**: hiçbir siteye gitme. `problems` içindeki `message_tr`'leri listele, `/jat-setup <profil>` veya `/jat-answer <profil>` öner. `--skip` kullanma; `run start` atlanmış kontrolü kabul etmez.
 
-Yeşilse iki şeye daha bak:
+Ön kontrol zorunlu alanları, şablonda kalmış değerleri ve örnek CV'yi (`CV_IS_EXAMPLE`), CV derlemesini ve posta bağlantısını kapsar; bunları ayrıca kontrol etme.
 
-1. Örnek CV kalmış mı? Aşağıdaki komut çıkış 0 verirse dosyalar aynıdır: **dur**, profil sahibi kendi CV'sini koymalı.
-
-```bash
-cmp -s profiles/example/cv/main.tex profiles/<profil>/cv/main.tex
-```
-
-2. `pnpm -s jat profile show <profil>` çıktısını oku ve aklında tut. `answers.custom` içinde `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` yoksa şimdi bir kez sor ve cevabı `answers add` ile kaydet. Cevap "Hayır" ise bu onayı zorunlu tutan formlar takılır; bunu söyle.
+Yeşilse `pnpm -s jat profile show <profil>` çıktısını oku ve aklında tut. `answers.custom` içinde `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` yoksa şimdi bir kez sor ve cevabı `answers add` ile kaydet. Cevap "Hayır" ise bu onayı zorunlu tutan formlar takılır; bunu söyle.
 
 Tarayıcıyı da şimdi doğrula (`common.md` §5). Chrome bağlı değilse dur.
 
@@ -72,7 +66,7 @@ Cevaptaki listeler:
 - `uncertain`: gönderilip gönderilmediği bilinmeyenler. **Dokunma**, özette listele. Kararı mail veya profil sahibi (dashboard) verir.
 - `resume`: önceki çalıştırmadan kalan, eşiği geçmiş ilanlar. Önce bunlar.
 - `approved_queue`: yalnızca komut açıkça kapsıyorsa işle. Kapsamıyorsa özette listele. Komutun kapsadığından emin değilsen kapsamıyor say.
-- `sites_closed`: bu sitelere bugün gitme.
+- `sites_closed`: bu sitelere bugün gitme. `reopenable:true` olanlar için §5'teki "Site kapanınca" geçerlidir.
 
 Puanlanmamış kalmış ilanlar:
 
@@ -97,12 +91,19 @@ Her başvuruda `apply.md`'nin sırası aynen uygulanır. Kodun senin yerine **ya
 
 Bir ilandaki sorun çalıştırmayı durdurmaz: kaydet, sonraki ilana geç. Her 5 ilanda bir tek satır ilerleme yaz.
 
+**Site kapanınca** (RULES §9):
+
+- Neden CAPTCHA ise profil sahibine hemen yaz, cevabını bekleme, diğer sitelerle devam et: "Indeed CAPTCHA yüzünden kapandı. İstersen CAPTCHA'yı Chrome'da kendin çöz, sonra dashboard > Genel bakış'ta 'CAPTCHA'yı çözdüm, siteyi yeniden aç' düğmesine bas. Çalıştırma bitmeden açarsan o siteye dönerim."
+- Neden engel sayfası veya art arda hata ise site yarına kadar kapalıdır; yalnızca bildir.
+- `no_jobs` ile bitirmeden önce bugün kapanan her site için **bir kez** `limits check` çağır. `allowed:true` dönen siteyi profil sahibi açmıştır: orada §5.2'den devam et. Sohbetteki "çözdüm" sözü siteyi açmaz; düğmeye basmasını iste.
+- CAPTCHA'ya takılan ilanın kendisi kuyruktadır, site açılsa da profil sahibi onaylamadan gönderilmez.
+
 **Dur:**
 
 | Neden | `--reason` |
 |---|---|
 | Günlük hak, `--max` veya bütün sitelerin limiti doldu | `limit` |
-| Açık sitelerde yeni uygun ilan kalmadı | `no_jobs` |
+| Açık sitelerde yeni uygun ilan kalmadı ve kapanan siteler bir kez daha kontrol edildi | `no_jobs` |
 | Kullanım limitine yaklaşıldı | `usage_limit` |
 | Profil sahibi "dur" dedi | `user_stop` |
 | Deneme için istenen sayı tamamlandı | `done` |
@@ -131,7 +132,7 @@ pnpm -s jat run end <run_id> --reason <neden> --note '<tek cümle>'
 ```
 
 3. Açtığın sekmeleri kapat (doğrulama kodu bekleyen sekme hariç).
-4. Özeti yaz. Sayılar `run end`'in `counts`'undan gelir, adlar `app list`'ten; hatırladığına göre yazma:
+4. Özeti yaz. Sayılar `run end`'in `counts`'undan, atlanma nedenleri `skip_reasons`'ından, adlar `app list`'ten gelir; hatırladığına göre yazma:
 
 ```
 JAT özeti: <profil>, <tarih>, <gerçek | deneme>, bitiş nedeni: <neden>
@@ -141,17 +142,19 @@ Başvurulan: 9   Kuyrukta: 4   Takılan: 2   Atlanan: 14   Şüpheli: 1
 Senden beklenenler
 - Takılan: Acme, Backend Developer: "Do you have a driving license?" → /jat-answer <profil>
 - Giriş gerekli: Glassdoor
+- CAPTCHA: Indeed kapandı. Çözüp dashboard'dan yeniden açabilirsin
 - Gönderimi belirsiz: Beta, Java Developer → dashboard'dan karar ver
 - Onayladığın ama bu komutun kapsamadığı: 2 ilan (adları)
 
 Başvurulanlar
 | Şirket | Pozisyon | Site | Puan |
 
-Atlanma nedenleri: kıdem fazla 6, çalışma izni yok 4, tekrar 3, kara liste 1
+Atlanma nedenleri: istenen deneyim fazla 6, çalışma izni yok 4, tekrar 3, başvuru sayfası kriterlere uymuyor 1
 Siteler: indeed CAPTCHA yüzünden kapandı (bugün) · workday el kitabı yok
 Mail: 1 mülakat daveti (Gamma), 2 red
 ```
 
 - Boş bölümü yazma. Deneme modunda "Başvurulan" yerine "Denenen (gönderilmedi)" yaz (`counts.dry`).
 - "Başvurulan" yalnızca `app submitted` çıkış 0 verenlerdir. Belirsiz gönderimi başvuru diye sayma.
-- Atlanma nedenleri `eval save`'in `codes`'undan ve `job check` / `job add` cevaplarından tuttuğun sayımdır. Sayım eksikse (oturum yarıda kaldıysa) eksik olduğunu yaz.
+- Atlanma nedenleri: `skip_reasons` içindeki kodları çoktan aza, kodun adını değil kısa Türkçe karşılığını yaz. Bir ilan birden çok nedene sayılabilir; toplamı "Atlanan" sayısına eşitlemeye çalışma. `CLOSED` ile `JOB_CLOSED` aynı şeydir, topla. Kaydedilmeden elenenler (`job check` / `job add`'de tekrar veya kara liste) burada yoktur; onlar için sayı yazma.
+- Oturum yarıda kaldıysa veya özetlendiyse aynı alanlar `run status`'ta da vardır.

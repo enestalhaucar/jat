@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listApps, markDryDone, prepareApp, showApp } from "@/cli/commands/app";
+import { listApps, markDryDone, prepareApp, showApp, skipApp } from "@/cli/commands/app";
 import { limitsFor } from "@/cli/commands/limits";
 import { queueList } from "@/cli/commands/queue";
 import { finishRun, PREFLIGHT_MAX_AGE_MS, runStatus } from "@/cli/commands/run";
@@ -10,6 +10,7 @@ import { recordSiteEvent } from "@/cli/commands/site";
 import { type CliFixture, cliFixture, minutes, NOW, P } from "@/cli/testing";
 import { makeJob } from "@/core/rules/testing";
 import { applyTransition } from "@/io/applications/transitions";
+import { listSkipped } from "@/io/dashboard/queue";
 import { classifyEmail, countApplicationsToday, getRun, insertEmail, kvDelete, listBlockedItems, listStatusEvents, updateApplication } from "@/io/db/repo";
 
 const HAS_TECTONIC = spawnSync("tectonic", ["--version"], { encoding: "utf8" }).status === 0;
@@ -209,6 +210,42 @@ describe("run end and status", () => {
   });
 });
 
+describe("skip reasons of a run", () => {
+  it("counts evaluation codes and later skips inside the run, not the owner's or an earlier run's", () => {
+    fx.posting({ score: 20, now: minutes(-30) }); // before the run
+    const run = fx.start("real");
+    const at = (n: number) => ({ now: minutes(n) });
+    fx.posting({ ...at(1), score: 10 });
+    fx.posting({ ...at(2), extracted: { required_years_min: 12, required_years_max: 15 } });
+    fx.posting({ ...at(3), extracted: { required_years_min: 12, required_years_max: 15, role_family: "ios", tech_stack: ["Swift"] } });
+    const contradicted = fx.posting(at(4));
+    skipApp(fx.db, P, { appId: contradicted, reason: "posting_contradicts", note: "US only", now: minutes(5) });
+    const mine = fx.posting({ ...at(4), score: 60 });
+    applyTransition(fx.db, P, mine, { actor: "user", kind: "user_set", status: "skipped" }, at(6));
+
+    const expected = { SENIORITY_ABOVE_RANGE: 2, POSTING_CONTRADICTS: 1, SCORE_BELOW_REVIEW: 1, TECH_NO_OVERLAP: 1 };
+    const live = runStatus(fx.db, P, fx.data(), minutes(7)).run!;
+    expect(live.counts.skipped).toBe(4);
+    expect(live.skip_reasons).toMatchObject(expected);
+    expect(Object.keys(live.skip_reasons)[0]).toBe("SENIORITY_ABOVE_RANGE");
+
+    const ended = finishRun(fx.db, run.run_id, { reason: "no_jobs", now: minutes(8) });
+    expect(ended.skip_reasons).toEqual(live.skip_reasons);
+    fx.posting({ ...at(9), score: 5 }); // after the run
+    expect(finishRun(fx.db, run.run_id, { reason: "done", now: minutes(10) })).toMatchObject({ already: true });
+    expect(runStatus(fx.db, P, fx.data(), minutes(11)).run!.skip_reasons).toEqual(live.skip_reasons);
+  });
+
+  it("a posting skipped twice counts once, under its last reason; a run without skips has none", () => {
+    const run = fx.start("real");
+    expect(runStatus(fx.db, P, fx.data(), minutes(1)).run!.skip_reasons).toEqual({});
+    const appId = fx.posting({ now: minutes(1), score: 10 });
+    applyTransition(fx.db, P, appId, { actor: "user", kind: "user_set", status: "queued" }, { now: minutes(2) });
+    applyTransition(fx.db, P, appId, { actor: "agent", kind: "skip", reason: "JOB_CLOSED" }, { now: minutes(3) });
+    expect(finishRun(fx.db, run.run_id, { reason: "done", now: minutes(4) })).toMatchObject({ counts: { skipped: 1 }, skip_reasons: { JOB_CLOSED: 1 } });
+  });
+});
+
 describe("dry run", () => {
   it("does not count against the limits and a later real run can apply", () => {
     const dry = fx.start("dry");
@@ -322,6 +359,68 @@ describe("app prepare", () => {
     expect(() => fx.prepare(999, run.run_id)).toThrow(code("APPLICATION_NOT_FOUND"));
     expect(() => fx.prepare(listed, 999)).toThrow(code("RUN_NOT_FOUND"));
   });
+});
+
+describe("app skip", () => {
+  const skip = (appId: number, over: Partial<Parameters<typeof skipApp>[2]> = {}) =>
+    skipApp(fx.db, P, { appId, reason: "posting_contradicts", note: "Formda: US citizens only", now: minutes(3), ...over });
+
+  it("skips a prepared auto job with a note; repeating changes nothing; the dashboard shows the reason", () => {
+    const run = fx.start("real");
+    const appId = fx.posting();
+    fx.prepare(appId, run.run_id);
+    expect(skip(appId)).toEqual({ ok: true, already: false, application_id: appId, status: "skipped", status_reason: "POSTING_CONTRADICTS" });
+    expect(skip(appId, { reason: "job_closed" })).toMatchObject({ already: true, status_reason: "POSTING_CONTRADICTS" });
+    expect(fx.app(appId).notes.map((n) => n.text)).toEqual(["Formda: US citizens only"]);
+    expect(listStatusEvents(fx.db, P, appId).at(-1)).toMatchObject({ fromStatus: "scored", toStatus: "skipped", reason: "POSTING_CONTRADICTS", by: "agent" });
+    expect(listSkipped(fx.db, P).rows[0]!.reasons).toEqual([
+      { code: "POSTING_CONTRADICTS", label: "başvuru sayfasındaki şart kriterlere uymuyor" },
+    ]);
+    expect(() => fx.applying(appId, run.run_id)).toThrow(code("FINAL_STATUS"));
+    expect(today()).toBe(0);
+  });
+
+  it("needs a short note for a contradiction, not for a closed job", () => {
+    const appId = fx.posting();
+    expect(() => skip(appId, { note: "  " })).toThrow(code("INVALID_VALUE"));
+    expect(() => skip(appId, { note: "x".repeat(501) })).toThrow(code("INVALID_VALUE"));
+    expect(fx.app(appId).status).toBe("scored");
+    expect(skip(appId, { reason: "job_closed", note: null })).toMatchObject({ status_reason: "JOB_CLOSED" });
+    expect(fx.app(appId).notes.map((n) => n.text)).toEqual(["İlan kapanmış"]);
+  });
+
+  it("works after a dry run of an auto job, not on queue items, approved or tried dry", () => {
+    const dry = fx.start("dry");
+    const [auto, approved, waiting] = [fx.posting(), fx.posting({ score: 60 }), fx.posting({ score: 60 })];
+    approve(approved);
+    for (const id of [auto, approved]) {
+      ready(id, dry.run_id);
+      if (id === approved) expect(() => skip(id)).toThrow(code("USER_DECISION_REQUIRED"));
+      markDryDone(fx.db, P, { appId: id, runId: dry.run_id, now: minutes(2) });
+    }
+    expect(skip(auto)).toMatchObject({ status: "skipped" });
+    for (const id of [approved, waiting]) expect(() => skip(id)).toThrow(code("USER_DECISION_REQUIRED"));
+    expect(fx.app(approved)).toMatchObject({ status: "dry", queueApprovedBy: "user" });
+  });
+
+  it("is refused once the submit was pressed, and after it", () => {
+    const run = fx.start("real");
+    const appId = fx.posting();
+    const p = ready(appId, run.run_id);
+    fx.applying(appId, run.run_id);
+    expect(() => skip(appId)).toThrow(code("ILLEGAL_TRANSITION"));
+    expect(fx.app(appId).status).toBe("applying");
+    fx.submitted(appId, p);
+    expect(() => skip(appId)).toThrow(code("ALREADY_APPLIED"));
+  });
+
+  it("through the CLI", () => {
+    const appId = String(fx.posting());
+    const run = (...args: string[]) => fx.jat("app", "skip", P, "--app", appId, ...args);
+    expect(run("--reason", "other", "--note", "x")).toMatchObject({ status: 2, json: { code: "USAGE" } });
+    expect(run("--reason", "posting_contradicts")).toMatchObject({ status: 2, json: { code: "INVALID_VALUE" } });
+    expect(run("--reason", "posting_contradicts", "--note", "US only")).toMatchObject({ status: 0, json: { status: "skipped", already: false } });
+  }, SLOW);
 });
 
 describe("app applying", () => {
@@ -441,6 +540,15 @@ describe("limits check", () => {
     expect(check("indeed")).toMatchObject({ allowed: true, wait_seconds: 0 });
     submit(fx.posting({ company: "Acme Teknoloji", title: "Java Developer" }), run.run_id, minutes(19));
     expect(check("indeed", "ACME A.Ş.")).toMatchObject({ allowed: false, code: "COMPANY_DAILY_REACHED", reset_at: "2026-12-15T21:00:00.000Z" });
+  });
+
+  it("a used-up daily total still says that the site is closed", () => {
+    const limits = { ...fx.data().profile.limits, daily_total: 0 };
+    const at = minutes(20);
+    const ask = () => limitsFor(fx.db, P, { site: "indeed", limits, now: at });
+    expect(ask()).toEqual({ allowed: false, code: "DAILY_TOTAL_REACHED", reset_at: "2026-12-15T21:00:00.000Z" });
+    recordSiteEvent(fx.db, P, { site: "indeed", type: "captcha", now: minutes(19) });
+    expect(ask()).toMatchObject({ code: "DAILY_TOTAL_REACHED", site_closed: { code: "SITE_CLOSED_CAPTCHA", reset_at: "2026-12-15T21:00:00.000Z" } });
   });
 
   it("one CAPTCHA closes the site: limits check exits 0 with the code, run start lists it", () => {

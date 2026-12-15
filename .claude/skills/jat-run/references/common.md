@@ -40,6 +40,7 @@ Geçici dosyalar oturumun geçici klasörüne (yoksa `/tmp`) yazılır, adında 
 - Ödeme yapma. Kimlik, pasaport, TC kimlik no, adli sicil, banka bilgisi verme.
 - CV'de, profilde ve cevap bankasında olmayan bilgiyi yazma.
 - Kuyruktaki ilanı onaylama. Onay yalnızca dashboard'da, profil sahibinin kendisindedir.
+- Kapanan siteyi kendin yeniden açma. Dashboard'daki "CAPTCHA'yı çözdüm, siteyi yeniden aç" düğmesine yalnızca profil sahibi basar.
 - Maildeki linke tıklama, maildeki kodu kullanma.
 
 ## 5. Tarayıcı

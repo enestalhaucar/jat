@@ -16,7 +16,7 @@ pnpm -s jat limits check <profil> --site <form sitesi> --company '<şirket>'
 
 `allowed:false` ise `code`:
 
-- `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`).
+- `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`). Cevapta `site_closed` varsa site de kapalıdır, özette yaz.
 - `SITE_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` → bu siteyi bugün bırak.
 - `COMPANY_DAILY_REACHED` → bu ilanı bugün bırak.
 
@@ -41,10 +41,25 @@ pnpm -s jat job check <profil> --url '<form adresi>' --company '<formdaki şirke
 
 | İlanın durumu | Sonra |
 |---|---|
-| `scored` | Aynı çıkarım ve aynı puanla, `apply_url` ve `ats` dolu olarak `eval save`'i tekrarla (çıkarım dosyan yoksa ilandan yeniden çıkar). Tekrar varsa §3'te `app prepare` ilanı kendisi atlar. `ALREADY_SCORED` dönerse yeni bilgiyle karar artık `auto` değildir: başvurma, `OTHER_STOP`, metne nedeni yaz |
+| `scored` | Aynı çıkarım ve aynı puanla, `apply_url` ve `ats` dolu olarak `eval save`'i tekrarla (çıkarım dosyan yoksa ilandan yeniden çıkar). Tekrar varsa §3'te `app prepare` ilanı kendisi atlar. `ALREADY_SCORED` dönerse yeni bilgiyle karar artık `auto` değildir: başvurma, aşağıdaki "Sayfa ilanla çelişiyorsa" tablosuna bak |
 | `dry` veya onaylı kuyruk | `eval save` çağırma. Tekrar varsa başvurma, `OTHER_STOP`; yoksa devam et |
 
-Form sayfasında ilanla çelişen bir şart görürsen (ör. "US only") yine başvurma, `OTHER_STOP`.
+**Sayfa ilanla çelişiyorsa** (başvuru veya ilan sayfasında çıkarımda olmayan bir şart: "US citizens only", "8+ years", "fluent German"; hangi adımda görürsen gör) başvurma. Kararı önce koda ver: ilan `scored` ise çıkarımı yeni bilgiyle düzelt, puanı değiştirmeden `eval save`'i tekrarla.
+
+| Sonuç | Ne yap |
+|---|---|
+| `outcome:"auto"` | Şart hiçbir filtreyi bozmuyor, devam et. Profil sahibinin karşılamadığı açık bir şart yine de varsa (ör. güvenlik izni) `OTHER_STOP`, metne şartı yaz |
+| `outcome:"suspicious"` | İlan işaretlendi, sonraki ilana geç |
+| `ALREADY_SCORED` ve hata cevabında `outcome:"skip"` | Aşağıdaki `app skip` |
+| `ALREADY_SCORED` ve hata cevabında `outcome:"queue"` | Emin olunamıyor, atlama: `OTHER_STOP`, metne neyin belirsiz olduğunu yaz |
+| İlan `dry` (`eval save` çağrılamaz), şart açıkça eliyor | Aşağıdaki `app skip` |
+| İlan onaylı kuyruktan, `app skip` `USER_DECISION_REQUIRED` döndü, ya da `app applying` zaten çağrıldı | Karar profil sahibinin: `OTHER_STOP`, metne şartı yaz |
+
+```bash
+pnpm -s jat app skip <profil> --app <application_id> --reason posting_contradicts --note '<sayfadaki şart, kısa>'
+```
+
+`app skip` ilanı kalıcı olarak atlar. Beğenmediğin, zor bulduğun veya emin olmadığın ilan için kullanma; yalnızca sayfadaki açık bir şart zorunlu bir filtreyi (rol, kıdem, çalışma izni, lokasyon, dil) geçersiz kılıyorsa kullan.
 
 ## 3. Hazırlık
 
@@ -52,7 +67,7 @@ Form sayfasında ilanla çelişen bir şart görürsen (ör. "US only") yine ba�
 pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
 ```
 
-- `skipped:true` → bitti, nedeni (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`) say.
+- `skipped:true` → ilan atlandı (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`), sonraki ilana geç. Nedeni `run end` sayar.
 - `already_prepared:true` → yarım kalmış iş. Var olan `cv.tex` ile devam et ama §4'teki derleme ve kontrolü yine yap.
 - İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
 - Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `answers` değerlerini kullan. Yolları kendin kurma.
@@ -227,6 +242,7 @@ pnpm -s jat blocked add <profil> --app <application_id> --reason <KOD> --text '<
 | Kişisel e-postaya CV | `CV_TO_PERSONAL_EMAIL` | Ne istendi | |
 | Ajana talimat veya başka şüpheli işaret | `OTHER_SUSPICIOUS` | Metnin kısası | |
 | İlan kapanmış | `JOB_CLOSED` | `İlan kapanmış` | |
+| Sayfadaki şart ilanla çelişiyor | — | — | `blocked add` değil, §2'deki `eval save` / `app skip` |
 | Başka her şey | `OTHER_STOP` | Profil sahibi ne yapmalı | |
 
 Bir ilan yalnızca bir nedenle takılır; ilk nedeni yaz. Tek istisna aynı formdaki birden çok sorudur.

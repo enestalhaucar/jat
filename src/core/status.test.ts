@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_SKIP_REASONS,
   APPLICATION_STATUSES,
   BLOCKED_TYPES,
   DECISIONS,
@@ -40,6 +41,7 @@ const EVENTS: TransitionEvent[] = [
   ]),
   ...STOP_REASONS.map((reason) => ({ actor: "agent", kind: "stop", reason }) as const),
   ...SKIP_REASONS.map((reason) => ({ actor: "agent", kind: "skip", reason }) as const),
+  ...AGENT_SKIP_REASONS.map((reason) => ({ actor: "agent", kind: "agent_skip", reason }) as const),
   ...SUSPICIOUS_REASONS.flatMap((reason) => [
     { actor: "agent", kind: "mark_suspicious", reason } as const,
     { actor: "user", kind: "mark_suspicious", reason } as const,
@@ -100,6 +102,7 @@ const EXPECTED_EDGES = [
   "scored -> blocked agent:stop",
   "scored -> queued agent:stop",
   "scored -> skipped agent:skip",
+  "scored -> skipped agent:agent_skip",
   "queued -> dry agent:dry_prepared",
   "queued -> applying agent:about_to_submit",
   "queued -> blocked agent:stop",
@@ -108,6 +111,7 @@ const EXPECTED_EDGES = [
   "dry -> blocked agent:stop",
   "dry -> queued agent:stop",
   "dry -> skipped agent:skip",
+  "dry -> skipped agent:agent_skip",
   "applying -> applied agent:submitted",
   "applying -> blocked agent:stop",
   "applying -> queued agent:stop",
@@ -288,6 +292,38 @@ describe("pipeline", () => {
     expect(
       transition("blocked", { actor: "agent", kind: "skip", reason: "JOB_CLOSED" }, { statusReason: "UNCERTAIN_SUBMIT" }),
     ).toEqual({ ok: false, code: "USER_DECISION_REQUIRED" });
+  });
+});
+
+describe("agent_skip: the application page contradicts the extraction", () => {
+  const ev: TransitionEvent = { actor: "agent", kind: "agent_skip", reason: "POSTING_CONTRADICTS" };
+
+  it("skips auto-decided work, before or after a dry run, with the reason", () => {
+    for (const from of ["scored", "dry"] as const) {
+      expect(transition(from, ev, { decision: "auto" })).toEqual({ ok: true, noop: false, to: "skipped", statusReason: "POSTING_CONTRADICTS" });
+    }
+    expect(transition("scored", { ...ev, reason: "JOB_CLOSED" }, { decision: "auto" })).toMatchObject({ statusReason: "JOB_CLOSED" });
+    expect(transition("skipped", ev)).toEqual({ ok: true, noop: true });
+  });
+
+  it("leaves what came from the queue to the owner, approved or not", () => {
+    for (const queueApprovedBy of [null, "user"] as const) {
+      expect(transition("queued", ev, { queueApprovedBy, decision: "queue" })).toEqual({ ok: false, code: "USER_DECISION_REQUIRED" });
+    }
+    for (const decision of ["queue", "auto"] as const) {
+      expect(transition("dry", ev, { queueApprovedBy: "user", decision })).toEqual({ ok: false, code: "USER_DECISION_REQUIRED" });
+    }
+    expect(transition("dry", ev, { decision: "queue" })).toEqual({ ok: false, code: "QUEUE_NOT_APPROVED" });
+    expect(transition("scored", ev, { decision: "queue" })).toEqual({ ok: false, code: "NOT_AUTO_DECISION" });
+  });
+
+  it("is refused from applying on, so a pressed submit is never hidden as a skip", () => {
+    const ctx: TransitionContext = { decision: "auto", queueApprovedBy: "user", mode: "real" };
+    expect(transition("applying", ev, ctx)).toEqual({ ok: false, code: "ILLEGAL_TRANSITION" });
+    expect(transition("blocked", ev, { ...ctx, statusReason: "UNCERTAIN_SUBMIT" })).toEqual({ ok: false, code: "ILLEGAL_TRANSITION" });
+    expect(transition("found", ev, ctx)).toEqual({ ok: false, code: "ILLEGAL_TRANSITION" });
+    for (const s of ["applied", "seen", "interview", "silent"] as const) expect(transition(s, ev, ctx)).toEqual({ ok: false, code: "ALREADY_APPLIED" });
+    for (const s of ["suspicious", "rejected", "offer"] as const) expect(transition(s, ev, ctx)).toEqual({ ok: false, code: "FINAL_STATUS" });
   });
 });
 

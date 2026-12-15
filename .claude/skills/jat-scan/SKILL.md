@@ -18,7 +18,7 @@ Bu komut gönderme onayı **değildir**. `app prepare`, `app applying`, `app dry
 pnpm -s jat limits check <profil> --site <site>
 ```
 
-   `SITE_CLOSED_CAPTCHA` veya `SITE_CLOSED_ERRORS` ise siteyi atla. Günlük başvuru limitinin dolması taramayı engellemez.
+   `SITE_CLOSED_CAPTCHA` veya `SITE_CLOSED_ERRORS` ise siteyi atla. Neden CAPTCHA ise profil sahibine söyle: kendisi çözüp dashboard > Genel bakış'tan siteyi yeniden açabilir. Günlük başvuru limitinin dolması taramayı engellemez.
 
 4. **Kalanlar:** `pnpm -s jat app list <profil> --status found` listesindeki puanlanmamış ilanları puanla.
 5. **Ara, kaydet, puanla:** `search.md`. Profil sahibi sayı vermediyse yaklaşık 25 yeni ilanda dur.

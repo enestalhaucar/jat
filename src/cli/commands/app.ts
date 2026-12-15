@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Command } from "commander";
+import { type Command, Option } from "commander";
 import { cvCheck } from "@/cli/commands/cv";
 import { blacklistAnswer, checkSite, parseId, readInputFile } from "@/cli/commands/job";
 import { limitsFor } from "@/cli/commands/limits";
@@ -10,7 +10,14 @@ import { CliError, printJson } from "@/cli/output";
 import type { Answers, Profile, ProfileData } from "@/core/profile/schema";
 import { chooseSalary } from "@/core/salary";
 import type { TransitionEvent } from "@/core/status";
-import { APPLICATION_STATUSES, type ApplicationStatus, isApplicationStatus, type Mode, type SkipReason } from "@/core/status-values";
+import {
+  type AgentSkipReason,
+  APPLICATION_STATUSES,
+  type ApplicationStatus,
+  isApplicationStatus,
+  type Mode,
+  type SkipReason,
+} from "@/core/status-values";
 import { findWinningDuplicate } from "@/io/applications/duplicates";
 import { fileInside, type FolderPaths, folderPaths, isFile, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
 import { checkTransition, closeBlockedItems } from "@/io/applications/transitions";
@@ -34,7 +41,8 @@ import { existingProfileDir } from "@/io/profile/names";
 import { runAttempts } from "@/io/runs";
 
 /**
- * `jat app …` (plan P9b): prepare → applying → submitted, or prepare → dry-done in a dry run.
+ * `jat app …` (plan P9b): prepare → applying → submitted, or prepare → dry-done in a dry run; skip
+ * ends auto-decided work the application page contradicts.
  * Every step re-checks what makes a submit safe (duplicate, limits, the CV that was compiled),
  * because the agent can be interrupted between any two calls.
  */
@@ -187,6 +195,39 @@ export function prepareApp(
       salary: salaryDefaults(data.profile),
       answers: data.answers,
     };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// skip
+
+/** `--reason` values → status reasons. */
+export const APP_SKIP_REASONS = {
+  posting_contradicts: "POSTING_CONTRADICTS",
+  job_closed: "JOB_CLOSED",
+} as const satisfies Record<string, AgentSkipReason>;
+export type AppSkipReason = keyof typeof APP_SKIP_REASONS;
+const MAX_SKIP_NOTE_LENGTH = 500;
+
+/**
+ * The application page shows what the posting did not ("US citizens only"), or the job is closed.
+ * The note is what the owner reads later, so a contradiction must say what was found.
+ */
+export function skipApp(db: Db, profile: string, input: { appId: number; reason: AppSkipReason; note?: string | null; now?: Date }) {
+  const now = input.now ?? new Date();
+  const reason = APP_SKIP_REASONS[input.reason];
+  const note = input.note?.trim() ?? "";
+  if (note === "" && reason === "POSTING_CONTRADICTS") {
+    throw new CliError("INVALID_VALUE", "--note is required with posting_contradicts: quote the condition on the page");
+  }
+  if (note.length > MAX_SKIP_NOTE_LENGTH) {
+    throw new CliError("INVALID_VALUE", `--note must be at most ${MAX_SKIP_NOTE_LENGTH} characters`);
+  }
+  return cliTx(db, () => {
+    const app = requireApp(db, profile, input.appId);
+    const { changed, application } = transitionOrThrow(db, app, { actor: "agent", kind: "agent_skip", reason }, { now });
+    if (changed) appendApplicationNote(db, profile, app.id, { text: note || "İlan kapanmış", by: "agent" }, now);
+    return { ok: true, already: !changed, application_id: app.id, status: application.status, status_reason: application.statusReason };
   });
 }
 
@@ -441,7 +482,7 @@ export function listApps(db: Db, profile: string, statuses: readonly Application
 }
 
 export function register(program: Command): void {
-  const app = program.command("app").description("One application: prepare, applying, submitted, dry-done, show, list.");
+  const app = program.command("app").description("One application: prepare, skip, applying, submitted, dry-done, show, list.");
 
   app
     .command("prepare")
@@ -458,6 +499,23 @@ export function register(program: Command): void {
         const data = loadProfileOrThrow(profile);
         const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), force: opts.force };
         printJson(prepareApp(getDb(), profile, data, input));
+      }),
+    );
+
+  app
+    .command("skip")
+    .description(
+      "Give up auto-decided work before the submit: the application page contradicts the extraction, or the job is closed → {status, status_reason}. " +
+        "Refused for queue items (the owner decides) and from applying on.",
+    )
+    .argument("<profile>", "profile name")
+    .requiredOption("--app <id>", "application_id")
+    .addOption(new Option("--reason <reason>", "why").choices(Object.keys(APP_SKIP_REASONS)).makeOptionMandatory())
+    .option("--note <text>", `what the page says, at most ${MAX_SKIP_NOTE_LENGTH} characters; required with posting_contradicts`)
+    .action((profile: string, opts: { app: string; reason: AppSkipReason; note?: string }) =>
+      profileAction(() => {
+        existingProfileDir(profile);
+        printJson(skipApp(getDb(), profile, { appId: parseId(opts.app, "--app"), reason: opts.reason, note: opts.note ?? null }));
       }),
     );
 

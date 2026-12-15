@@ -1,7 +1,7 @@
 /**
  * Allowed values of the enumerated TEXT columns in 0002_core.sql, with the Turkish labels the
  * dashboard shows. The database stores the ASCII ids; the lists here and the CHECK constraints
- * in the migration must stay identical (src/io/db/schema.test.ts inserts every value).
+ * in the migrations (site_events: 0003) must stay identical (src/io/db/schema.test.ts inserts every value).
  *
  * Only the values live here. Which transitions are allowed is src/core/status.ts (P5b).
  * Pure constants: safe to import from core/, io/, cli/ and app/. The old path
@@ -95,8 +95,15 @@ export const BLOCKED_TYPE_LABELS: Record<BlockedType, string> = {
   other: "diğer",
 };
 
-/** Site health events that drive the per-site daily closure (RULES §9). */
-export const SITE_EVENT_TYPES = ["captcha", "error", "block", "ok"] as const;
+/** Site health events that drive the per-site daily closure (RULES §9), as the agent reports them. */
+export const AGENT_SITE_EVENT_TYPES = ["captcha", "error", "block", "ok"] as const;
+export type AgentSiteEventType = (typeof AGENT_SITE_EVENT_TYPES)[number];
+
+/**
+ * `reopened` is the owner's: they solved the CAPTCHA themselves and opened the site again for today.
+ * Only the dashboard writes it (src/io/dashboard/site-actions.ts); the CLI refuses it.
+ */
+export const SITE_EVENT_TYPES = [...AGENT_SITE_EVENT_TYPES, "reopened"] as const;
 export type SiteEventType = (typeof SITE_EVENT_TYPES)[number];
 
 export const SITE_EVENT_TYPE_LABELS: Record<SiteEventType, string> = {
@@ -104,6 +111,7 @@ export const SITE_EVENT_TYPE_LABELS: Record<SiteEventType, string> = {
   error: "hata",
   block: "engel",
   ok: "sorunsuz",
+  reopened: "yeniden açıldı",
 };
 
 /** Mail classes, RULES §12.3. */
@@ -172,6 +180,13 @@ export const SKIP_REASONS = ["JOB_CLOSED", "DUPLICATE", "BLACKLISTED"] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 /**
+ * Why the agent gives up a posting the rules engine had accepted, before submitting (`app skip`):
+ * the application page contradicts what was extracted ("US citizens only"), or the job is closed.
+ */
+export const AGENT_SKIP_REASONS = ["POSTING_CONTRADICTS", "JOB_CLOSED"] as const;
+export type AgentSkipReason = (typeof AGENT_SKIP_REASONS)[number];
+
+/**
  * Every value src/core/status.ts writes to `applications.status_reason`. The dashboard shows
  * STATUS_REASON_LABELS; the column itself is free TEXT, so this list is the contract.
  */
@@ -180,6 +195,7 @@ export const STATUS_REASONS = [
   UNCERTAIN_SUBMIT,
   ...SUSPICIOUS_REASONS,
   ...SKIP_REASONS,
+  "POSTING_CONTRADICTS",
   "SCORE_SKIP",
   "USER_SKIPPED",
   "NO_RESPONSE_30_DAYS",
@@ -204,6 +220,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   JOB_CLOSED: "ilan kapanmış",
   DUPLICATE: "tekrar eden ilan",
   BLACKLISTED: "kara listede",
+  POSTING_CONTRADICTS: "başvuru sayfasındaki şart kriterlere uymuyor",
   SCORE_SKIP: "kriterlere veya puana uymadı",
   USER_SKIPPED: "profil sahibi atladı",
   NO_RESPONSE_30_DAYS: "30 gündür yanıt yok",

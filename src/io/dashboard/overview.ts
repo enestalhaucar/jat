@@ -15,6 +15,7 @@ import {
   type Run,
 } from "@/io/db/repo";
 import { loadProfile } from "@/io/profile/load";
+import { closedSites, type ClosedSite } from "@/io/runs";
 
 /** The owner's day for "today" counts (RULES §9 uses the local day). */
 export const DASHBOARD_TIME_ZONE = "Europe/Istanbul";
@@ -45,6 +46,8 @@ export interface OverviewData {
   totals: StatusTotal[];
   totalApplications: number;
   lastRun: Run | null;
+  /** Sites the run leaves alone for the rest of today (RULES §9). */
+  closedSites: ClosedSite[];
   preflight: PreflightView;
   /** profile.yaml limits.daily_total; null when the profile cannot be read. */
   dailyTotal: number | null;
@@ -116,6 +119,7 @@ export function loadOverview(
     totals,
     totalApplications: totals.reduce((sum, t) => sum + t.count, 0),
     lastRun: latestRun(db, profile) ?? null,
+    closedSites: closedSites(db, profile, now),
     preflight: loadPreflightView(db, profile),
     dailyTotal: opts.dailyTotal === undefined ? readDailyTotal(profile) : opts.dailyTotal,
   };
