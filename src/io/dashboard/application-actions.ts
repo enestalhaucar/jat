@@ -12,13 +12,14 @@ import {
   type Application,
   type Db,
 } from "@/io/db/repo";
+import { undoMailBlacklist } from "@/io/mail/classify";
 import { changeBlacklist } from "@/io/profile/settings-form";
 
 /**
  * Dashboard status changes (RULES §8, §11). The state machine (src/core/status.ts) decides; this
  * file only gathers the row's context, writes what the machine returned (`by = user`) and does the
- * side effect it asks for (job blacklist after a rejection, RULES §5). Errors are Turkish text for
- * the owner; nothing is written when the machine refuses.
+ * side effect it asks for (job blacklist after a rejection, RULES §5; taken back when the owner
+ * corrects a rejection that came from a mail). Errors are Turkish text for the owner; nothing is written when the machine refuses.
  */
 
 export type ActionOutcome = { ok: true; message: string } | { ok: false; error: string };
@@ -50,6 +51,16 @@ async function blacklistRejectedJob(db: Db, profile: string, app: Application): 
     return outcome.ok ? null : `Durum değişti ama ilan kara listeye eklenemedi: ${outcome.error}`;
   } catch {
     return "Durum değişti ama ilan kara listeye eklenemedi.";
+  }
+}
+
+/** The owner took a rejection back: the blacklist entry the mail made goes with it, their own entries stay. */
+async function undoRejection(db: Db, profile: string, appId: number): Promise<string | null> {
+  try {
+    await undoMailBlacklist(profile, appId, { db });
+    return null;
+  } catch {
+    return "Durum değişti ama ilan kara listeden çıkarılamadı; Kara liste sayfasından çıkar.";
   }
 }
 
@@ -96,6 +107,9 @@ async function applyUserEvent(
   }
   if (result.blacklistJob) {
     const warning = await blacklistRejectedJob(db, profile, app);
+    if (warning) return { ok: false, error: warning };
+  } else if (!result.noop && app.status === "rejected") {
+    const warning = await undoRejection(db, profile, appId);
     if (warning) return { ok: false, error: warning };
   }
   return { ok: true, message: result.noop ? "Durum zaten böyle." : doneMessage(current) };
