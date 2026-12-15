@@ -42,14 +42,24 @@ Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya
 - Öyle bir kayıt yoksa benzer adlısını seçme. Pencereyi "Discard" ile kapat, `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply: kayıtlı CV listesinde "<resume>" yok. Ayarlar > CV kartındaki LinkedIn adımını yeniden yap, sonra tekrar dene'`. Bu çalıştırmada LinkedIn'de başka Easy Apply deneme, sonrakiler de aynı yerde durur.
 - `answers.json`'a ekle: `{"question":"Resume","answer":"<seçilen ad>, LinkedIn'deki tarihi <tarih>"}`.
 
+### 3. sayfadan sona (2026-12-15'te gönder düğmesine kadar görüldü)
+
+| Sayfa | İçerik | Ne yap |
+|---|---|---|
+| "Mark this job as a top choice (Optional)" | Yalnızca Premium hesapta. Ayda sınırlı hak | **İşaretleme**, "Next". Son sayfada tekrar görünür, yine işaretleme |
+| "Additional Questions" / "Ek Sorular" | Şirketin soruları: evet/hayır, kısa metin (20 karakter sınırı olabilir). Düğme "Next" değil **"Review"** | Doldurmadan önce tamamını oku, `apply.md` §5. LinkedIn eski cevapları kendisi doldurabilir: her birini kontrol et. Bilinmeyen zorunlu soru: "Discard", `QUESTION_NOT_IN_BANK` |
+| "Review your application" | İletişim, CV adı, cevaplar. İşveren profilinin kopyasını da alır | Hepsini `answers.json` ile karşılaştır. En alta kaydır: **"Follow <şirket>" kutusu işaretli gelir, kaldır** |
+| Gönder düğmesi | **"Submit application"**, son sayfanın altında | Adı tam olarak bu değilse basma: `OTHER_STOP`. `app applying` çıkış 0 vermeden basma |
+
+- Alanın altında kırmızı "Invalid input" çıkarsa biçim yanlıştır. Maaş alanı çoğunlukla yalnızca rakam ister: `120000` yaz, para birimi ve "net" yazma. Form para birimini söylemiyorsa ilanın ülkesinin para birimiyle aylık veya yıllık tutarı ver.
+- Sayfa dili karışık olabilir ("Özgeçmiş", "Ek Sorular" ile "Next", "Review" yan yana).
+- "Tailor resume with AI" düğmesine basma: CV değişir.
+
 ### Henüz görülmeyenler (doğrulanmadı)
 
 | Yer | Beklenen | Kural |
 |---|---|---|
-| Soru sayfaları | 3. sayfadan itibaren | Her sayfayı doldurmadan önce tamamen oku, `apply.md` §5. LinkedIn eski cevapları kendisi doldurabilir: her birini kontrol et. Bilinmeyen zorunlu soru: "Discard", `QUESTION_NOT_IN_BANK` |
 | Ön yazı alanı | Olabilir | Alanı görünce yaz ve `cover check`'ten geçir. Alan yoksa ön yazı dosyası bırakma |
-| Son kontrol sayfası | "Review" düğmesinden sonra | Şirket, e-posta, CV adı ve cevapları oku. "Follow <şirket>" kutusunun işaretini kaldır |
-| Gönder düğmesi | **"Submit application"** | Adı tam olarak bu değilse basma: `OTHER_STOP`, metne düğmenin adını yaz. `app applying` çıkış 0 vermeden basma |
 | Onay ekranı | "Your application was sent" benzeri | Açık bir onay yazısı görmüyorsan `apply.md` §9c, "belirsiz" |
 
 - Sayfalar arasında yalnızca "Next", "Review" ve "Back" düğmelerini kullan.
@@ -83,12 +93,12 @@ pnpm -s jat site event <profil> --site linkedin --type block --detail '<ekranda 
 https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r604800&f_WT=2&sortBy=DD
 ```
 
-- **Yeri `geoId` ile ver.** `location=European Union` gibi bir metin yok sayılıyor, LinkedIn hesabın kendi ülkesinde arıyor. Sonuçların üstünde yazan yeri (ör. "European Union") mutlaka kontrol et.
+- **Yeri `geoId` ile ver.** `location=European Union` gibi bir metin yok sayılıyor, LinkedIn **en son aranan yerde** arıyor (Türkiye yazarken Avrupa sonuçları geldi). Sonuçların üstünde yazan yeri (ör. "European Union") mutlaka kontrol et.
 
 | Yer | `geoId` | Durum |
 |---|---|---|
 | Avrupa Birliği | `91000000` | Denendi, 2026-12-15 |
-| Türkiye | `102105699` | Denenmedi. Hesap Türkiye'deyse `location=Turkey` çalışıyor |
+| Türkiye | `102105699` | Denendi, 2026-12-15 |
 | Dünya geneli | `92000000` | Denenmedi |
 
   Başka ülke için yeri sayfadaki yer kutusundan seç, adreste oluşan `geoId`'yi bu tabloya ekle.
@@ -105,6 +115,7 @@ https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r6
 | İlan kimliği | Adresteki `currentJobId` |
 | İlan adresi (kaydedilecek) | `https://www.linkedin.com/jobs/view/<kimlik>/` |
 | Kolay başvuru | Kartta "Easy Apply" |
+| **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Applied". Profil sahibi bunu elle yapmıştır: başvurma, kaydetme, özette "zaten başvurmuşsun" altında yaz |
 | Çalışma şekli | Yerin yanındaki parantez: "(Remote)", "(Hybrid)", "(On-site)" |
 
 İlan metnini okumak için `/jobs/view/<kimlik>/` sayfasını aç, "… more"u genişlet.
