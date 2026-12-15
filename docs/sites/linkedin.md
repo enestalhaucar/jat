@@ -13,6 +13,8 @@ Anahtar: `linkedin`. Doğrulama: 2026-12-15. "Easy Apply" 5 sayfalık formun 2. 
 
 Uygun bir "Easy Apply" ilanı `auto` çıkarsa: `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply: CV yüklenemiyor, elle başvur'`. Özette ilan adresiyle "elle başvurabileceklerin" altında yaz.
 
+Profil sahibi elle başvurduktan sonra dashboard'da (Takılanlar, Kuyruk veya başvurunun sayfası) **"Kendim başvurdum"** düğmesine basar. Basmazsa aynı ilan şirketin kendi sitesinde bulunduğunda JAT ikinci kez başvurabilir ve gelen mailler eşleşmez. Bu düğmenin komutu yoktur: "başvurdum" derse dashboard'a yönlendir, `--to retry` ile çözme.
+
 ## Arama
 
 ```

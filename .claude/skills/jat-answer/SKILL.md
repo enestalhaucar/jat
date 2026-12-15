@@ -38,7 +38,10 @@ Bu komut cevabı `answers.yaml`'a da kaydeder (`answer_saved`). `open_items` 0'd
 pnpm -s jat answers add <profil> --question '<genel soru>' --answer '<cevap>'
 ```
 
-Cevaptaki `status` `queued` ise ilan kuyruktan gelmiştir ve önceki onay durunca silinmiştir: gönderilmesi için profil sahibinin onu dashboard'dan yeniden onaylaması gerekir, söyle.
+Son kayıt da çözülünce cevaptaki `status`'a bak:
+
+- `scored`: ilan hiç kuyruğa girmemişti, sonraki `/jat-run` onu onay beklemeden dener.
+- `queued`: ilan daha önce herhangi bir nedenle kuyruğa girmişti (sınırda puan, CAPTCHA, test, dashboard'dan "Tekrar kuyruğa al"). Önceki onay başvuru durunca bitti: gönderilmesi için profil sahibinin onu dashboard'dan **yeniden onaylaması** gerekir, söyle.
 
 Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 
@@ -50,10 +53,11 @@ Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 | `account` | Hesap açılsın mı karar verir | Aşağıya bak |
 | `cv` | Ana CV'yi (`cv/main.tex`) düzeltir veya kısaltır | `preflight` yeşilse `--to retry` |
 | `captcha` | Siteye girip CAPTCHA'yı kendisi çözer | Aşağıya bak |
-| `assessment` | Testi linkten kendisi yapar | Sonucu dashboard'da işaretler |
-| `salary` | Başvuruyu kendisi yapar veya vazgeçer | Dashboard |
-| `other` | Metinde yazanı yapar | Engel kalktıysa `--to retry` (`status_reason` gönderim belirsizi göstermiyorsa) |
+| `assessment` | Testi linkten kendisi yapar | Başvuruyu da kendisi bitirdiyse dashboard'da "Kendim başvurdum" |
+| `salary` | Başvuruyu kendisi yapar veya vazgeçer | Dashboard: "Kendim başvurdum" veya "Reddet" |
+| `other` | Metinde yazanı yapar | Engel kalktıysa `--to retry` (`status_reason` gönderim belirsizi göstermiyorsa). Metin "elle başvur" diyorsa (LinkedIn Easy Apply) aşağıya bak |
 
+- **Profil sahibi bir ilana kendisi başvurduysa** (ya da başvuracaksa), nedeni ne olursa olsun: başvurduktan sonra dashboard'da Takılanlar'da, Kuyruk'ta veya başvurunun sayfasında **"Kendim başvurdum"** düğmesine basar. Böylece aynı ilan başka bir siteden gönderilmez, gelen mailler eşleşir, günlük limitten düşmez. Bunu yapan bir komut yoktur; kaydı `--to retry` veya `--to queued` ile **çözme**, ilan yeniden denenir. Elle de başvurmayacaksa `--to skipped`.
 - **`captcha`, `assessment`, `salary`** kayıtlarında ilan zaten kuyruktadır (`status:"queued"`). `--to retry` yalnızca kaydı kapatır; ilanın gönderilmesi için profil sahibinin onu **dashboard'dan onaylaması** gerekir. Sen onaylayamazsın. Vazgeçmek de dashboard'dandır (`NOT_BLOCKED` döner).
 - **Önce `status_reason`'a bak, sonra `type`'a.** `UNCERTAIN_SUBMIT` veya `AWAITING_CODE` ise gönder'e basılmıştır; `type` ne olursa olsun (`login`, `captcha`, `question`…) `blocked resolve` çağırma (`USER_DECISION_REQUIRED` döner), `answers add` dışında hiçbir şey yapma:
   - `UNCERTAIN_SUBMIT`: profil sahibi siteden veya mailden başvurunun gidip gitmediğine bakar, dashboard > Takılanlar'da "Başvuruldu say", "Tekrar kuyruğa al" veya "Atla" der.
@@ -63,4 +67,4 @@ Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 
 ## 4. Kapanış
 
-Kaç soru cevaplandı, kaç başvuru tekrar denenecek (`status:"scored"`), ne hâlâ açık ve kimden bekliyor. Tekrar denemek için `/jat-run <profil>` öner, kendin başlatma.
+Kaç soru cevaplandı, kaç başvuru tekrar denenecek (`status:"scored"`), kaçı yeniden onay bekliyor (`status:"queued"`), ne hâlâ açık ve kimden bekliyor. Tekrar denemek için `/jat-run <profil>` öner, kendin başlatma.

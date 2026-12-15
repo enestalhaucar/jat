@@ -1,3 +1,4 @@
+import { APPLIED_BY_OWNER_LABEL } from "@/io/dashboard/application-actions";
 import { DASHBOARD_TIME_ZONE } from "@/io/dashboard/overview";
 
 export function safeHttpUrl(raw: string | null): string | null {
@@ -39,6 +40,22 @@ export function PostingLink({ url }: { url: string }) {
     </a>
   ) : (
     <span className="text-neutral-400">link yok</span>
+  );
+}
+
+/** The owner applied on the site themselves: the job counts as applied and is never sent again. */
+export function AppliedByOwnerForm({ appId, action }: { appId: number; action: (formData: FormData) => Promise<void> }) {
+  return (
+    <form action={action}>
+      <input type="hidden" name="app" value={appId} />
+      <button
+        type="submit"
+        title="Bu ilana sitede kendin başvurduysan bas: başvuruldu sayılır, Claude göndermez"
+        className="rounded-md border border-green-700 bg-white px-3 py-1.5 text-sm font-medium text-green-800 hover:bg-green-50"
+      >
+        {APPLIED_BY_OWNER_LABEL}
+      </button>
+    </form>
   );
 }
 

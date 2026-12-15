@@ -33,6 +33,9 @@ export const UNCERTAIN_CHOICE_LABELS: Record<UncertainChoice, string> = {
   skipped: "Atla",
 };
 
+/** The button of every blocked and queued row (markAppliedByOwner). */
+export const APPLIED_BY_OWNER_LABEL = "Kendim başvurdum";
+
 export const BLOCKED_STATUS_HINT =
   "Takılan başvurular burada onaylanmaz. Nedenini çözmek için Claude Code'da /jat-answer çalıştır.";
 
@@ -91,8 +94,8 @@ async function applyUserEvent(
           by: "user",
           now: opts.now,
         }).application;
-        // The block is settled: its open items are too.
-        if (app.status === "blocked") {
+        // The block is settled: its open items are too. A queued row may have some as well (CAPTCHA, test).
+        if (app.status === "blocked" || result.to === "applied") {
           for (const item of listBlockedItems(db, profile, { applicationId: app.id })) {
             resolveBlockedItem(db, profile, item.id, `Profil sahibi: ${APPLICATION_STATUS_LABELS[result.to]}`, opts.now);
           }
@@ -157,4 +160,21 @@ export async function resolveUncertainSubmit(
   }
   const to = choice as UncertainChoice;
   return applyUserEvent(db, profile, appId, { actor: "user", kind: "resolve_block", to }, opts, () => `"${UNCERTAIN_CHOICE_LABELS[to]}" uygulandı.`);
+}
+
+/**
+ * The owner applied on the site themselves (a LinkedIn "Easy Apply", a test the agent may not take).
+ * From then on the job counts as sent, so its twin on another site is stopped, and its mails find it.
+ * The time is the click: the owner comes here after applying. submitted_at stays empty, because the
+ * daily limits count it and JAT sent nothing. The CLI must not offer this: the agent cannot know it.
+ */
+export async function markAppliedByOwner(db: Db, profile: string, appId: number, opts: { now?: Date } = {}): Promise<ActionOutcome> {
+  return applyUserEvent(
+    db,
+    profile,
+    appId,
+    { actor: "user", kind: "applied_by_owner" },
+    opts,
+    () => "Kendi başvurun kaydedildi. Aynı ilan başka bir siteden gönderilmez, gelen mailler buna bağlanır.",
+  );
 }

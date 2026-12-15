@@ -22,11 +22,13 @@ import {
   TRANSITION_NOTE_LABELS,
   isSilentDue,
   isTerminal,
+  lastSubmitOf,
   onRunStart,
   silentSweep,
   submitAttemptOf,
   transition,
   userTargets,
+  wasQueued,
   type TransitionContext,
   type TransitionEvent,
 } from "@/core/status";
@@ -61,6 +63,7 @@ const EVENTS: TransitionEvent[] = [
     { actor: "agent", kind: "resolve_block", to } as const,
     { actor: "user", kind: "resolve_block", to } as const,
   ]),
+  { actor: "user", kind: "applied_by_owner" },
   ...APPLICATION_STATUSES.map((status) => ({ actor: "user", kind: "user_set", status }) as const),
   ...MAIL_CLASSES.map((mailClass) => ({ actor: "mail", kind: "mail", mailClass }) as const),
   { actor: "system", kind: "sweep_silent", now: NOW },
@@ -72,8 +75,9 @@ for (const decision of [undefined, ...DECISIONS])
     for (const mode of ["real", "dry"] as const)
       for (const statusReason of [null, "UNCERTAIN_SUBMIT", "AWAITING_CODE", "QUESTION_NOT_IN_BANK", "CAPTCHA"])
         for (const submitAttempt of [null, "open", "requeued"] as const)
-          for (const lastMovementAt of [daysAgo(10), daysAgo(40)])
-            CONTEXTS.push({ decision, queueApprovedBy, mode, statusReason, submitAttempt, lastMovementAt });
+          for (const queuedBefore of [false, true])
+            for (const lastMovementAt of [daysAgo(10), daysAgo(40)])
+              CONTEXTS.push({ decision, queueApprovedBy, mode, statusReason, submitAttempt, queuedBefore, lastMovementAt });
 
 interface Step {
   from: ApplicationStatus;
@@ -95,6 +99,7 @@ function contextAfter(st: Step): TransitionContext {
     ...st.ctx,
     statusReason: st.statusReason,
     submitAttempt: attempt,
+    queuedBefore: st.ctx.queuedBefore || st.to === "queued",
     queueApprovedBy: st.to === "dry" ? st.ctx.queueApprovedBy : null,
   };
 }
@@ -154,6 +159,9 @@ const EXPECTED_EDGES = [
   "blocked -> queued user:resolve_block",
   "blocked -> applied user:resolve_block",
   "blocked -> skipped user:resolve_block",
+  // the owner applied by hand
+  "blocked -> applied user:applied_by_owner",
+  "queued -> applied user:applied_by_owner",
   "applied -> silent system:sweep_silent",
   "seen -> silent system:sweep_silent",
   // mail (RULES §12.3)
@@ -500,6 +508,27 @@ describe("a pressed submit stays pressed (RULES §8)", () => {
     expect(submitAttemptOf([ev("applying"), ev("queued", "agent")])).toBe("open"); // only the owner re-queues it
     expect(submitAttemptOf([ev("applying"), ev("blocked"), ev("queued", "user")])).toBe("requeued");
     expect(submitAttemptOf([ev("applying"), ev("blocked"), ev("queued", "user"), ev("applying")])).toBe("open");
+    // a refusal takes back its own press only
+    const refusedLater = [ev("applying"), ev("blocked"), ev("queued", "user"), ev("applying"), ev("blocked", "agent", true)];
+    expect(submitAttemptOf(refusedLater)).toBe("requeued");
+    expect(submitAttemptOf([...refusedLater, ev("queued"), ev("applying"), ev("blocked", "agent", true)])).toBe("requeued");
+    expect(submitAttemptOf([...refusedLater, ev("queued"), ev("applying"), ev("blocked")])).toBe("open");
+  });
+
+  it("lastSubmitOf skips the presses the site refused; wasQueued reads any queueing", () => {
+    const first = ev("applying");
+    const second = ev("applying");
+    expect(lastSubmitOf([ev("scored")])).toBeUndefined();
+    expect(lastSubmitOf([first, ev("blocked"), ev("queued", "user"), second])).toBe(second);
+    expect(lastSubmitOf([first, ev("blocked"), ev("queued", "user"), second, ev("blocked", "agent", true)])).toBe(first);
+    expect(lastSubmitOf([first, ev("blocked", "agent", true)])).toBeUndefined();
+    expect([wasQueued([ev("found"), ev("scored")]), wasQueued([ev("scored"), ev("queued"), ev("blocked")])]).toEqual([false, true]);
+  });
+
+  it("what was in the queue once never becomes automatic work again", () => {
+    const queued = STEPS.filter((s) => s.ctx.queuedBefore && s.from !== "found");
+    expect(queued.filter((s) => s.to === "scored").map(edgeKey)).toEqual([]);
+    for (const s of queued.filter((x) => x.to === "applying" || x.to === "dry")) expect(s.ctx.queueApprovedBy, edgeKey(s)).toBe("user");
   });
 
   it("no stop from applying leads to the queue or to a block the agent can resolve, unless the form was refused", () => {

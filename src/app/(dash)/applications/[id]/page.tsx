@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { AppliedByOwnerForm } from "@/app/(dash)/queue/shared";
 import { StatusBadge } from "@/app/(dash)/applications/StatusBadge";
 import { getProfileContext } from "@/app/current-profile";
-import { resolveUncertainAction, setStatusAction } from "@/app/actions/applications";
+import { markAppliedAction, resolveUncertainAction, setStatusAction } from "@/app/actions/applications";
 import { TRANSITION_NOTE_LABELS } from "@/core/status";
 import { BLOCKED_TYPE_LABELS, REMOTE_TYPE_LABELS } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
@@ -188,6 +189,12 @@ export default async function ApplicationDetailPage({
                 </button>
               </form>
             ))}
+          </div>
+        )}
+        {detail.canMarkApplied && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+            <span>Bu ilana sitede kendin başvurduysan:</span>
+            <AppliedByOwnerForm appId={app.id} action={markAppliedAction} />
           </div>
         )}
         {targets.some((t) => t.status === "rejected") && (

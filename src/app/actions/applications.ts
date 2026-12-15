@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getProfileContext } from "@/app/current-profile";
 import { getDb } from "@/io/db/client";
-import { resolveUncertainSubmit, setStatus, type ActionOutcome } from "@/io/dashboard/application-actions";
+import { markAppliedByOwner, resolveUncertainSubmit, setStatus, type ActionOutcome } from "@/io/dashboard/application-actions";
 
 function field(fd: FormData, key: string): string {
   const v = fd.get(key);
@@ -32,4 +32,9 @@ export async function setStatusAction(formData: FormData): Promise<void> {
 export async function resolveUncertainAction(formData: FormData): Promise<void> {
   const appId = field(formData, "app");
   await finish(appId, (profile, id) => resolveUncertainSubmit(getDb(), profile, id, field(formData, "choice")));
+}
+
+/** blocked / queued: "Kendim başvurdum". */
+export async function markAppliedAction(formData: FormData): Promise<void> {
+  await finish(field(formData, "app"), (profile, id) => markAppliedByOwner(getDb(), profile, id));
 }

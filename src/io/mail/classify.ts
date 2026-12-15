@@ -72,16 +72,20 @@ function lastSubmitAttempt(db: Db, profile: string, applicationId: number): Date
   return event ? new Date(event.createdAt) : null;
 }
 
+/** Pressed by the agent (`applying`) or sent by the owner (`applied`): the company may answer. */
+const SENT_STATUSES: readonly ApplicationStatus[] = ["applying", "applied"];
+
 function mailTarget(db: Db, profile: string, app: Application): MailTarget {
-  return { status: app.status, statusReason: app.statusReason, submitAttempted: lastSubmitAttempt(db, profile, app.id) !== null };
+  const submitAttempted = listStatusEvents(db, profile, app.id).some((e) => SENT_STATUSES.includes(e.toStatus));
+  return { status: app.status, statusReason: app.statusReason, submitAttempted };
 }
 
 /** Every application a mail of this profile may belong to. */
 function matchableApplications(db: Db, profile: string): ApplicationForMatch[] {
   const attempted = new Set(
     db
-      .prepare("SELECT DISTINCT application_id AS id FROM status_events WHERE profile = ? AND to_status = 'applying'")
-      .all(profile)
+      .prepare("SELECT DISTINCT application_id AS id FROM status_events WHERE profile = ? AND to_status IN (?, ?)")
+      .all(profile, ...SENT_STATUSES)
       .map((r) => num(r, "id")),
   );
   return applicationsByStatus(db, profile, APPLICATION_STATUSES)

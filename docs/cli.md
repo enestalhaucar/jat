@@ -79,7 +79,7 @@ pnpm -s jat <komut> [argümanlar]
 | `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
 | `SITE_SEARCH_ONLY` | app applying | Site yalnızca arama içindir (`linkedin`, RULES §4); burada hiç başvurulmaz. `limits check` ve `wait`'te hata değil, cevaptır |
 | `SITE_DISABLED` | app applying | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
-| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait_seconds` kadar bekle (`jat wait --seconds`), sonra aynı komutu tekrarla |
+| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait <profil> --site <site>` ile bekle (`remaining_seconds` geldikçe tekrarla), sonra aynı komutu tekrarla. `wait_seconds` 540'ı geçebilir, `wait --seconds` onu kabul etmez |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
 | `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
@@ -404,7 +404,7 @@ Başvuruyu hazırlar. Önce son bir kontrol yapar; takılan başvuru iş listesi
 | `BLACKLISTED` | `skipped` | Şirket (çalışılan şirket dahil), ilan veya kelime kara listede |
 | `DUPLICATE` | `skipped` | Başka bir ilanla aynı adres; ya da gönderilmiş (gönderilmiş olabilecek dahil) bir başvuruyla aynı şirket, başlık ve yer |
 | `CRITERIA_CHANGED` | `queued` / `skipped` | Profil veya kara liste değişti, ilan artık `auto` değil; yeni nedenler `codes`'ta |
-| `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir |
+| `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir. Onaydan sonra yalnızca **yeni bir gönderim** yeniden sorulur; öbür başvuruya gelen mail (alındı, red, mülakat) sorulmaz |
 
 Yer, ilan listesinden değil **çıkarımdan** hesaplanır. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
 
@@ -502,7 +502,7 @@ pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Do yo
 
 **Gönder'e basıldıktan sonra** (`başvuruluyor`): başvuru gitmiş olabilir. Neden ne olursa olsun (CAPTCHA ve test dahil) durum `takıldı (UNCERTAIN_SUBMIT)` olur, `AWAITING_CODE` ise `takıldı (AWAITING_CODE)`. Bu ikisini ajan çözemez, tekrar deneyemez, atlayamaz (`USER_DECISION_REQUIRED`); "başvurunuz alındı" maili veya profil sahibinin dashboard kararı çözer.
 
-Tek istisna `--submit-rejected`: form hâlâ açık ve hangi alanın hatalı olduğunu yazıyor, yani hiçbir şey gönderilmedi. Hata metni `--text`'e yazılır, durum geçmişine `submit_rejected:true` kaydedilir ve yukarıdaki normal tablo uygulanır. Yalnızca `başvuruluyor`dan, yalnızca durma nedenleriyle verilir (`NOT_APPLYING`, `INVALID_VALUE`).
+Tek istisna `--submit-rejected`: form hâlâ açık ve hangi alanın hatalı olduğunu yazıyor, yani hiçbir şey gönderilmedi. Hata metni `--text`'e yazılır, durum geçmişine `submit_rejected:true` kaydedilir ve yukarıdaki normal tablo uygulanır. Yalnızca `başvuruluyor`dan, yalnızca durma nedenleriyle verilir (`NOT_APPLYING`, `INVALID_VALUE`). Yalnızca son basışı geri alır: daha önceki belirsiz bir gönderim belirsiz kalır.
 
 ```
 pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Shift work?" --submit-rejected
@@ -518,7 +518,7 @@ pnpm -s jat blocked list enes --open
 
 ### `blocked resolve <profil> --item <id> --to retry|queued|skipped [--answer "<metin>"]`
 
-Profil sahibi sohbette cevap verince çağrılır. `retry`: neden çözüldü; kararı `auto` olan ilan `puanlandı`ya döner ve sonraki çalıştırmada `resume`'da gelir, diğerleri kuyruğa döner. Soru kayıtlarında `--answer` cevabı `answers.yaml`'a da yazar (`answer_saved`: `added` | `updated` | `unchanged`; yoksa `null`). Başvurunun birden çok açık kaydı varsa durum ancak **sonuncusu** çözülünce değişir (`open_items`); `skipped` hepsini kapatır.
+Profil sahibi sohbette cevap verince çağrılır. `retry`: neden çözüldü; kararı `auto` olan ve **hiç kuyruğa girmemiş** ilan `puanlandı`ya döner, sonraki çalıştırmada `resume`'da gelir. Diğerleri kuyruğa döner ve yeni onay ister: ilan bir kez kuyruğa girdiyse (CAPTCHA yüzünden bile) kararı `auto` olsa da onaysız gönderilmez. Soru kayıtlarında `--answer` cevabı `answers.yaml`'a da yazar (`answer_saved`: `added` | `updated` | `unchanged`; yoksa `null`). Başvurunun birden çok açık kaydı varsa durum ancak **sonuncusu** çözülünce değişir (`open_items`); `skipped` hepsini kapatır.
 
 Gönder'e basılmış bir başvuruda (`UNCERTAIN_SUBMIT`, `AWAITING_CODE` veya geçmişinde reddedildiği kaydedilmemiş bir `başvuruluyor`) her hedef `USER_DECISION_REQUIRED` verir. Profil sahibi onu dashboard'dan kuyruğa aldıysa `retry` bundan sonra hep kuyruğa döner: ikinci bir gönderim hiçbir zaman otomatik değildir.
 
@@ -529,6 +529,8 @@ pnpm -s jat blocked resolve enes --item 3 --to retry --answer "No"
 # gönderimi belirsiz başvuru (çıkış 2)
 → {"error":"…","code":"USER_DECISION_REQUIRED","application_id":12,"status":"blocked","status_reason":"UNCERTAIN_SUBMIT"}
 ```
+
+**Profil sahibi kendisi başvurduysa** CLI'da karşılığı yoktur (`--to applied` yok). Takılı veya kuyruktaki her ilanda dashboard'daki "Kendim başvurdum" düğmesi durumu `başvuruldu (APPLIED_BY_OWNER)` yapar ve açık kayıtları kapatır. O andan sonra ilan gönderilmiş sayılır: ikizi `DUPLICATE` / `POSSIBLE_DUPLICATE` olur, alındı ve red mailleri eşleşir. `submitted_at` boş kalır ve günlük limitlere sayılmaz.
 
 ### `queue list <profil> [--approved]`
 

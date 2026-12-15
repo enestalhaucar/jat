@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prepareApp } from "@/cli/commands/app";
 import { checkJob } from "@/cli/commands/job";
 import { type CliFixture, cliFixture, minutes, P } from "@/cli/testing";
+import { resolveUncertainSubmit } from "@/io/dashboard/application-actions";
 import { approveQueued } from "@/io/dashboard/queue-actions";
 
 /** The same job from two sites is applied to once (RULES §5). */
@@ -58,6 +59,47 @@ describe("the same job from two sites is applied to once", () => {
     const p = fx.ready(b, run.run_id, minutes(11));
     fx.applying(b, run.run_id, { now: minutes(12) });
     expect(fx.submitted(b, p, { now: minutes(13) })).toMatchObject({ status: "applied" });
+  });
+
+  it.each(["received", "rejected", "interview"] as const)("a %s mail for the twin does not ask an approved item again", (mailClass) => {
+    const run = fx.start("real");
+    const a = fx.posting({ company: "Acme" });
+    const b = fx.posting({ company: "Acme", location: "Ankara", extracted: { location: "Ankara" } });
+    fx.ready(a, run.run_id);
+    fx.applying(a, run.run_id);
+    expect(prepare(b, run.run_id, minutes(7))).toMatchObject({ skipped: true, code: "POSSIBLE_DUPLICATE" });
+    approveQueued(fx.db, P, b, { now: minutes(8) });
+    fx.applyEvent(a, { actor: "mail", kind: "mail", mailClass }); // minute 9
+    fx.ready(b, run.run_id, minutes(11));
+    expect(fx.applying(b, run.run_id, { now: minutes(12) })).toMatchObject({ status: "applying" });
+  });
+
+  it("a twin that is sent again after the approval asks again", async () => {
+    const run = fx.start("real");
+    const a = fx.posting({ company: "Acme" });
+    const b = fx.posting({ company: "Acme", location: "Ankara", extracted: { location: "Ankara" } });
+    fx.ready(a, run.run_id);
+    fx.applying(a, run.run_id);
+    fx.stop(a, "OTHER_STOP");
+    prepare(b, run.run_id, minutes(8));
+    approveQueued(fx.db, P, b, { now: minutes(9) });
+    await resolveUncertainSubmit(fx.db, P, a, "queued", { now: minutes(10) });
+    approveQueued(fx.db, P, a, { now: minutes(11) });
+    fx.applying(a, run.run_id, { now: minutes(12) });
+    expect(prepare(b, run.run_id, minutes(13))).toMatchObject({ skipped: true, code: "POSSIBLE_DUPLICATE" });
+  });
+
+  it("a refused second press leaves the first one as sent", async () => {
+    const run = fx.start("real");
+    const [a, b] = twins();
+    fx.ready(a, run.run_id);
+    fx.applying(a, run.run_id);
+    fx.stop(a, "OTHER_STOP");
+    await resolveUncertainSubmit(fx.db, P, a, "queued", { now: minutes(10) });
+    approveQueued(fx.db, P, a, { now: minutes(11) });
+    fx.applying(a, run.run_id, { now: minutes(12) });
+    fx.stop(a, "QUESTION_NOT_IN_BANK", "Shift work?", { now: minutes(13), submitRejected: true });
+    expect(prepare(b, run.run_id, minutes(14))).toMatchObject({ skipped: true, code: "DUPLICATE" });
   });
 
   it("an approval given before the twin was sent does not cover it", () => {
