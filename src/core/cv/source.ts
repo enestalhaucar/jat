@@ -81,6 +81,17 @@ function linksInTex(tex: string): string[] {
 
 const words = (segments: string[]) => new Set(segments.join(" ").toLowerCase().match(/\p{L}{4,}/gu) ?? []);
 
+/**
+ * Share (0-1) of the .tex's words that the PDF text has. Needs no term list, so it also works in the
+ * dashboard, whose bundle cannot read tech-terms.txt.
+ */
+export function sourceCoverage(tex: string, pdfLines: string[]): number {
+  const own = words(latexToSegments(tex).map(foldPdfText));
+  const source = words(pdfSegments(pdfLines));
+  const found = [...own].filter((w) => source.has(w)).length;
+  return own.size === 0 ? 0 : Math.round((found / own.size) * 100) / 100;
+}
+
 export function compareWithSource(tex: string, source: { lines: string[]; links: string[] }): SourceComparison {
   const own = latexToSegments(tex).map(foldPdfText);
   const lines = source.lines.map(foldPdfText);
@@ -91,14 +102,10 @@ export function compareWithSource(tex: string, source: { lines: string[]; links:
   const targets = new Set(source.links.map((l) => foldPdfText(normalizeLink(l))));
   const links = linksInTex(tex).filter((l) => !targets.has(foldPdfText(l)) && !squashed.includes(foldPdfText(l)));
 
-  const ownWords = words(own);
-  const sourceWords = words(all);
-  const found = [...ownWords].filter((w) => sourceWords.has(w)).length;
-
   return {
     errors: [...errors, ...links.map((token): SourceFinding => ({ token, kind: "link" }))],
     warnings,
     dropped: compareSegments(joinHyphens(lines, "").filter((l) => !SPACED_HEADING.test(l)), own).errors,
-    coverage: ownWords.size === 0 ? 0 : Math.round((found / ownWords.size) * 100) / 100,
+    coverage: sourceCoverage(tex, source.lines),
   };
 }

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { compareWithSource } from "@/core/cv/source";
+import { sourceCoverage } from "@/core/cv/source";
 import type { CvKind } from "@/core/cv/upload";
 import { installHint } from "@/core/install-hints";
 import type { PreflightIssue } from "@/core/profile/preflight";
@@ -48,7 +48,7 @@ export function isExampleCvText(tex: string): boolean {
 
 /** The same CV, compiled. */
 function isExamplePdf(pdf: SourcePdf): boolean {
-  return exampleCvs().some((example) => compareWithSource(example, pdf).coverage >= EXAMPLE_COVERAGE);
+  return exampleCvs().some((example) => sourceCoverage(example, pdf.lines) >= EXAMPLE_COVERAGE);
 }
 
 /** True while the profile still has the CV it was copied with; the example profile itself may have it. */

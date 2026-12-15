@@ -14,6 +14,12 @@ import { EXAMPLE_DIR, type TempProfiles, useTempProfiles } from "@/io/profile/te
 
 const cookie = vi.hoisted(() => ({ value: "ayse" }));
 vi.mock("next/headers", () => ({ cookies: () => Promise.resolve({ get: () => ({ value: cookie.value }) }) }));
+// The dashboard's bundle cannot read tech-terms.txt: the fabrication check belongs to the CLI.
+vi.mock("@/core/cv/fabrication", () => ({
+  compareSegments: () => {
+    throw new Error("not available in the dashboard");
+  },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 
 let tp: TempProfiles;
