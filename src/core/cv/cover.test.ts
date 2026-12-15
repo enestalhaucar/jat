@@ -90,3 +90,35 @@ Deniz Arslan`;
     expect(turkishLetterRatio("şş")).toBe(1);
   });
 });
+
+describe("checkCover against the text of a PDF", () => {
+  /** Lines as unpdf returns them: a ligature, hyphenated line ends, a wrapped name, accents. */
+  const pdfLines = [
+    "Ayşe Kaya – Backend Developer",
+    "Contoso Retail, İstanbul, 2021 – Present",
+    "• Built AI-",
+    "assisted search and micro\u2010",
+    "services in Java and Spring",
+    "Boot, with an eﬃcient Post-",
+    "greSQL schema used by 40 stores",
+  ];
+  const check = (text: string, allow: string[] = []) => checkCover(text, { pdfLines }, { allow }).errors.map((e) => `${e.kind} ${e.token}`);
+
+  it("what the PDF says passes, also across line ends", () => {
+    expect(check("I am Ayşe Kaya. At Contoso Retail in Istanbul I built AI-assisted search and microservices in Java.")).toEqual([]);
+    expect(check("I build micro-services with Spring Boot and PostgreSQL for 40 stores. I know AI well.")).toEqual([]);
+  });
+
+  it("what it does not say is a fabrication", () => {
+    expect(check("I built AI-assisted search with Kubernetes for 400 stores at Redwood Systems.")).toEqual([
+      "tech Kubernetes",
+      "number 400",
+      "name Redwood Systems",
+    ]);
+  });
+
+  it("the posting's company may have accents", () => {
+    expect(check("I would like to join Çınar Yazılım.", ["Çınar Yazılım"])).toEqual([]);
+    expect(checkCover("I build services in Java, çünkü işim bu ve çok güzel görünüyor.", { pdfLines }).problems).toMatchObject([{ code: "COVER_NOT_ENGLISH" }]);
+  });
+});

@@ -29,8 +29,8 @@ export interface SourceComparison {
 /** Below this the PDF's text (or its language) is too different for the comparison to mean much. */
 export const MIN_COVERAGE = 0.6;
 
-/** Ligatures, accents, hyphens and the Turkish i: a PDF and a .tex often write the same word differently. */
-function fold(s: string): string {
+/** Ligatures, accents, hyphens and the Turkish i: a PDF and a typed text often write the same word differently. */
+export function foldPdfText(s: string): string {
   return s
     .normalize("NFKC")
     .replace(/[\u00AD\u2010\u2011]/g, "-")
@@ -50,6 +50,15 @@ function joinHyphens(lines: string[], glue: "" | "-"): string[] {
     open = /[\p{L}\p{N}]-$/u.test(line);
   }
   return out;
+}
+
+/**
+ * The text of a PDF to compare with, folded: the text it is compared with must go through
+ * foldPdfText too. A word split at a line end is there in every reading ("AI-" + "assisted").
+ */
+export function pdfSegments(pdfLines: string[]): string[] {
+  const lines = pdfLines.map(foldPdfText);
+  return [...lines, ...joinHyphens(lines, ""), ...joinHyphens(lines, "-")];
 }
 
 /** "E X P E R I E N C E": a heading set with letter spacing. */
@@ -73,15 +82,14 @@ function linksInTex(tex: string): string[] {
 const words = (segments: string[]) => new Set(segments.join(" ").toLowerCase().match(/\p{L}{4,}/gu) ?? []);
 
 export function compareWithSource(tex: string, source: { lines: string[]; links: string[] }): SourceComparison {
-  const own = latexToSegments(tex).map(fold);
-  const lines = source.lines.map(fold);
-  const oneWord = joinHyphens(lines, "");
-  const all = [...lines, ...oneWord, ...joinHyphens(lines, "-")];
+  const own = latexToSegments(tex).map(foldPdfText);
+  const lines = source.lines.map(foldPdfText);
+  const all = pdfSegments(source.lines);
   const { errors, warnings } = compareSegments(own, all);
 
   const squashed = lines.join("").replace(/\s+/g, "").toLowerCase();
-  const targets = new Set(source.links.map((l) => fold(normalizeLink(l))));
-  const links = linksInTex(tex).filter((l) => !targets.has(fold(l)) && !squashed.includes(fold(l)));
+  const targets = new Set(source.links.map((l) => foldPdfText(normalizeLink(l))));
+  const links = linksInTex(tex).filter((l) => !targets.has(foldPdfText(l)) && !squashed.includes(foldPdfText(l)));
 
   const ownWords = words(own);
   const sourceWords = words(all);
@@ -90,7 +98,7 @@ export function compareWithSource(tex: string, source: { lines: string[]; links:
   return {
     errors: [...errors, ...links.map((token): SourceFinding => ({ token, kind: "link" }))],
     warnings,
-    dropped: compareSegments(oneWord.filter((l) => !SPACED_HEADING.test(l)), own).errors,
+    dropped: compareSegments(joinHyphens(lines, "").filter((l) => !SPACED_HEADING.test(l)), own).errors,
     coverage: ownWords.size === 0 ? 0 : Math.round((found / ownWords.size) * 100) / 100,
   };
 }

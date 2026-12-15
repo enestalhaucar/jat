@@ -5,9 +5,10 @@ import {
   compareSegments,
 } from "@/core/cv/fabrication";
 import { latexToSegments, markdownToSegments } from "@/core/cv/plaintext";
+import { foldPdfText, pdfSegments } from "@/core/cv/source";
 
 /**
- * Cover letter check (RULES §6.2): the fabrication check against the master CV, at most ~200
+ * Cover letter check (RULES §6.0, §6.2): the fabrication check against the owner's CV, at most ~200
  * words, and English. The company name and job title from the posting are passed in `allow`.
  */
 
@@ -41,10 +42,16 @@ export function turkishLetterRatio(text: string): number {
   return turkish / letters;
 }
 
-/** `cover` is Markdown, `masterTex` the profile's cv/main.tex. */
-export function checkCover(cover: string, masterTex: string, opts: CompareOptions = {}): CoverCheckResult {
+/** The owner's CV as text: its LaTeX source, or the text lines of the PDF that is sent. */
+export type CvText = string | { pdfLines: string[] };
+
+/** `cover` is Markdown. */
+export function checkCover(cover: string, master: CvText, opts: CompareOptions = {}): CoverCheckResult {
   const segments = markdownToSegments(cover);
-  const fab = compareSegments(segments, latexToSegments(masterTex), opts);
+  const fab =
+    typeof master === "string"
+      ? compareSegments(segments, latexToSegments(master), opts)
+      : compareSegments(segments.map(foldPdfText), pdfSegments(master.pdfLines), { ...opts, allow: opts.allow?.map(foldPdfText) });
   const words = countWords(segments);
   const problems: CoverProblem[] = [];
 
