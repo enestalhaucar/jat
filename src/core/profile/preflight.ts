@@ -271,9 +271,9 @@ function checkProfileRelations(root: unknown, out: FieldCheckResult): void {
     );
   }
 
-  const delay = getAt(root, "limits.same_site_delay_minutes");
-  if (Array.isArray(delay) && delay.length === 2 && isNumber(delay[0]) && isNumber(delay[1]) && delay[0] > delay[1]) {
-    const path = "limits.same_site_delay_minutes";
+  for (const path of ["limits.same_site_delay_minutes", "linkedin_easy_apply.delay_minutes"]) {
+    const delay = getAt(root, path);
+    if (!Array.isArray(delay) || delay.length !== 2 || !isNumber(delay[0]) || !isNumber(delay[1]) || delay[0] <= delay[1]) continue;
     out.problems.push(
       issue("DELAY_ORDER", file, path, `Bekleme süresinde en az (${delay[0]}) en fazladan (${delay[1]}) büyük olamaz (${where(file, path)}).`),
     );

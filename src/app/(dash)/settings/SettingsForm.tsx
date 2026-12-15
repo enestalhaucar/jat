@@ -7,6 +7,9 @@ import type { FormValues, SettingsState } from "@/io/profile/settings-form";
 // Same name as INITIAL_INPUT in io/profile/settings-form.ts (that module is server-only).
 const INITIAL_INPUT = "__initial";
 
+/** RULES §4: the owner reads this before switching Easy Apply on. */
+const LINKEDIN_RISK = "LinkedIn otomasyonu yasaklıyor. Hesabın kısıtlanabilir veya kapatılabilir. Riski kabul ediyorum.";
+
 export interface FieldProblem {
   /** Form field name the problem belongs to or contains ("salary" matches every salary.* field). */
   name: string;
@@ -214,6 +217,28 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
           <div key={key}>{check(`sites.${key}`, key)}</div>
         ))}
         {messages("sites")}
+        <fieldset className="rounded-md border border-amber-200 bg-amber-50 p-3 md:col-span-2">
+          <legend className="px-1 text-sm font-medium text-amber-900">LinkedIn &quot;Easy Apply&quot;</legend>
+          <label className="flex items-start gap-2 text-sm text-amber-950">
+            <input
+              type="checkbox"
+              id="linkedin_easy_apply.enabled"
+              name="linkedin_easy_apply.enabled"
+              defaultChecked={checked("linkedin_easy_apply.enabled")}
+              aria-describedby="linkedin-easy-apply-hint"
+              className="mt-1"
+            />
+            <span>
+              <span className="block font-medium">&quot;Easy Apply&quot; ilanlarına da başvurulsun</span>
+              {LINKEDIN_RISK}
+            </span>
+          </label>
+          <p id="linkedin-easy-apply-hint" className="mt-2 text-xs text-amber-900">
+            Yalnızca yukarıdaki linkedin sitesi açıkken ve CV&apos;n olduğu gibi gönderilirken çalışır. Açınca CV kartındaki LinkedIn adımını da yap. Kapalıyken bu
+            ilanlar sana elle başvurman için listelenir.
+          </p>
+          {messages("linkedin_easy_apply.enabled")}
+        </fieldset>
       </Section>
 
       <Section title="Eşikler" hint="Puan >= otomatik başvuru eşiği: başvurulur; kuyruk eşiği ile arası: kuyruğa alınır.">
@@ -229,6 +254,9 @@ export function SettingsForm({ initial, email, problems, required, siteKeys }: P
         {num("limits.same_site_delay_minutes.0", "Aynı sitede bekleme: en az (dk)")}
         {num("limits.same_site_delay_minutes.1", "Aynı sitede bekleme: en fazla (dk)")}
         {messages("limits.same_site_delay_minutes")}
+        {num("linkedin_easy_apply.delay_minutes.0", "LinkedIn'de bekleme: en az (dk)", "Easy Apply başvuruları arasında")}
+        {num("linkedin_easy_apply.delay_minutes.1", "LinkedIn'de bekleme: en fazla (dk)")}
+        {messages("linkedin_easy_apply.delay_minutes")}
       </Section>
 
       <Section title="Form cevapları (answers.yaml)">

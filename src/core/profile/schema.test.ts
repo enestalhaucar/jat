@@ -59,6 +59,21 @@ describe("Profile schema", () => {
     }
   });
 
+  it("linkedin_easy_apply: off for a profile from before the key, next to its LinkedIn address", () => {
+    const raw = clone(example("profile.yaml"));
+    expect(Profile.parse(raw).linkedin_easy_apply).toEqual({ enabled: false, delay_minutes: [5, 12] });
+    delete raw.linkedin_easy_apply;
+    expect(Profile.parse(raw)).toMatchObject({
+      linkedin: "https://www.linkedin.com/in/ornek",
+      linkedin_easy_apply: { enabled: false, delay_minutes: [5, 12] },
+    });
+    raw.linkedin_easy_apply = { enabled: true };
+    expect(Profile.parse(raw).linkedin_easy_apply).toEqual({ enabled: true, delay_minutes: [5, 12] });
+    for (const value of [{ enabled: "yes" }, { delay_minutes: [5] }, { easy_apply: true }]) {
+      expect(Profile.safeParse({ ...raw, linkedin_easy_apply: value }).success, JSON.stringify(value)).toBe(false);
+    }
+  });
+
   it("gives a path-precise error for a wrong type", () => {
     const raw = clone(example("profile.yaml")) as { salary: { USD: { net: unknown } } };
     raw.salary.USD.net = "çok";

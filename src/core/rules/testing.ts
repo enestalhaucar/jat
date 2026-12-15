@@ -35,6 +35,7 @@ export function makeProfile(o: ProfileOverrides = {}): Profile {
     cv: { mode: "as_is", max_pages: 2 },
     salary: { TRY: { net: 1, gross: 1 }, USD: { net: 1, gross: 1 }, EUR: { net: 1, gross: 1 } },
     sites: { linkedin: false, indeed: true, glassdoor: true, kariyer_net: true, company_ats: true },
+    linkedin_easy_apply: { enabled: false, delay_minutes: [5, 12] },
     thresholds: { auto_apply: 70, review: 55 },
     limits: { daily_total: 15, per_site_per_day: { linkedin: 8, default: 10 }, per_company_per_day: 2, same_site_delay_minutes: [2, 6] },
   };
