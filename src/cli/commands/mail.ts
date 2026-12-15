@@ -11,8 +11,8 @@ import { syncMailbox, testAndRecord } from "@/io/mail/imap";
 import { existingProfileDir } from "@/io/profile/names";
 
 /**
- * `jat mail …` (plan P10, RULES §12). The only agent commands that read profiles/<name>/.env; the
- * password stays inside src/io/mail and appears in no output.
+ * `jat mail …` (plan P10, RULES §12). With preflight, the only agent commands that read the mailbox
+ * password (src/io/mail/env.ts); it stays inside src/io/mail and appears in no output.
  */
 
 export const DEFAULT_PENDING = 20;
@@ -47,7 +47,7 @@ function parseDay(raw: string): Date {
 }
 
 export function register(program: Command): void {
-  const mail = program.command("mail").description("The job mailbox: read-only IMAP sync, classification, matching (RULES §12).");
+  const mail = program.command("mail").description("The application mailbox: read-only IMAP sync, classification, matching (RULES §12).");
 
   mail
     .command("test")
@@ -64,11 +64,12 @@ export function register(program: Command): void {
   mail
     .command("sync")
     .description(
-      "Fetch new mail into the database (nothing changes in the mailbox) → {new, last_synced_at}. " +
+      "Store new mail that is about an application (nothing changes in the mailbox) → {new, ignored, last_synced_at}; " +
+        "of ignored mail only the number is known. " +
         "Exit 2 with a MAIL_* code on failure: the run must not start (RULES §8).",
     )
     .argument("<profile>", "profile name")
-    .option("--since <date>", "also re-read mail since this day (YYYY-MM-DD); stored mail is skipped")
+    .option("--since <date>", "also look through mail since this day (YYYY-MM-DD); stored mail is skipped")
     .action((profile: string, opts: { since?: string }) =>
       mailAction(async () => {
         printJson(await syncMailbox(profile, opts.since === undefined ? {} : { since: parseDay(opts.since) }));

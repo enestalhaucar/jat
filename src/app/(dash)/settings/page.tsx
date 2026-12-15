@@ -1,7 +1,10 @@
 import { getProfileContext } from "@/app/current-profile";
+import { MailCard } from "@/app/(dash)/settings/MailCard";
 import { SettingsForm, type FieldProblem } from "@/app/(dash)/settings/SettingsForm";
 import { REQUIRED_FIELDS, checkProfileFields, type PreflightIssue } from "@/core/profile/preflight";
 import { SITE_KEYS } from "@/core/profile/schema";
+import { loadMailCard } from "@/io/dashboard/mail-settings";
+import { getDb } from "@/io/db/client";
 import { loadProfile, formatIssueLines } from "@/io/profile/load";
 import { readRawFiles, toFormValues } from "@/io/profile/settings-form";
 
@@ -54,8 +57,11 @@ export default async function SettingsPage() {
         </section>
       )}
 
+      <MailCard key={`mail-${current}`} view={loadMailCard(getDb(), current)} />
+
       {loaded.ok ? (
         <SettingsForm
+          email={loaded.data.profile.email}
           initial={toFormValues(loaded.data.profile, loaded.data.answers)}
           problems={problems}
           required={required}

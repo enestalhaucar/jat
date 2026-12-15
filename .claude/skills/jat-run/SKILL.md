@@ -157,6 +157,7 @@ Başvurulanlar
 Atlanma nedenleri: istenen deneyim fazla 6, çalışma izni yok 4, tekrar 3, başvuru sayfası kriterlere uymuyor 1
 Siteler: indeed CAPTCHA yüzünden kapandı (bugün) · workday el kitabı yok
 Mail: 1 mülakat daveti (Gamma), 2 red
+Diğer adresle yapılan: Epsilon (Indeed, ayse@example.com). Cevaplar o adrese gider; yönlendirme yoksa JAT görmez
 ```
 
 - Boş bölümü yazma. Deneme modunda "Başvurulan" yerine "Denenen (gönderilmedi)" yaz (`counts.dry`).

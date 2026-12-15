@@ -78,7 +78,7 @@ export async function syncNow(profile: string, opts: SyncNowOptions = {}): Promi
       ok: true,
       message:
         res.new === 0
-          ? "Yeni mail yok."
+          ? "Başvurularla ilgili yeni mail yok."
           : `${res.new} yeni mail çekildi. Sınıflaması için Claude Code'da /jat-mail ${profile} çalıştır.`,
     };
   } catch (err) {

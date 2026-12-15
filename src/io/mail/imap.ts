@@ -3,23 +3,30 @@ import type { ImapFlowOptions } from "imapflow";
 import { findTextParts, mailText, type MimeNode, tidy } from "@/core/mail/text";
 import { sweepSilent } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
-import { type Db, getEmailByMessageId, getMailSync, type NewEmail, saveSyncedEmails, upsertMailSync } from "@/io/db/repo";
+import { type Db, getEmailByMessageId, getMailSync, kvSet, type NewEmail, saveSyncedEmails, tx, upsertMailSync } from "@/io/db/repo";
+import { type MailApplication, matchableApplications } from "@/io/mail/applications";
 import { type MailConfig, readMailConfig } from "@/io/mail/env";
 import { isConnectionCode, MailError, type MailConnectionCode, toMailError } from "@/io/mail/errors";
+import { accountKey, isRelevant, loadScan, removeIrrelevantMail, saveScan, scanState, unscannedApps } from "@/io/mail/scan";
+import { existingProfileDir } from "@/io/profile/names";
 
 /**
- * The job mailbox, strictly read-only (RULES §12.3): the folder is opened with EXAMINE and bodies are
- * fetched with BODY.PEEK (imapflow always peeks), so no flag changes, nothing moves, nothing is sent.
- * ImapClientLike lists every library call JAT may make; there is no writing call in it.
+ * The application mailbox, strictly read-only (RULES §12.3): the folder is opened with EXAMINE and
+ * bodies are fetched with BODY.PEEK (imapflow always peeks), so no flag changes, nothing moves,
+ * nothing is sent. ImapClientLike lists every library call JAT may make; there is no writing call in it.
+ *
+ * It may be the owner's personal inbox: envelopes are read first, and only mail about a known
+ * application (core/mail/relevance.ts) has its body fetched and is stored. Of the rest nothing is
+ * kept, only how many there were.
  */
 
 /** One folder for now; more folders need a cursor each (mail_sync has one per profile). */
 export const MAIL_FOLDER = "INBOX";
-/** First sync, and after a UIDVALIDITY change. */
-export const FIRST_SYNC_DAYS = 60;
+/** The sync never looks further back than this on its own, however old an application is. */
+export const MAX_LOOKBACK_DAYS = 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const BATCH_SIZE = 50;
+const BATCH_SIZE = 200;
 const MAX_PART_BYTES = 512 * 1024;
 const LOGOUT_TIMEOUT_MS = 3000;
 
@@ -41,7 +48,10 @@ export interface FetchedMessage {
   bodyStructure?: MimeNode | undefined;
 }
 
-export const FETCH_QUERY = { uid: true, envelope: true, internalDate: true, size: true, bodyStructure: true } as const;
+/** Sender, subject, dates, Message-ID: all that is asked about a mail before it is found relevant. */
+export const ENVELOPE_QUERY = { uid: true, envelope: true, internalDate: true, size: true } as const;
+export const STRUCTURE_QUERY = { uid: true, bodyStructure: true } as const;
+export type FetchQuery = typeof ENVELOPE_QUERY | typeof STRUCTURE_QUERY;
 
 /** The subset of ImapFlow in use; tests pass a fake. */
 export interface ImapClientLike {
@@ -51,7 +61,7 @@ export interface ImapClientLike {
   connect(): Promise<void>;
   mailboxOpen(path: string, options: { readOnly: true }): Promise<{ uidValidity: bigint; uidNext?: number }>;
   search(query: { since: Date } | { uid: string }, options: { uid: true }): Promise<number[] | false | undefined>;
-  fetchAll(range: string, query: typeof FETCH_QUERY, options: { uid: true }): Promise<FetchedMessage[]>;
+  fetchAll(range: string, query: FetchQuery, options: { uid: true }): Promise<FetchedMessage[]>;
   download(
     range: string,
     part: string,
@@ -115,6 +125,8 @@ interface OpenMailbox {
   client: ImapClientLike;
   uidvalidity: number;
   uidNext: number | null;
+  /** Whose mailbox this is (hash). */
+  account: string;
 }
 
 async function withMailbox<T>(profile: string, factory: ImapClientFactory, fn: (box: OpenMailbox) => Promise<T>): Promise<T> {
@@ -127,7 +139,7 @@ async function withMailbox<T>(profile: string, factory: ImapClientFactory, fn: (
     const box = await imap(() => client.mailboxOpen(MAIL_FOLDER, { readOnly: true }));
     const uidvalidity = Number(box.uidValidity);
     if (!Number.isSafeInteger(uidvalidity)) throw new MailError("MAIL_CONNECT_FAILED", "the server sent no UIDVALIDITY");
-    return await fn({ client, uidvalidity, uidNext: box.uidNext ?? null });
+    return await fn({ client, uidvalidity, uidNext: box.uidNext ?? null, account: accountKey(config) });
   } finally {
     await disconnect(client);
   }
@@ -213,7 +225,7 @@ async function readText(client: ImapClientLike, m: FetchedMessage): Promise<stri
 }
 
 export interface SyncOptions extends MailIoOptions {
-  /** Also (re)read mail since this day; stored mail is skipped. Default: only what is new. */
+  /** Also look through mail since this day; stored mail is skipped. Default: only what is new. */
   since?: Date;
   now?: Date;
   db?: Db;
@@ -221,7 +233,11 @@ export interface SyncOptions extends MailIoOptions {
 
 export interface SyncResult {
   new: number;
+  /** Mail that is about no application. Nothing about it is stored. */
+  ignored: number;
   last_synced_at: string;
+  /** Mail an older version had stored although it is about no application; only after an upgrade. */
+  removed?: number;
 }
 
 async function searchUids(client: ImapClientLike, query: { since: Date } | { uid: string }): Promise<number[]> {
@@ -231,40 +247,64 @@ async function searchUids(client: ImapClientLike, query: { since: Date } | { uid
   return uids;
 }
 
+/** The day to look back to for applications whose mail was never looked for, or null. */
+function lookbackFor(apps: readonly MailApplication[], now: Date): Date | null {
+  if (apps.length === 0) return null;
+  const oldest = Math.min(...apps.map((a) => Date.parse(a.relevance.since)));
+  // IMAP compares whole days in the server's time zone: one day more.
+  return new Date(Math.max(oldest - DAY_MS, now.getTime() - MAX_LOOKBACK_DAYS * DAY_MS));
+}
+
+function earlier(a: Date | null | undefined, b: Date | null | undefined): Date | null {
+  if (a && b) return a < b ? a : b;
+  return a ?? b ?? null;
+}
+
 /**
- * Fetches new mail into the emails table. The cursor moves batch by batch, in ascending UID order
- * and in the same transaction as the mails, so an interrupted sync continues where it stopped.
+ * Stores the new mail that is about an application. The cursor moves batch by batch, in ascending
+ * UID order and in the same transaction as the mails. An application the last complete sync did not
+ * know has the envelopes since it was sent looked through once, wherever the cursor is. A sync that
+ * was interrupted repeats that; message_id keeps stored mail from coming in twice.
  */
 export async function syncMailbox(profile: string, opts: SyncOptions = {}): Promise<SyncResult> {
+  existingProfileDir(profile);
   const now = opts.now ?? new Date();
   const db = opts.db ?? getDb();
   const before = getMailSync(db, profile);
+  const removed = removeIrrelevantMail(db, profile, now);
   try {
-    const count = await withMailbox(profile, opts.createClient ?? createImapClient, async ({ client, uidvalidity, uidNext }) => {
-      // UIDs of another UIDVALIDITY mean nothing; message_id keeps stored mail from coming in twice.
-      const cursor = before?.uidvalidity === uidvalidity ? before.lastUid : null;
-      const since = opts.since ?? (cursor === null ? new Date(now.getTime() - FIRST_SYNC_DAYS * DAY_MS) : null);
+    const count = await withMailbox(profile, opts.createClient ?? createImapClient, async (box) => {
+      const { client, uidvalidity, uidNext } = box;
+      const apps = matchableApplications(db, profile);
+      const scan = loadScan(db, profile);
+      const state = scanState(box.account, apps);
+      // UIDs of another account or UIDVALIDITY mean nothing; 0 says the mailbox was never read.
+      const cursor = (scan?.account === state.account && before?.uidvalidity === uidvalidity && before.lastUid) || null;
+      const since = earlier(lookbackFor(cursor === null ? apps : unscannedApps(apps, state, scan), now), opts.since);
 
       const found = new Set<number>();
-      if (since) for (const uid of await searchUids(client, { since })) found.add(uid);
-      if (cursor !== null) {
-        // "n:*" also returns the newest mail when nothing is newer than n
-        for (const uid of await searchUids(client, { uid: `${cursor + 1}:*` })) if (uid > cursor) found.add(uid);
+      // Without an application no mail can be relevant: not even the envelopes are read.
+      if (apps.length > 0) {
+        if (since) for (const uid of await searchUids(client, { since })) found.add(uid);
+        if (cursor !== null) {
+          // "n:*" also returns the newest mail when nothing is newer than n
+          for (const uid of await searchUids(client, { uid: `${cursor + 1}:*` })) if (uid > cursor) found.add(uid);
+        }
       }
       const uids = [...found].sort((a, b) => a - b);
 
       let inserted = 0;
+      let ignored = 0;
       const save = (emails: NewEmail[], lastUid: number) => {
         inserted += saveSyncedEmails(db, profile, { emails, uidvalidity, lastUid: Math.max(cursor ?? 0, lastUid), now }).inserted.length;
       };
       for (let i = 0; i < uids.length; i += BATCH_SIZE) {
         const batch = uids.slice(i, i + BATCH_SIZE);
-        const messages = await imap(() => client.fetchAll(batch.join(","), FETCH_QUERY, { uid: true }));
-        const emails: NewEmail[] = [];
-        for (const m of messages.sort((a, b) => a.uid - b.uid)) {
+        const relevant: NewEmail[] = [];
+        for (const m of await imap(() => client.fetchAll(batch.join(","), ENVELOPE_QUERY, { uid: true }))) {
           const messageId = messageIdOf(m);
           if (getEmailByMessageId(db, profile, messageId)) continue;
-          emails.push({
+          const mail = {
             profile,
             uid: m.uid,
             uidvalidity,
@@ -272,17 +312,21 @@ export async function syncMailbox(profile: string, opts: SyncOptions = {}): Prom
             ...senderOf(m),
             subject: oneLine(m.envelope?.subject),
             receivedAt: toDate(m.internalDate) ?? toDate(m.envelope?.date) ?? now,
-            text: await readText(client, m),
-          });
+          };
+          if (isRelevant(mail, apps)) relevant.push(mail);
+          else ignored++;
         }
-        save(emails, batch.at(-1)!);
+        save(await withText(client, relevant), batch.at(-1)!);
       }
-      // Everything below uidNext existed when the folder was opened, so the search covered it.
-      save([], Math.max(uids.at(-1) ?? 0, (uidNext ?? 1) - 1));
-      return inserted;
+      tx(db, () => {
+        // Everything below uidNext existed when the folder was opened, so the search covered it.
+        save([], Math.max(uids.at(-1) ?? 0, (uidNext ?? 1) - 1));
+        saveScan(db, profile, state, now);
+      });
+      return { new: inserted, ignored };
     });
     sweepSilent(db, profile, now); // RULES §11: at every mail sync, not only at run start
-    return { new: count, last_synced_at: now.toISOString() };
+    return { ...count, last_synced_at: now.toISOString(), ...(removed > 0 ? { removed } : {}) };
   } catch (err) {
     if (err instanceof MailError && isConnectionCode(err.code)) {
       // A partly saved sync did not finish: keep the previous success time next to the error.
@@ -295,16 +339,36 @@ export async function syncMailbox(profile: string, opts: SyncOptions = {}): Prom
   }
 }
 
+/** Downloads the bodies: called only with mail that was found relevant. */
+async function withText(client: ImapClientLike, mails: NewEmail[]): Promise<NewEmail[]> {
+  if (mails.length === 0) return [];
+  const range = mails.map((m) => m.uid).join(",");
+  const structures = new Map((await imap(() => client.fetchAll(range, STRUCTURE_QUERY, { uid: true }))).map((m) => [m.uid, m]));
+  const out: NewEmail[] = [];
+  for (const mail of mails.sort((a, b) => a.uid! - b.uid!)) {
+    const structure = structures.get(mail.uid!);
+    out.push({ ...mail, text: structure ? await readText(client, structure) : "" });
+  }
+  return out;
+}
+
+/** Result of the last `testAndRecord`, with its time (mail_sync keeps only the last success). */
+export const MAIL_TEST_KV_KEY = "mail_test";
+
+export interface StoredMailTest {
+  ok: boolean;
+  at: string;
+}
+
 /** testConnection + the result in mail_sync, for `jat mail test` and the dashboard. */
 export async function testAndRecord(
   profile: string,
   opts: MailIoOptions & { db?: Db; now?: Date } = {},
 ): Promise<MailTestResult> {
   const result = await testConnection(profile, opts);
-  upsertMailSync(
-    opts.db ?? getDb(),
-    profile,
-    result.ok ? { lastTestOkAt: opts.now ?? new Date(), lastError: null } : { lastError: result.code },
-  );
+  const db = opts.db ?? getDb();
+  const now = opts.now ?? new Date();
+  upsertMailSync(db, profile, result.ok ? { lastTestOkAt: now, lastError: null } : { lastError: result.code });
+  kvSet(db, profile, MAIL_TEST_KV_KEY, { ok: result.ok, at: now.toISOString() } satisfies StoredMailTest, now);
   return result;
 }

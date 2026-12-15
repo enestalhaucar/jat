@@ -16,7 +16,7 @@ Ortak kurallar: [common.md](../jat-run/references/common.md). Bu komut başvuru 
 pnpm -s jat preflight <profil>
 ```
 
-Kırmızıysa önce `problems`'ı çöz: eksik alanı sor, `profile set` ile yaz (adımlar: [jat-setup](../jat-setup/SKILL.md) §4). `.env` sorunlarını profil sahibi kendisi düzeltir.
+Kırmızıysa önce `problems`'ı çöz: eksik alanı sor, `profile set` ile yaz (adımlar: [jat-setup](../jat-setup/SKILL.md) §4). `MAIL_` ile başlayan sorunları profil sahibi dashboard > Ayarlar > "Başvuru e-postası" kartından kendisi düzeltir.
 
 ## 2. Takılanlar
 

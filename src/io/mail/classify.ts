@@ -1,6 +1,4 @@
 import {
-  acceptsMail,
-  type ApplicationForMatch,
   checkMatch,
   type MailCandidate,
   type MailTarget,
@@ -11,13 +9,12 @@ import {
 import { snippet } from "@/core/mail/text";
 import { CONFIDENCE_VALUE, type MailConfidence, type MailPlan, planMail } from "@/core/mail/transitions";
 import type { TransitionNote } from "@/core/status";
-import { APPLICATION_STATUSES, type ApplicationStatus, MAIL_CLASS_LABELS, type MailClass } from "@/core/status-values";
+import { type ApplicationStatus, MAIL_CLASS_LABELS, type MailClass } from "@/core/status-values";
 import { closeBlockedItems } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
 import {
   appendApplicationNote,
   type Application,
-  applicationsByStatus,
   classifyEmail,
   type Db,
   type Email,
@@ -27,12 +24,12 @@ import {
   linkEmail,
   listEmails,
   listStatusEvents,
-  num,
   recordStatusChange,
   StaleWriteError,
   tx,
   updateApplication,
 } from "@/io/db/repo";
+import { matchableApplications, SENT_STATUSES } from "@/io/mail/applications";
 import { MailError } from "@/io/mail/errors";
 import { addJob, removeJob } from "@/io/profile/edit";
 import { existingProfileDir } from "@/io/profile/names";
@@ -72,35 +69,9 @@ function lastSubmitAttempt(db: Db, profile: string, applicationId: number): Date
   return event ? new Date(event.createdAt) : null;
 }
 
-/** Pressed by the agent (`applying`) or sent by the owner (`applied`): the company may answer. */
-const SENT_STATUSES: readonly ApplicationStatus[] = ["applying", "applied"];
-
 function mailTarget(db: Db, profile: string, app: Application): MailTarget {
   const submitAttempted = listStatusEvents(db, profile, app.id).some((e) => SENT_STATUSES.includes(e.toStatus));
   return { status: app.status, statusReason: app.statusReason, submitAttempted };
-}
-
-/** Every application a mail of this profile may belong to. */
-function matchableApplications(db: Db, profile: string): ApplicationForMatch[] {
-  const attempted = new Set(
-    db
-      .prepare("SELECT DISTINCT application_id AS id FROM status_events WHERE profile = ? AND to_status IN (?, ?)")
-      .all(profile, ...SENT_STATUSES)
-      .map((r) => num(r, "id")),
-  );
-  return applicationsByStatus(db, profile, APPLICATION_STATUSES)
-    .filter((app) => acceptsMail({ status: app.status, statusReason: app.statusReason, submitAttempted: attempted.has(app.id) }))
-    .map((app) => {
-      const job = getJob(db, profile, app.jobId)!;
-      return {
-        applicationId: app.id,
-        company: job.company,
-        title: job.title,
-        applyUrl: job.applyUrl,
-        submittedAt: app.submittedAt,
-        createdAt: app.createdAt,
-      };
-    });
 }
 
 /** Unclassified mail, oldest first, with likely applications. Never the full body. */

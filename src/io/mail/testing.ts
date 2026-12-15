@@ -4,7 +4,7 @@ import path from "node:path";
 import { jobKeys } from "@/core/rules/dedupe";
 import type { ApplicationStatus } from "@/core/status-values";
 import { type Application, type Db, insertApplication, insertEmail, insertJob, type Job } from "@/io/db/repo";
-import type { FetchedMessage, ImapClientFactory, ImapClientLike } from "@/io/mail/imap";
+import type { FetchedMessage, FetchQuery, ImapClientFactory, ImapClientLike } from "@/io/mail/imap";
 
 /** Unique enough that finding it anywhere in an output proves a leak. */
 export const TEST_PASSWORD = "zq7-Sup3rSecret-appPass";
@@ -45,7 +45,7 @@ export interface FakeMailbox {
 
 export interface FakeImap {
   factory: ImapClientFactory;
-  /** Every method call in order: "mailboxOpen {…}". */
+  /** Every method call in order: "mailboxOpen {…}". fetchAll names the requested fields. */
   calls: string[];
   /** Method names JAT must never use (flags, move, delete, append, …); anything not in the fake. */
   forbidden: string[];
@@ -91,11 +91,11 @@ export function fakeImap(box: FakeMailbox): FakeImap {
         // like a real server, "n:*" always includes the newest mail
         return uids.filter((uid, i) => uid >= from || i === uids.length - 1);
       },
-      async fetchAll(range) {
-        calls.push(`fetchAll ${range}`);
+      async fetchAll(range, query) {
+        calls.push(`fetchAll ${range} ${Object.keys(query).join(",")}`);
         if (fetches++ >= (box.fetchesBeforeFailure ?? 0)) failIf("fetchAll");
         const wanted = new Set(range.split(",").map(Number));
-        return box.mails.filter((m) => wanted.has(m.uid)).map(toMessage);
+        return box.mails.filter((m) => wanted.has(m.uid)).map((m) => pick(toMessage(m), query));
       },
       async download(range, part, options) {
         calls.push(`download ${range} ${part} ${JSON.stringify(options)}`);
@@ -128,6 +128,11 @@ export function fakeImap(box: FakeMailbox): FakeImap {
 
 function dateOf(m: FakeMail): Date {
   return m.date ?? new Date("2026-12-10T09:00:00.000Z");
+}
+
+/** Only what was asked for, like a real server. */
+function pick(m: FetchedMessage, query: FetchQuery): FetchedMessage {
+  return Object.fromEntries(Object.entries(m).filter(([key]) => key in query)) as unknown as FetchedMessage;
 }
 
 function toMessage(m: FakeMail): FetchedMessage {

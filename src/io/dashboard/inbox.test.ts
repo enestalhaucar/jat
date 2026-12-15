@@ -143,21 +143,22 @@ describe("linkMailByOwner", () => {
 describe("syncNow", () => {
   it("fetches new mail, reports the count, classifies nothing", async () => {
     writeEnv(tp.dir());
-    const imap = fakeImap({ uidValidity: 9n, mails: [{ uid: 1, subject: "Hello", plain: "Hi there" }, { uid: 2, plain: "Second" }] });
+    seedApplication(t.db, P, { company: "Acme", title: "Engineer", status: "applied" });
+    const imap = fakeImap({ uidValidity: 9n, mails: [{ uid: 1, subject: "Hello", plain: "Hi there" }, { uid: 2, plain: "Second" }, { uid: 3, from: { address: "friend@gmail.com" } }] });
     const res = await syncNow(P, { db: t.db, now: NOW, createClient: imap.factory });
     expect(res).toEqual({ ok: true, message: expect.stringContaining("2 yeni mail") });
-    expect(listInbox(t.db, P, { tab: "siniflanmamis" }).total).toBe(3);
+    expect(listInbox(t.db, P, { tab: "siniflanmamis" }).rows.map((r) => r.subject).sort()).toEqual(["Hello", "Mail 2", "Online değerlendirme daveti"]);
     expect(imap.forbidden).toEqual([]);
     expect(loadMailSyncView(t.db, P).lastError).toBeNull();
     const again = await syncNow(P, { db: t.db, now: NOW, createClient: imap.factory });
-    expect(again).toEqual({ ok: true, message: "Yeni mail yok." });
+    expect(again).toEqual({ ok: true, message: "Başvurularla ilgili yeni mail yok." });
   });
 
-  it("MAIL_NOT_CONFIGURED explains the .env setup and stores the error for the strip", async () => {
+  it("MAIL_NOT_CONFIGURED points to the settings card and stores the error for the strip", async () => {
     const res = await syncNow(P, { db: t.db, now: NOW, createClient: fakeImap({ uidValidity: 1n, mails: [] }).factory });
     expect(res.ok).toBe(false);
-    expect(!res.ok && res.error).toContain(".env");
-    expect(loadMailSyncView(t.db, P).lastError).toContain(".env");
+    expect(!res.ok && res.error).toContain("Ayarlar > Başvuru e-postası");
+    expect(loadMailSyncView(t.db, P).lastError).toContain("Ayarlar > Başvuru e-postası");
   });
 
   it("auth and connection failures: Turkish text, no secret anywhere", async () => {

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 
 /**
@@ -9,6 +10,7 @@ import path from "node:path";
  * JAT_DATA_DIR  database and application records (default: <root>/data)
  * JAT_DB        SQLite file (default: <data>/jat.db)
  * JAT_PROFILES_DIR  profile folders (default: <root>/profiles)
+ * JAT_CONFIG_DIR  mailbox passwords, outside the repo (default: ~/.config/jat)
  */
 
 const PACKAGE_NAME = "jat";
@@ -54,6 +56,10 @@ export function profilesDir(): string {
 
 export function profileDir(name: string): string {
   return path.join(profilesDir(), name);
+}
+
+export function configDir(): string {
+  return fromEnv("JAT_CONFIG_DIR") ?? path.join(homedir(), ".config", "jat");
 }
 
 export function migrationsDir(): string {

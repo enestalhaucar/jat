@@ -10,7 +10,7 @@ import {
   type RawFile,
   type RawProfileFiles,
 } from "@/core/profile/preflight";
-import { APPLY_LANGUAGES, REMOTE_MODES, SITE_KEYS, type Answers, type Profile } from "@/core/profile/schema";
+import { APPLY_LANGUAGES, REMOTE_MODES, SITE_KEYS, isEmailAddress, type Answers, type Profile } from "@/core/profile/schema";
 import { getDb } from "@/io/db/client";
 import { kvDelete, kvGet, kvSet, type Db } from "@/io/db/repo";
 import { addJob, addToStringList, foldText, parsePath, removeFromStringList, removeJob, setAtPath } from "@/io/profile/edit";
@@ -28,7 +28,7 @@ import { updateProfileFile } from "@/io/profile/save";
 
 export type FormValues = Record<string, string[]>;
 
-type Kind = "text" | "optional" | "list" | "countries" | "number" | "int" | "bool" | "enum" | "multi";
+type Kind = "text" | "optional" | "list" | "emails" | "countries" | "number" | "int" | "bool" | "enum" | "multi";
 
 interface FieldSpec {
   name: string;
@@ -42,7 +42,8 @@ const ANSWERS_PREFIX = "answers.";
 
 export const PROFILE_FIELDS: readonly FieldSpec[] = [
   { name: "name", kind: "text", label: "Ad soyad" },
-  { name: "email", kind: "text", label: "Başvuru e-postası" },
+  // `email` is not here: the mailbox card saves it together with the mailbox it belongs to.
+  { name: "email_aliases", kind: "emails", label: "Diğer e-posta adreslerin" },
   { name: "phone", kind: "text", label: "Telefon" },
   { name: "city", kind: "text", label: "Şehir" },
   { name: "linkedin", kind: "optional", label: "LinkedIn" },
@@ -158,6 +159,16 @@ export function parseSettingsForm(fd: FormData): ParsedSettings {
       case "list":
         value = parseList(first);
         break;
+      case "emails": {
+        const list = parseList(first).map((a) => a.toLowerCase());
+        const bad = list.find((a) => !isEmailAddress(a));
+        if (bad) {
+          errors[spec.name] = `"${bad}" bir e-posta adresi değil`;
+          continue;
+        }
+        value = list;
+        break;
+      }
       case "countries": {
         const list = parseList(first).map((c) => c.toUpperCase());
         const bad = list.find((c) => !/^[A-Z]{2}$/.test(c));
@@ -225,6 +236,7 @@ export function toFormValues(profile: Profile, answers: Answers): FormValues {
     const v = isAnswer ? getAt(answers, spec.name.slice(ANSWERS_PREFIX.length)) : getAt(profile, spec.name);
     switch (spec.kind) {
       case "list":
+      case "emails":
       case "countries":
         out[spec.name] = [Array.isArray(v) ? v.join("\n") : ""];
         break;
@@ -249,7 +261,8 @@ function applyUpdates(doc: Document, updates: Update[]): void {
   for (const { path, value } of updates) {
     const now = getAt(current, path);
     if (isDeepStrictEqual(now, value)) continue;
-    if (value === "" && (now === null || now === undefined)) continue; // empty optional stays as it is
+    const empty = value === "" || (Array.isArray(value) && value.length === 0);
+    if (empty && (now === null || now === undefined)) continue; // an empty optional stays as it is
     setAtPath(doc, parsePath(path), value);
   }
 }
