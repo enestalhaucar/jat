@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { markDryDone } from "@/cli/commands/app";
+import { markDryDone, prepareApp } from "@/cli/commands/app";
 import { type CliFixture, cliFixture, minutes, NOW, P } from "@/cli/testing";
 import { resolveUncertainSubmit, setStatus } from "@/io/dashboard/application-actions";
 import { approveQueued } from "@/io/dashboard/queue-actions";
+import { listBlockedItems } from "@/io/db/repo";
 
 /** A queue approval covers one submit (RULES §8). */
 
@@ -60,5 +61,57 @@ describe("an approval is used once", () => {
     markDryDone(fx.db, P, { appId, runId: dry.run_id, now: minutes(5) });
     const real = fx.start("real", { now: minutes(10), force: true });
     expect(real.approved_queue.map((a) => a.application_id)).toEqual([appId]);
+  });
+});
+
+describe("what was in the queue once is sent only with a new approval", () => {
+  const code = (c: string) => expect.objectContaining({ code: c });
+  const resolveAll = () => {
+    for (const item of listBlockedItems(fx.db, P)) fx.resolve(item.id, "retry");
+  };
+
+  /** Nothing the agent can do sends it; one approval does. */
+  function expectNeedsApproval(appId: number) {
+    expect(fx.app(appId)).toMatchObject({ status: "queued", queueApprovedBy: null });
+    const next = fx.start("real", { now: minutes(40), force: true });
+    expect([...next.resume, ...next.approved_queue]).toEqual([]);
+    expect(() => prepareApp(fx.db, P, fx.data(), { appId, runId: next.run_id, now: minutes(41) })).toThrow(code("QUEUE_NOT_APPROVED"));
+    expect(() => fx.applying(appId, next.run_id, { now: minutes(42) })).toThrow(code("QUEUE_NOT_APPROVED"));
+    approveQueued(fx.db, P, appId, { now: minutes(43) });
+    expect(fx.applying(appId, next.run_id, { now: minutes(44) })).toMatchObject({ status: "applying" });
+  }
+
+  it("a refused second press does not erase the first one, which is still uncertain", async () => {
+    const { run, appId } = fx.pressed();
+    fx.stop(appId, "OTHER_STOP");
+    await resolveUncertainSubmit(fx.db, P, appId, "queued", { now: minutes(9) });
+    approveQueued(fx.db, P, appId, { now: minutes(10) });
+    fx.applying(appId, run.run_id, { now: minutes(15) });
+    expect(fx.stop(appId, "QUESTION_NOT_IN_BANK", "Shift work?", { now: minutes(16), submitRejected: true })).toMatchObject({ status: "blocked" });
+    resolveAll();
+    expectNeedsApproval(appId);
+  });
+
+  it("an auto job that went to the queue for a CAPTCHA and then stopped on a question", () => {
+    const run = fx.start("real");
+    const appId = fx.posting();
+    fx.ready(appId, run.run_id);
+    expect(fx.stop(appId, "CAPTCHA")).toMatchObject({ status: "queued" });
+    approveQueued(fx.db, P, appId, { now: minutes(8) });
+    expect(fx.stop(appId, "QUESTION_NOT_IN_BANK", "Shift work?", { now: minutes(9) })).toMatchObject({ status: "blocked" });
+    resolveAll();
+    expectNeedsApproval(appId);
+  });
+
+  it("a press the site refused on a queue item", () => {
+    const run = fx.start("real");
+    const appId = fx.posting();
+    fx.ready(appId, run.run_id);
+    fx.stop(appId, "CAPTCHA");
+    approveQueued(fx.db, P, appId, { now: minutes(8) });
+    fx.applying(appId, run.run_id, { now: minutes(9) });
+    fx.stop(appId, "QUESTION_NOT_IN_BANK", "Shift work?", { now: minutes(10), submitRejected: true });
+    resolveAll();
+    expectNeedsApproval(appId);
   });
 });

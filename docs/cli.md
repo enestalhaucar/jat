@@ -502,7 +502,7 @@ pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Do yo
 
 **Gönder'e basıldıktan sonra** (`başvuruluyor`): başvuru gitmiş olabilir. Neden ne olursa olsun (CAPTCHA ve test dahil) durum `takıldı (UNCERTAIN_SUBMIT)` olur, `AWAITING_CODE` ise `takıldı (AWAITING_CODE)`. Bu ikisini ajan çözemez, tekrar deneyemez, atlayamaz (`USER_DECISION_REQUIRED`); "başvurunuz alındı" maili veya profil sahibinin dashboard kararı çözer.
 
-Tek istisna `--submit-rejected`: form hâlâ açık ve hangi alanın hatalı olduğunu yazıyor, yani hiçbir şey gönderilmedi. Hata metni `--text`'e yazılır, durum geçmişine `submit_rejected:true` kaydedilir ve yukarıdaki normal tablo uygulanır. Yalnızca `başvuruluyor`dan, yalnızca durma nedenleriyle verilir (`NOT_APPLYING`, `INVALID_VALUE`).
+Tek istisna `--submit-rejected`: form hâlâ açık ve hangi alanın hatalı olduğunu yazıyor, yani hiçbir şey gönderilmedi. Hata metni `--text`'e yazılır, durum geçmişine `submit_rejected:true` kaydedilir ve yukarıdaki normal tablo uygulanır. Yalnızca `başvuruluyor`dan, yalnızca durma nedenleriyle verilir (`NOT_APPLYING`, `INVALID_VALUE`). Yalnızca son basışı geri alır: daha önceki belirsiz bir gönderim belirsiz kalır.
 
 ```
 pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Shift work?" --submit-rejected
@@ -518,7 +518,7 @@ pnpm -s jat blocked list enes --open
 
 ### `blocked resolve <profil> --item <id> --to retry|queued|skipped [--answer "<metin>"]`
 
-Profil sahibi sohbette cevap verince çağrılır. `retry`: neden çözüldü; kararı `auto` olan ilan `puanlandı`ya döner ve sonraki çalıştırmada `resume`'da gelir, diğerleri kuyruğa döner. Soru kayıtlarında `--answer` cevabı `answers.yaml`'a da yazar (`answer_saved`: `added` | `updated` | `unchanged`; yoksa `null`). Başvurunun birden çok açık kaydı varsa durum ancak **sonuncusu** çözülünce değişir (`open_items`); `skipped` hepsini kapatır.
+Profil sahibi sohbette cevap verince çağrılır. `retry`: neden çözüldü; kararı `auto` olan ve **hiç kuyruğa girmemiş** ilan `puanlandı`ya döner, sonraki çalıştırmada `resume`'da gelir. Diğerleri kuyruğa döner ve yeni onay ister: ilan bir kez kuyruğa girdiyse (CAPTCHA yüzünden bile) kararı `auto` olsa da onaysız gönderilmez. Soru kayıtlarında `--answer` cevabı `answers.yaml`'a da yazar (`answer_saved`: `added` | `updated` | `unchanged`; yoksa `null`). Başvurunun birden çok açık kaydı varsa durum ancak **sonuncusu** çözülünce değişir (`open_items`); `skipped` hepsini kapatır.
 
 Gönder'e basılmış bir başvuruda (`UNCERTAIN_SUBMIT`, `AWAITING_CODE` veya geçmişinde reddedildiği kaydedilmemiş bir `başvuruluyor`) her hedef `USER_DECISION_REQUIRED` verir. Profil sahibi onu dashboard'dan kuyruğa aldıysa `retry` bundan sonra hep kuyruğa döner: ikinci bir gönderim hiçbir zaman otomatik değildir.
 

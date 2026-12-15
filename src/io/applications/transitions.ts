@@ -7,6 +7,7 @@ import {
   transition,
   type TransitionEvent,
   type TransitionResult,
+  wasQueued,
 } from "@/core/status";
 import { type Mode, STOP_REASON_BLOCKED_TYPE, UNCERTAIN_SUBMIT } from "@/core/status-values";
 import {
@@ -29,7 +30,7 @@ import {
 
 /**
  * Status changes with their database side: reads what src/core/status.ts needs (latest decision,
- * queue approval, reason, earlier submit attempts), asks transition() and writes exactly what it
+ * queue approval, reason, earlier submits and queueing), asks transition() and writes exactly what it
  * returns. Used by the agent CLI and mail; the dashboard decides with checkTransition().
  */
 
@@ -56,11 +57,13 @@ export function checkTransition(
   event: TransitionEvent,
   ctx: { mode?: Mode } = {},
 ): TransitionResult {
+  const history = listStatusEvents(db, app.profile, app.id);
   return transition(app.status, event, {
     decision: latestEvaluation(db, profile, app.jobId)?.decision,
     queueApprovedBy: app.queueApprovedBy,
     statusReason: app.statusReason,
-    submitAttempt: submitAttempt(db, app),
+    submitAttempt: submitAttemptOf(history),
+    queuedBefore: wasQueued(history),
     mode: ctx.mode,
   });
 }

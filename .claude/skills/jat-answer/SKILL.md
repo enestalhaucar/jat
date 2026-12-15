@@ -38,7 +38,10 @@ Bu komut cevabı `answers.yaml`'a da kaydeder (`answer_saved`). `open_items` 0'd
 pnpm -s jat answers add <profil> --question '<genel soru>' --answer '<cevap>'
 ```
 
-Cevaptaki `status` `queued` ise ilan kuyruktan gelmiştir ve önceki onay durunca silinmiştir: gönderilmesi için profil sahibinin onu dashboard'dan yeniden onaylaması gerekir, söyle.
+Son kayıt da çözülünce cevaptaki `status`'a bak:
+
+- `scored`: ilan hiç kuyruğa girmemişti, sonraki `/jat-run` onu onay beklemeden dener.
+- `queued`: ilan daha önce herhangi bir nedenle kuyruğa girmişti (sınırda puan, CAPTCHA, test, dashboard'dan "Tekrar kuyruğa al"). Önceki onay başvuru durunca bitti: gönderilmesi için profil sahibinin onu dashboard'dan **yeniden onaylaması** gerekir, söyle.
 
 Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 
@@ -63,4 +66,4 @@ Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 
 ## 4. Kapanış
 
-Kaç soru cevaplandı, kaç başvuru tekrar denenecek (`status:"scored"`), ne hâlâ açık ve kimden bekliyor. Tekrar denemek için `/jat-run <profil>` öner, kendin başlatma.
+Kaç soru cevaplandı, kaç başvuru tekrar denenecek (`status:"scored"`), kaçı yeniden onay bekliyor (`status:"queued"`), ne hâlâ açık ve kimden bekliyor. Tekrar denemek için `/jat-run <profil>` öner, kendin başlatma.

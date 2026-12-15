@@ -31,6 +31,7 @@
  * application may have reached the company. Only two things say otherwise: the agent saw the site
  * refuse the form (`stop` with `submitRejected`, stored on the status event) or the owner decided.
  * ctx.submitAttempt carries that history, so no later event of the agent can lead back to a submit.
+ * ctx.queuedBefore does the same for the queue: what waited for an approval once always needs one.
  *
  * Terminal statuses (TERMINAL_STATUSES): skipped, suspicious, rejected, offer. No agent, mail or
  * system event leaves them; only the owner's dashboard corrections (`user_set`, and `mark_suspicious`
@@ -145,7 +146,7 @@ export type TransitionEvent =
       kind: "resolve_block";
       /**
        * `retry`: the cause is fixed (RULES §7, e.g. the missing answer is now in answers.yaml);
-       * → `scored` when ctx.decision is auto and no submit was ever pressed, else `queued`.
+       * → `scored` when the job is still automatic work (isAutomatic), else `queued`.
        * Never for OWNER_ONLY_REASONS or an open submit attempt.
        */
       to: "retry" | "queued" | "applied" | "skipped";
@@ -180,21 +181,45 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
  * What the history says about the submit button:
  *  - "open": it was pressed and nobody knows the application was not sent;
  *  - "requeued": it was pressed, then the owner put the job back into the queue;
- *  - null: never pressed, or the site refused the form the last time it was.
+ *  - null: never pressed, or the site refused the form every time.
+ * A refusal takes back only the press it answers: an earlier one may still have gone through.
  */
 export type SubmitAttempt = "open" | "requeued" | null;
 
+/** The parts of a stored status event the history questions below read. */
+export interface PastEvent {
+  toStatus: ApplicationStatus;
+  by: Actor;
+  submitRejected: boolean;
+}
+
 /** Reads SubmitAttempt from the status history, oldest event first. */
-export function submitAttemptOf(
-  events: readonly { toStatus: ApplicationStatus; by: Actor; submitRejected: boolean }[],
-): SubmitAttempt {
+export function submitAttemptOf(events: readonly PastEvent[]): SubmitAttempt {
   let attempt: SubmitAttempt = null;
+  let beforePress: SubmitAttempt = null;
   for (const e of events) {
-    if (e.toStatus === "applying") attempt = "open";
-    else if (e.submitRejected) attempt = null;
+    if (e.toStatus === "applying") {
+      beforePress = attempt;
+      attempt = "open";
+    } else if (e.submitRejected) attempt = beforePress;
     else if (attempt === "open" && e.toStatus === "queued" && e.by === "user") attempt = "requeued";
   }
   return attempt;
+}
+
+/** The last press of the submit button that the site did not visibly refuse. */
+export function lastSubmitOf<E extends PastEvent>(events: readonly E[]): E | undefined {
+  const presses: E[] = [];
+  for (const e of events) {
+    if (e.toStatus === "applying") presses.push(e);
+    else if (e.submitRejected) presses.pop();
+  }
+  return presses.at(-1);
+}
+
+/** Whether the job ever waited for the owner's approval; from then on only an approval sends it. */
+export function wasQueued(events: readonly PastEvent[]): boolean {
+  return events.some((e) => e.toStatus === "queued");
 }
 
 /** What the caller knows about the row besides its status. Only the fields an event needs are read. */
@@ -209,6 +234,8 @@ export interface TransitionContext {
   statusReason?: string | null;
   /** Whether a submit was pressed before (submitAttemptOf). Missing means never. */
   submitAttempt?: SubmitAttempt;
+  /** Whether the row was ever in `queued` (wasQueued). Missing means never. */
+  queuedBefore?: boolean;
   /** Last movement of the application (last status change or matched mail). For `sweep_silent`. */
   lastMovementAt?: Date;
 }
@@ -404,10 +431,18 @@ export function needsOwnerDecision(ctx: Pick<TransitionContext, "statusReason" |
 }
 
 /**
+ * May this job be sent on the start command alone (RULES §8)? Not once a submit was pressed or the
+ * job was in the queue, for whatever reason: an approval covers one submit and ends at any stop, so
+ * the next one needs a new approval.
+ */
+function isAutomatic(ctx: TransitionContext): boolean {
+  return ctx.decision === "auto" && !ctx.submitAttempt && !ctx.queuedBefore;
+}
+
+/**
  * May the agent work on (fill, dry-run or submit) a row in `current`? null = yes.
- * scored needs an `auto` decision; queued needs the owner's approval; dry needs either, so a dry
- * run never launders an unapproved queue item into a real submit. Once a submit was pressed, only
- * the owner's approval leads to another one, whatever the decision was.
+ * scored needs to be automatic work; queued needs the owner's approval; dry needs either, so a dry
+ * run never launders an unapproved queue item into a real submit.
  */
 function workGate(current: ApplicationStatus, ctx: TransitionContext): TransitionRefusal | null {
   if (isTerminal(current)) return fail("FINAL_STATUS");
@@ -415,13 +450,13 @@ function workGate(current: ApplicationStatus, ctx: TransitionContext): Transitio
   const approved = ctx.queueApprovedBy === "user";
   switch (current) {
     case "scored":
-      if (ctx.submitAttempt) return fail("USER_DECISION_REQUIRED");
+      if (ctx.submitAttempt || ctx.queuedBefore) return fail("USER_DECISION_REQUIRED");
       if (ctx.decision === undefined) return fail("DECISION_REQUIRED");
-      return ctx.decision === "auto" ? null : fail("NOT_AUTO_DECISION");
+      return isAutomatic(ctx) ? null : fail("NOT_AUTO_DECISION");
     case "queued":
       return approved ? null : fail("QUEUE_NOT_APPROVED");
     case "dry":
-      if (approved || (ctx.decision === "auto" && !ctx.submitAttempt)) return null;
+      if (approved || isAutomatic(ctx)) return null;
       return ctx.decision === undefined ? fail("DECISION_REQUIRED") : fail("QUEUE_NOT_APPROVED");
     default: // found (not scored yet), applying (already submitting), blocked (resolve first)
       return fail("ILLEGAL_TRANSITION");
@@ -553,11 +588,10 @@ export function transition(
         // Even the owner picks queued / applied / skipped explicitly for an uncertain submit.
         if (ownerOnly) return fail("ILLEGAL_TRANSITION");
         if (ctx.decision === undefined) return fail("DECISION_REQUIRED");
-        // RULES §7: the cause is fixed (e.g. the answer is in answers.yaml) → retried. An auto
-        // decision goes back to scored and is retried by the next real run without a queue
-        // approval; anything else goes back to the queue and still needs the owner's approval. So does
-        // a job whose submit was pressed once: a second one is never automatic.
-        return move(ctx.decision === "auto" && !ctx.submitAttempt ? "scored" : "queued");
+        // RULES §7: the cause is fixed (e.g. the answer is in answers.yaml) → retried. Automatic
+        // work goes back to scored and the next real run takes it without an approval; anything
+        // else goes back to the queue and needs a new one.
+        return move(isAutomatic(ctx) ? "scored" : "queued");
       }
       return move(event.to, event.to === "skipped" ? "USER_SKIPPED" : null);
     }
