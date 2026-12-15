@@ -135,6 +135,7 @@ Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adre
 Ek kurallar:
 - **Red yalnızca o ilanı engeller.** Aynı şirketin başka ilanlarına başvurulabilir.
 - **Tekrar kontrolü siteler arasında da yapılır.** Aynı ilan LinkedIn'de ve şirket sayfasında yayınlanmış olabilir. Normalize edilmiş `şirket + pozisyon başlığı + lokasyon` eşleşirse ilan tekrar sayılır.
+- Şirket ve başlık aynı ama lokasyon farklı veya bilinmiyorsa emin olunamaz: ilan kuyruğa alınır, kararı profil sahibi verir.
 - Şirket adı karşılaştırmasında takılar ve kısaltmalar yok sayılır: "A.Ş.", "Ltd.", "Inc.", "Teknoloji", büyük/küçük harf.
 - **Aynı şirkete aynı gün en fazla 2 başvuru** yapılır (`limits.per_company_per_day`).
 
@@ -188,9 +189,12 @@ Ek kurallar:
 - **Bu başlatma komutu, o çalıştırma için gönderme onayıdır.** §3'teki filtrelerden geçen ve `auto_apply` eşiğini aşan ilanlar tek tek sorulmadan gönderilir.
 - Claude onayı yalnızca sohbetten alır. Dashboard ayarları ve profil dosyaları kriterleri tanımlar ama tek başlarına "gönder" onayı sayılmaz.
 - **Kuyruk onayı:** kuyruktaki bir ilanı yalnızca profil sahibi dashboard'dan "onaylandı" yapabilir; Claude bu işareti koyamaz. Onaylanan ilanlara, başlatma komutu bunları açıkça kapsıyorsa başvurulur (ör. "…kuyrukta onayladıklarımı da gönder"). Kapsamıyorsa Claude onları özette listeler ve göndermez.
+- Bir kuyruk onayı **tek bir gönderim** içindir. Başvuru gönderilirse ya da herhangi bir nedenle durursa onay biter; tekrar denemek için yeniden onay gerekir.
+- Daha önce otomatik başvuruya ayrılmış ilanlar, gönderilmeden önce **güncel ayarlarla** yeniden değerlendirilir. Artık uymayanlara başvurulmaz.
 - **Deneme modu (`--dry`):** her şey hazırlanır (CV, ön yazı, doldurulmuş form), yalnızca "gönder"e basılmaz. Deneme başvuruları `deneme` durumunda kalır, günlük limite sayılmaz ve "başvurulmuş" sayılmaz. Sonraki gerçek çalıştırma aynı ilana başvurabilir (CV yeniden hazırlanır).
 - **Yarıda kalan gönderim:** gönder butonuna basıldıktan sonra kayıt tamamlanamadan çalıştırma kesilirse (ör. kullanım limiti), başvuru bir sonraki çalıştırmada `takıldı (gönderim belirsiz)` olur ve **otomatik tekrar denenmez**. İş e-postasına "başvurunuz alındı" maili gelirse `başvuruldu` olur; gelmezse profil sahibi dashboard'dan karar verir.
-- İş e-postası çalıştırma başında senkronlanamazsa çalıştırma başlamaz.
+- **Gönder'e basıldıktan sonraki her durma** (e-posta kodu, CAPTCHA, test, hata) aynı şekilde ele alınır: başvurunun gitmiş olabileceği varsayılır, başvuru `takıldı` olur ve kararı yalnızca profil sahibi veya gelen mail verir. Tek istisna, formun gönderimi açıkça reddettiğinin sayfada görünmesidir (ör. eksik alan uyarısı).
+- İş e-postası çalıştırma başında senkronlanamazsa çalıştırma başlamaz. Son başarılı senkron en fazla 2 saat önce olmalıdır; deneme modu da buna dahildir.
 - Çalıştırma arka planda sürer. Profil sahibi bu sırada bilgisayarda çalışmaya devam edebilir.
 - Çalıştırma şu durumlarda biter:
   - Günlük limit doldu
@@ -208,7 +212,7 @@ Ek kurallar:
   - LinkedIn: 8 / gün
   - Diğer siteler: 10 / gün
   - Aynı şirket: 2 / gün
-- Aynı sitede başvurular arasında 2-6 dakika beklenir. Aynı sitede paralel başvuru yapılmaz.
+- Aynı sitede başvurular arasında 2-6 dakika beklenir. Aynı sitede paralel başvuru yapılmaz. En kısa bekleme süresi dolmadan gönderime kod izin vermez.
 - Bir sitede art arda 3 hata veya engel görülürse o site o gün için kapatılır.
 - **Yapılmayanlar:**
   - CAPTCHA çözmek
@@ -227,10 +231,11 @@ Aşağıdaki durumlarda başvuru gönderilmez. İlan `takıldı` veya `kuyrukta`
 | Durum | Ne olur |
 |---|---|
 | Login istendi | Profil sahibi giriş yapar. Claude şifre girmez |
-| CAPTCHA | §9 |
+| CAPTCHA | §9. Gönder'e basıldıktan sonra çıktıysa: `takıldı (gönderim belirsiz)` (§8) |
+| Gönderimden sonra e-postayla gelen kod istendi | `takıldı (kod bekleniyor)`. Kodu profil sahibi girer. Claude tekrar göndermez |
 | Bankada olmayan form sorusu | §7 |
 | Hesap açmak gerekiyor | Profil sahibine sorulur. Onay verirse e-posta (iş e-postası) ve form bilgileri Claude tarafından, şifre ve doğrulama kodu profil sahibi tarafından girilir. Doğrulama maili gelirse dashboard'da gösterilir, kodu Claude kullanmaz |
-| Online test, kodlama sınavı, video mülakat, kişilik testi | Kuyruğa alınır, link kaydedilir |
+| Online test, kodlama sınavı, video mülakat, kişilik testi | Kuyruğa alınır, link kaydedilir. Gönder'e basıldıktan sonra çıktıysa §8 |
 | Maaş TRY / USD / EUR dışında bir para biriminde soruldu | Kuyruğa alınır |
 | Kimlik, pasaport, adli sicil veya ödeme istendi | Başvurulmaz, ilan `şüpheli` olarak işaretlenir |
 | Başvuru ücreti, Telegram/WhatsApp'a yönlendirme, kişisel e-postaya CV isteme | Başvurulmaz, `şüpheli` olarak işaretlenir |
@@ -245,7 +250,7 @@ Aşağıdaki durumlarda başvuru gönderilmez. İlan `takıldı` veya `kuyrukta`
 bulundu → puanlandı → atlandı
                     → kuyrukta → (profil sahibi dashboard'dan onaylarsa) başvuruluyor
                     → deneme (yalnızca --dry; sonra gerçek çalıştırmada başvuruluyor olabilir)
-                    → başvuruluyor → takıldı (neden kodlu; ör. bilinmeyen soru, login, gönderim belirsiz. CAPTCHA, test ve para birimi §10'a göre kuyruğa döner)
+                    → başvuruluyor → takıldı (neden kodlu; ör. bilinmeyen soru, login, gönderim belirsiz, kod bekleniyor. Gönder'e basılmadan çıkan CAPTCHA, test ve para birimi §10'a göre kuyruğa döner)
                                    → başvuruldu → görüldü → mülakat → teklif
                                                          → red
                                                 → sessiz (30 gün yanıt yoksa)

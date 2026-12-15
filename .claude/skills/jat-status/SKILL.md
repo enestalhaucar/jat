@@ -20,6 +20,7 @@ pnpm -s jat mail pending <profil>
 Yorumla:
 
 - `run:null` → henüz çalıştırma yok. `open:true` → sürüyor (veya yarıda kalmış), sayılar canlı.
+- `status_reason:"AWAITING_CODE"` → site gönderimden sonra e-posta kodu istedi. Profil sahibi kodu siteye kendisi girer, sonra **dashboard'dan** karar verir. Tekrar başvurma önerme.
 - `status_reason:"UNCERTAIN_SUBMIT"` → gönderilip gönderilmediği bilinmiyor. Siteden veya mailden bakıp **dashboard'dan** karar vermesi gerekir. Tekrar başvurma önerme.
 - `applying` ve açık çalıştırma yok → gönderim yarıda kalmış, aynı uyarı.
 - `queue list` içinde `approved:true` → onaylanmış. Gönderilmesi için komutta açıkça söylenmeli: `/jat-run <profil> — … kuyrukta onayladıklarımı da gönder`.
