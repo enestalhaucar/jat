@@ -120,9 +120,9 @@ Her site profilde ayrı ayrı açılıp kapatılır. Her sitenin tarifi `docs/si
 
 Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres başvuru e-postası (§12) veya `email_aliases` listesinden biri değilse başvuru gönderilmez.
 
-**LinkedIn "Easy Apply":** LinkedIn kullanım şartları otomasyonu yasaklar; hesap kısıtlanabilir veya kapatılabilir. Bu yüzden `linkedin.easy_apply` kapalı gelir ve yalnızca profil sahibi, bu risk kendisine açıkça yazılıp gösterildikten sonra Ayarlar'dan veya sohbette açar. Açıkken:
+**LinkedIn "Easy Apply":** LinkedIn kullanım şartları otomasyonu yasaklar; hesap kısıtlanabilir veya kapatılabilir. Bu yüzden `linkedin_easy_apply.enabled` kapalı gelir ve yalnızca profil sahibi, bu risk kendisine açıkça yazılıp gösterildikten sonra Ayarlar'dan veya sohbette açar. Açıkken:
 
-- Yalnızca `cv.mode: as_is` ile çalışır. Form dosya yüklemeye izin vermediği için profil sahibi CV'sini LinkedIn'e **bir kere kendisi** yükler; JAT yalnızca adı gönderilecek CV'nin adıyla aynı olan kaydı seçer. Öyle bir kayıt yoksa başvurmaz.
+- Yalnızca `cv.mode: as_is` ile çalışır. Form dosya yüklemeye izin vermediği için profil sahibi CV'sini LinkedIn'e **bir kere kendisi** yükler; JAT yalnızca adı gönderilecek CV'nin adıyla aynı olan kaydı seçer. Öyle bir kayıt yoksa başvurmaz. Profil sahibi yüklediğini Ayarlar'da "LinkedIn'e yükledim" ile onaylar; CV değişirse yeniden yükleyip yeniden onaylaması gerekir.
 - Başvurular arasında diğer sitelerden daha uzun beklenir (varsayılan 5-12 dakika) ve günlük LinkedIn sınırı uygulanır (varsayılan 8).
 - LinkedIn güvenlik uyarısı, doğrulama veya "olağandışı etkinlik" gösterirse o gün LinkedIn'de hiçbir şey yapılmaz ve profil sahibine söylenir. Bunu aşmaya çalışılmaz.
 
@@ -233,7 +233,7 @@ Her iki durumda da gönderilen PDF'in bir kopyası başvurunun klasöründe sakl
   - LinkedIn: 8 / gün
   - Diğer siteler: 10 / gün
   - Aynı şirket: 2 / gün
-- Aynı sitede başvurular arasında 2-6 dakika beklenir. Aynı sitede paralel başvuru yapılmaz. En kısa bekleme süresi dolmadan gönderime kod izin vermez.
+- Aynı sitede başvurular arasında 2-6 dakika beklenir (LinkedIn'de 5-12). Aynı sitede paralel başvuru yapılmaz. En kısa bekleme süresi dolmadan gönderime kod izin vermez.
 - Bir sitede art arda 3 hata veya engel görülürse o site o gün için kapatılır.
 - **Yapılmayanlar:**
   - CAPTCHA çözmek
