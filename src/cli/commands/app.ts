@@ -1,0 +1,534 @@
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import type { Command } from "commander";
+import { cvCheck } from "@/cli/commands/cv";
+import { blacklistAnswer, checkSite, parseId, readInputFile } from "@/cli/commands/job";
+import { limitsFor } from "@/cli/commands/limits";
+import { profileAction } from "@/cli/commands/profile";
+import { acceptedOrThrow, appSummary, cliTx, jobOf, requireApp, requireOpenRun, transitionOrThrow } from "@/cli/lifecycle";
+import { CliError, printJson } from "@/cli/output";
+import type { Answers, Profile, ProfileData } from "@/core/profile/schema";
+import { chooseSalary } from "@/core/salary";
+import type { TransitionEvent } from "@/core/status";
+import { APPLICATION_STATUSES, type ApplicationStatus, isApplicationStatus, type Mode, type SkipReason } from "@/core/status-values";
+import { findWinningDuplicate } from "@/io/applications/duplicates";
+import { fileInside, type FolderPaths, folderPaths, isFile, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
+import { checkTransition, closeBlockedItems } from "@/io/applications/transitions";
+import { sha256Hex } from "@/io/cv/build";
+import { masterCvPath } from "@/io/cv/preflight";
+import { lastCvBuild } from "@/io/cv/record";
+import { getDb } from "@/io/db/client";
+import {
+  appendApplicationNote,
+  type Application,
+  applicationsByStatus,
+  type Db,
+  type Job,
+  latestEvaluation,
+  listBlockedItems,
+  listStatusEvents,
+  updateApplication,
+} from "@/io/db/repo";
+import { loadProfileOrThrow } from "@/io/profile/load";
+import { existingProfileDir } from "@/io/profile/names";
+import { runAttempts } from "@/io/runs";
+
+/**
+ * `jat app …` (plan P9b): prepare → applying → submitted, or prepare → dry-done in a dry run.
+ * Every step re-checks what makes a submit safe (duplicate, limits, the CV that was compiled),
+ * because the agent can be interrupted between any two calls.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// prepare
+
+/** The transition that ends the work this run mode would do; used to ask "may I work on this?". */
+function workEvent(mode: Mode): TransitionEvent {
+  return mode === "real" ? { actor: "agent", kind: "about_to_submit" } : { actor: "agent", kind: "dry_prepared" };
+}
+
+interface SkipFinding {
+  code: SkipReason;
+  note: string;
+  details: Record<string, unknown>;
+}
+
+/** Why this posting must not be applied to any more, with what is known now (RULES §5, §10). */
+function findSkip(db: Db, data: ProfileData, job: Job): SkipFinding | null {
+  if (job.closed) return { code: "JOB_CLOSED", note: "İlan kapanmış", details: {} };
+  const dup = findWinningDuplicate(db, job);
+  if (dup) {
+    return {
+      code: "DUPLICATE",
+      note: `Tekrar eden ilan: ilan #${dup.jobId} ile aynı başvuru adresi`,
+      details: { duplicate_of: { job_id: dup.jobId, application_id: dup.applicationId, application_status: dup.status } },
+    };
+  }
+  const extracted = job.extracted as { company?: string | null } | null;
+  for (const [url, company] of [
+    [job.url, job.company],
+    [job.applyUrl ?? job.url, extracted?.company ?? job.company],
+  ] as const) {
+    const hit = blacklistAnswer(data, { url, company, title: job.title, rawText: job.rawText });
+    if (hit) {
+      return {
+        code: "BLACKLISTED",
+        note: `Kara listede: ${hit.code}${hit.detail ? ` (${hit.detail})` : ""}`,
+        details: { reason_code: hit.code, detail: hit.detail ?? null },
+      };
+    }
+  }
+  return null;
+}
+
+/** RULES §13 job.json: posting, raw text, score and its rationale. */
+function jobRecord(db: Db, app: Application, job: Job, now: Date) {
+  const evaluation = latestEvaluation(db, app.profile, job.id);
+  return {
+    application_id: app.id,
+    job_id: job.id,
+    source_site: job.sourceSite,
+    url: job.url,
+    apply_url: job.applyUrl,
+    ats: job.ats,
+    company: job.company,
+    title: job.title,
+    location: job.location,
+    remote_type: job.remoteType,
+    posting_language: job.postingLanguage,
+    discovered_at: job.discoveredAt,
+    prepared_at: now.toISOString(),
+    evaluation: evaluation
+      ? {
+          decision: evaluation.decision,
+          codes: evaluation.reasonCodes,
+          score: evaluation.score,
+          score_reasons: evaluation.scoreReasons,
+          evaluated_at: evaluation.createdAt,
+        }
+      : null,
+    extracted: job.extracted,
+    raw_text: job.rawText,
+  };
+}
+
+/** The default figure per currency; `jat salary` answers other bases, periods and ranges. */
+function salaryDefaults(profile: Profile) {
+  const pick = (currency: "TRY" | "USD" | "EUR") => {
+    const c = chooseSalary(profile, { currency });
+    if (!c.ok) throw new Error(`chooseSalary refused ${currency}`);
+    return { amount: c.amount, basis: c.basis, period: c.period };
+  };
+  return { TRY: pick("TRY"), USD: pick("USD"), EUR: pick("EUR") };
+}
+
+export interface PreparedAnswer {
+  skipped: false;
+  application_id: number;
+  /** True when the folder was already there and its cv.tex and job.json were kept. */
+  already_prepared: boolean;
+  folder: string;
+  cv_tex: string;
+  cv_pdf_target: string;
+  cover_path: string;
+  evidence_path: string;
+  salary: ReturnType<typeof salaryDefaults>;
+  answers: Answers;
+}
+
+export type PrepareAnswer = PreparedAnswer | ({ skipped: true; application_id: number; code: SkipReason } & Record<string, unknown>);
+
+export function prepareApp(
+  db: Db,
+  profile: string,
+  data: ProfileData,
+  input: { appId: number; runId: number; force?: boolean; now?: Date },
+): PrepareAnswer {
+  const now = input.now ?? new Date();
+  return cliTx(db, () => {
+    const run = requireOpenRun(db, profile, input.runId);
+    const app = requireApp(db, profile, input.appId);
+    const event = workEvent(run.mode);
+    acceptedOrThrow(app, event, checkTransition(db, profile, app, event, { mode: run.mode }));
+    if (app.status === "applying") {
+      throw new CliError("ILLEGAL_TRANSITION", `application ${app.id} is being submitted; it cannot be prepared again`, {
+        application_id: app.id,
+        status: app.status,
+      });
+    }
+    const job = jobOf(db, app);
+
+    const skip = findSkip(db, data, job);
+    if (skip) {
+      transitionOrThrow(db, app, { actor: "agent", kind: "skip", reason: skip.code }, { now });
+      appendApplicationNote(db, profile, app.id, { text: skip.note, by: "agent" }, now);
+      closeBlockedItems(db, profile, app.id, "skipped", now);
+      return { skipped: true, application_id: app.id, code: skip.code, ...skip.details };
+    }
+
+    const masterCv = masterCvPath(profile);
+    if (!isFile(masterCv)) throw new CliError("CV_MISSING", `profiles/${profile}/cv/main.tex not found`);
+
+    // A folder made on an earlier day is reused: one application, one folder.
+    const relative = app.folder ?? newFolderPath(profile, { id: app.id, company: job.company }, now);
+    const paths = folderPaths(toAbsolute(relative));
+    const already = existsSync(paths.cvTex) && !input.force;
+    writeFolder(paths.folder, { job: jobRecord(db, app, job, now), masterCv }, input.force ?? false);
+    updateApplication(db, profile, app.id, { folder: relative, cvTexPath: folderPaths(relative).cvTex }, now);
+    return {
+      skipped: false,
+      application_id: app.id,
+      already_prepared: already,
+      folder: paths.folder,
+      cv_tex: paths.cvTex,
+      cv_pdf_target: paths.cvPdf,
+      cover_path: paths.cover,
+      evidence_path: paths.evidence,
+      salary: salaryDefaults(data.profile),
+      answers: data.answers,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// applying / dry-done / submitted
+
+interface AppFolder {
+  relative: FolderPaths;
+  absolute: FolderPaths;
+}
+
+function requireFolder(app: Application): AppFolder {
+  const folder = app.folder === null ? null : toAbsolute(app.folder);
+  if (app.folder === null || folder === null || !existsSync(folder)) {
+    throw new CliError("NOT_PREPARED", `application ${app.id} has no folder; run app prepare first`);
+  }
+  return { relative: folderPaths(app.folder), absolute: folderPaths(folder) };
+}
+
+function cvTexHash(paths: FolderPaths): string {
+  if (!isFile(paths.cvTex)) throw new CliError("CV_MISSING", `${paths.cvTex} not found`);
+  return sha256Hex(readFileSync(paths.cvTex));
+}
+
+/** The folder's cv.pdf must be the last passing build of the folder's current cv.tex. */
+function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): string {
+  const hash = cvTexHash(paths);
+  const build = lastCvBuild(db, profile, paths.cvTex);
+  if (!build) throw new CliError("CV_NOT_BUILT", "cv.tex has no passing build; run cv build");
+  if (build.hash !== hash) {
+    throw new CliError("CV_BUILD_STALE", "cv.tex changed after its last passing build; run cv build (and cv check) again");
+  }
+  if (!isFile(paths.cvPdf) || build.pdf !== realpathSync(paths.cvPdf)) {
+    throw new CliError("CV_NOT_BUILT", `the last build did not write ${paths.cvPdf}; run cv build with that --out`);
+  }
+  return hash;
+}
+
+export function markApplying(
+  db: Db,
+  profile: string,
+  data: ProfileData,
+  input: { appId: number; runId: number; site: string; now?: Date },
+) {
+  const now = input.now ?? new Date();
+  const site = checkSite(input.site);
+  return cliTx(db, () => {
+    const run = requireOpenRun(db, profile, input.runId);
+    const app = requireApp(db, profile, input.appId);
+    const event: TransitionEvent = { actor: "agent", kind: "about_to_submit" };
+    const step = acceptedOrThrow(app, event, checkTransition(db, profile, app, event, { mode: run.mode }));
+    if (step.noop) {
+      return { ok: true, already: true, application_id: app.id, status: app.status, apply_site: app.applySite };
+    }
+
+    const { relative, absolute } = requireFolder(app);
+    const hash = requireBuiltCv(db, profile, absolute);
+    const fabricated = cvCheck(profile, { tex: absolute.cvTex });
+    if (!fabricated.ok) {
+      throw new CliError("CV_FABRICATION", "the tailored CV adds facts the master CV does not contain", { errors: fabricated.errors });
+    }
+
+    // Counts may have moved since `limits check`; this is the last point before the quota is used.
+    if (run.maxApplications !== null && runAttempts(db, run) >= run.maxApplications) {
+      throw new CliError("RUN_MAX_REACHED", `run ${run.id} was started with --max ${run.maxApplications}`, { max: run.maxApplications });
+    }
+    const limit = limitsFor(db, profile, { site, company: jobOf(db, app).company, limits: data.profile.limits, now });
+    if (!limit.allowed) {
+      throw new CliError(limit.code, `${site} does not allow another application now (${limit.code})`, { reset_at: limit.reset_at });
+    }
+
+    updateApplication(
+      db,
+      profile,
+      app.id,
+      { mode: "real", applySite: site, cvTexPath: relative.cvTex, cvPdfPath: relative.cvPdf, cvBuildHash: hash },
+      now,
+    );
+    const { application } = transitionOrThrow(db, app, event, { mode: run.mode, now });
+    return { ok: true, already: false, application_id: app.id, status: application.status, apply_site: application.applySite };
+  });
+}
+
+function requireEvidence(folder: AppFolder, evidence: string): string {
+  const r = fileInside(folder.absolute.folder, evidence);
+  if (!r.ok) {
+    const why = r.code === "PATH_NOT_ALLOWED" ? "must be inside the application folder" : "not found";
+    throw new CliError(r.code, `--evidence ${why}: ${evidence}`, { path: evidence, folder: folder.absolute.folder });
+  }
+  return path.join(folder.relative.folder, r.relative);
+}
+
+export function markDryDone(
+  db: Db,
+  profile: string,
+  input: { appId: number; runId: number; evidence?: string | null; now?: Date },
+) {
+  const now = input.now ?? new Date();
+  return cliTx(db, () => {
+    const run = requireOpenRun(db, profile, input.runId);
+    const app = requireApp(db, profile, input.appId);
+    const event: TransitionEvent = { actor: "agent", kind: "dry_prepared" };
+    const step = acceptedOrThrow(app, event, checkTransition(db, profile, app, event, { mode: run.mode }));
+    if (step.noop) return { ok: true, already: true, application_id: app.id, status: app.status };
+
+    const folder = requireFolder(app);
+    const evidencePath = input.evidence ? requireEvidence(folder, input.evidence) : undefined;
+    // An earlier real submit attempt must keep counting against its day, so its row stays `real`.
+    const attempted = listStatusEvents(db, profile, app.id).some((e) => e.toStatus === "applying");
+    updateApplication(
+      db,
+      profile,
+      app.id,
+      {
+        mode: attempted ? undefined : "dry",
+        cvPdfPath: isFile(folder.absolute.cvPdf) ? folder.relative.cvPdf : null,
+        coverPath: isFile(folder.absolute.cover) ? folder.relative.cover : null,
+        evidencePath,
+      },
+      now,
+    );
+    const { application } = transitionOrThrow(db, app, event, { mode: run.mode, now });
+    return { ok: true, already: false, application_id: app.id, status: application.status };
+  });
+}
+
+/** Form answers as the agent typed them: a JSON object or array. */
+export function parseAnswersText(text: string): unknown {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (err) {
+    throw new CliError("INVALID_JSON", `--answers-file is not valid JSON: ${(err as Error).message}`);
+  }
+  if (typeof json !== "object" || json === null) {
+    throw new CliError("INVALID_JSON", "--answers-file must hold a JSON object or array");
+  }
+  return json;
+}
+
+export function markSubmitted(
+  db: Db,
+  profile: string,
+  input: { appId: number; evidence: string; answersFile: string; now?: Date },
+) {
+  const now = input.now ?? new Date();
+  return cliTx(db, () => {
+    const app = requireApp(db, profile, input.appId);
+    const event: TransitionEvent = { actor: "agent", kind: "submitted" };
+    const step = acceptedOrThrow(app, event, checkTransition(db, profile, app, event));
+    const answer = (a: Application, already: boolean) => ({
+      ok: true,
+      already,
+      application_id: a.id,
+      status: a.status,
+      submitted_at: a.submittedAt,
+    });
+    if (step.noop) return answer(app, true);
+
+    const folder = requireFolder(app);
+    const evidencePath = requireEvidence(folder, input.evidence);
+    const answers = parseAnswersText(readInputFile(input.answersFile, "--answers-file"));
+    if (cvTexHash(folder.absolute) !== app.cvBuildHash) {
+      throw new CliError(
+        "CV_BUILD_STALE",
+        "cv.tex is not the CV that was sent: it changed after app applying; undo that edit and run app submitted again",
+        { application_id: app.id, sent_hash: app.cvBuildHash },
+      );
+    }
+
+    writeFileSync(folder.absolute.answers, `${JSON.stringify(answers, null, 2)}\n`);
+    transitionOrThrow(db, app, event, { now });
+    closeBlockedItems(db, profile, app.id, "applied", now);
+    const updated = updateApplication(
+      db,
+      profile,
+      app.id,
+      {
+        answers,
+        evidencePath,
+        coverPath: isFile(folder.absolute.cover) ? folder.relative.cover : null,
+        submittedAt: now,
+      },
+      now,
+    );
+    return answer(updated, false);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// show / list
+
+export function showApp(db: Db, profile: string, id: number) {
+  const app = requireApp(db, profile, id);
+  const evaluation = latestEvaluation(db, profile, app.jobId);
+  const abs = (p: string | null) => (p === null ? null : toAbsolute(p));
+  return {
+    ...appSummary(db, app),
+    codes: evaluation?.reasonCodes ?? [],
+    score_reasons: evaluation?.scoreReasons ?? null,
+    mode: app.mode,
+    apply_site: app.applySite,
+    queue_approved_at: app.queueApprovedAt,
+    submitted_at: app.submittedAt,
+    created_at: app.createdAt,
+    updated_at: app.updatedAt,
+    folder: abs(app.folder),
+    cv_tex: abs(app.cvTexPath),
+    cv_pdf: abs(app.cvPdfPath),
+    cv_build_hash: app.cvBuildHash,
+    cover_path: abs(app.coverPath),
+    evidence_path: abs(app.evidencePath),
+    answers: app.answers,
+    notes: app.notes,
+    history: listStatusEvents(db, profile, id).map((e) => ({
+      from: e.fromStatus,
+      to: e.toStatus,
+      reason: e.reason,
+      by: e.by,
+      at: e.createdAt,
+    })),
+    blocked_items: listBlockedItems(db, profile, { state: "all", applicationId: id }).map((b) => ({
+      id: b.id,
+      type: b.type,
+      text: b.text,
+      url: b.url,
+      created_at: b.createdAt,
+      resolved_at: b.resolvedAt,
+      resolution: b.resolution,
+    })),
+  };
+}
+
+export function parseStatuses(raw: string | undefined): readonly ApplicationStatus[] {
+  if (raw === undefined) return APPLICATION_STATUSES;
+  const names = raw.split(",").map((s) => s.trim()).filter((s) => s !== "");
+  const bad = names.filter((s) => !isApplicationStatus(s));
+  if (bad.length > 0 || names.length === 0) {
+    throw new CliError("INVALID_VALUE", `--status must be a comma-separated list of: ${APPLICATION_STATUSES.join(", ")}`);
+  }
+  return names as ApplicationStatus[];
+}
+
+/** Most recently changed first. */
+export function listApps(db: Db, profile: string, statuses: readonly ApplicationStatus[]) {
+  const items = applicationsByStatus(db, profile, statuses).map((app) => ({
+    ...appSummary(db, app),
+    submitted_at: app.submittedAt,
+    updated_at: app.updatedAt,
+  }));
+  return { count: items.length, items };
+}
+
+export function register(program: Command): void {
+  const app = program.command("app").description("One application: prepare, applying, submitted, dry-done, show, list.");
+
+  app
+    .command("prepare")
+    .description(
+      "Re-check duplicate and blacklist, create the application folder with cv.tex and job.json → {folder, cv_tex, cv_pdf_target, " +
+        "cover_path, evidence_path, salary, answers}, or {skipped:true, code}. A prepared folder is kept unless --force.",
+    )
+    .argument("<profile>", "profile name")
+    .requiredOption("--app <id>", "application_id")
+    .requiredOption("--run <id>", "run_id from run start")
+    .option("--force", "start over: overwrite cv.tex with the master CV and rewrite job.json")
+    .action((profile: string, opts: { app: string; run: string; force?: boolean }) =>
+      profileAction(() => {
+        const data = loadProfileOrThrow(profile);
+        const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), force: opts.force };
+        printJson(prepareApp(getDb(), profile, data, input));
+      }),
+    );
+
+  app
+    .command("applying")
+    .description(
+      "Real run only: call it immediately BEFORE pressing submit. Checks the CV build and the limits, then uses up one application of today's quota.",
+    )
+    .argument("<profile>", "profile name")
+    .requiredOption("--app <id>", "application_id")
+    .requiredOption("--run <id>", "run_id from run start")
+    .requiredOption("--site <site>", "site where the form is submitted (greenhouse, linkedin, …)")
+    .action((profile: string, opts: { app: string; run: string; site: string }) =>
+      profileAction(() => {
+        const data = loadProfileOrThrow(profile);
+        const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), site: opts.site };
+        printJson(markApplying(getDb(), profile, data, input));
+      }),
+    );
+
+  app
+    .command("submitted")
+    .description("Call it right AFTER the site confirmed the submission. Stores evidence, answers and the time. Calling it twice changes nothing.")
+    .argument("<profile>", "profile name")
+    .requiredOption("--app <id>", "application_id")
+    .requiredOption("--evidence <path>", "screenshot of the confirmation, inside the application folder")
+    .requiredOption("--answers-file <path>", "UTF-8 JSON (object or array) with every answer typed into the form")
+    .action((profile: string, opts: { app: string; evidence: string; answersFile: string }) =>
+      profileAction(() => {
+        existingProfileDir(profile);
+        const input = { appId: parseId(opts.app, "--app"), evidence: opts.evidence, answersFile: opts.answersFile };
+        printJson(markSubmitted(getDb(), profile, input));
+      }),
+    );
+
+  app
+    .command("dry-done")
+    .description("Dry run only: everything is prepared and the form is filled, submit was not pressed. Does not count against limits.")
+    .argument("<profile>", "profile name")
+    .requiredOption("--app <id>", "application_id")
+    .requiredOption("--run <id>", "run_id from run start")
+    .option("--evidence <path>", "screenshot of the filled form, inside the application folder")
+    .action((profile: string, opts: { app: string; run: string; evidence?: string }) =>
+      profileAction(() => {
+        existingProfileDir(profile);
+        const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), evidence: opts.evidence ?? null };
+        printJson(markDryDone(getDb(), profile, input));
+      }),
+    );
+
+  app
+    .command("show")
+    .description("One application with its files, answers, notes, status history and blocked items.")
+    .argument("<profile>", "profile name")
+    .requiredOption("--app <id>", "application_id")
+    .action((profile: string, opts: { app: string }) =>
+      profileAction(() => {
+        existingProfileDir(profile);
+        printJson(showApp(getDb(), profile, parseId(opts.app, "--app")));
+      }),
+    );
+
+  app
+    .command("list")
+    .description("Applications, most recently changed first → {count, items}.")
+    .argument("<profile>", "profile name")
+    .option("--status <statuses>", "comma-separated statuses, e.g. blocked,queued (default: all)")
+    .action((profile: string, opts: { status?: string }) =>
+      profileAction(() => {
+        existingProfileDir(profile);
+        printJson(listApps(getDb(), profile, parseStatuses(opts.status)));
+      }),
+    );
+}
