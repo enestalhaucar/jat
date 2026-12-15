@@ -1,12 +1,12 @@
 import { acceptsMail, type MailCandidate, matchMail, MATCHABLE_STATUSES } from "@/core/mail/prematch";
 import { snippet } from "@/core/mail/text";
 import { CONFIDENCE_VALUE, type MailConfidence, type MailPlan, planMail } from "@/core/mail/transitions";
-import { TRANSITION_NOTE_LABELS, type TransitionNote } from "@/core/status";
-import { type ApplicationStatus, MAIL_CLASS_LABELS, type MailClass } from "@/core/status-values";
+import type { TransitionNote } from "@/core/status";
+import type { ApplicationStatus, MailClass } from "@/core/status-values";
+import { applyTransition, closeBlockedItems } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
 import {
   type Application,
-  appendApplicationNote,
   applicationsByStatus,
   classifyEmail,
   type Db,
@@ -15,11 +15,8 @@ import {
   getEmail,
   getJob,
   linkEmail,
-  listBlockedItems,
   listEmails,
   listStatusEvents,
-  recordStatusChange,
-  resolveBlockedItem,
   StaleWriteError,
   tx,
   updateApplication,
@@ -146,38 +143,16 @@ function alreadyDone(db: Db, profile: string, email: Email): MailOutcome {
   };
 }
 
-/** Text of the note on the application, readable on its own in the dashboard. */
-function noteText(note: TransitionNote, email: Email, mailClass: MailClass): string {
-  const subject = email.subject ? `: "${snippet(email.subject)}"` : "";
-  return `${TRANSITION_NOTE_LABELS[note]} (${MAIL_CLASS_LABELS[mailClass]}${subject})`;
-}
-
-/** Status change, note and follow-ups of one mail. Runs inside the caller's transaction. */
-function writePlan(db: Db, profile: string, app: Application, email: Email, mailClass: MailClass, plan: MailPlan, now: Date): void {
-  if (plan.move) {
-    recordStatusChange(db, {
-      applicationId: app.id,
-      profile,
-      from: app.status,
-      to: plan.move.to,
-      statusReason: plan.move.statusReason,
-      reason: MAIL_CLASS_LABELS[mailClass],
-      by: "mail",
-      emailId: email.id,
-      now,
-    });
-    // An answer proves that an interrupted submit went through (RULES §8).
-    if (app.status === "applying" || app.status === "blocked") {
-      const attempt = listStatusEvents(db, profile, app.id).findLast((e) => e.toStatus === "applying");
-      if (app.submittedAt === null && attempt) {
-        updateApplication(db, profile, app.id, { submittedAt: new Date(attempt.createdAt) }, now);
-      }
-      for (const item of listBlockedItems(db, profile, { applicationId: app.id })) {
-        resolveBlockedItem(db, profile, item.id, `e-posta: ${MAIL_CLASS_LABELS[mailClass]}`, now);
-      }
-    }
+/**
+ * An answer proves that an interrupted submit went through (RULES §8): the submit time is the moment
+ * the button was pressed, and the owner has nothing left to decide.
+ */
+function settleSubmit(db: Db, profile: string, app: Application, now: Date): void {
+  const attempt = listStatusEvents(db, profile, app.id).findLast((e) => e.toStatus === "applying");
+  if (app.submittedAt === null && attempt) {
+    updateApplication(db, profile, app.id, { submittedAt: new Date(attempt.createdAt) }, now);
   }
-  if (plan.note) appendApplicationNote(db, profile, app.id, { text: noteText(plan.note, email, mailClass), by: "mail" }, now);
+  closeBlockedItems(db, profile, app.id, app.status, now);
 }
 
 /**
@@ -212,7 +187,14 @@ async function applyToApplication(
       }
       // The mail first: status_events.email_id then points at a classified, linked mail.
       const stored = store();
-      writePlan(db, profile, app, email, mailClass, plan, now);
+      const { application } = applyTransition(
+        db,
+        profile,
+        app.id,
+        { actor: "mail", kind: "mail", mailClass },
+        { now, emailId: email.id },
+      );
+      if (plan.move && (app.status === "applying" || app.status === "blocked")) settleSubmit(db, profile, application, now);
       return outcome(stored, plan);
     });
   } catch (err) {

@@ -94,9 +94,7 @@ describe("classifyMail", () => {
       status_after: "interview",
       note: "MAIL_BACKWARD_IGNORED",
     });
-    const notes = getApplication(t.db, P, app.id)!.notes;
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatchObject({ by: "mail", text: expect.stringMatching(/geri götürecekti.*başvuru alındı: "We got it"/) });
+    expect(getApplication(t.db, P, app.id)!.notes).toMatchObject([{ by: "mail", text: "MAIL_BACKWARD_IGNORED" }]);
   });
 
   it.each([
@@ -149,6 +147,7 @@ describe("classifyMail", () => {
     expect(await classify(email.id, "received", app.id)).toMatchObject({ status_after: "applied", note: "RECEIPT_CONFIRMED" });
     expect(getApplication(t.db, P, app.id)).toMatchObject({ status: "applied", statusReason: null, submittedAt: pressed.toISOString() });
     expect(listBlockedItems(t.db, P)).toEqual([]);
+    expect(listBlockedItems(t.db, P, { state: "resolved" })).toMatchObject([{ resolution: "applied" }]);
   });
 
   it("if the blacklist cannot be written, nothing is written and the call can be repeated", async () => {

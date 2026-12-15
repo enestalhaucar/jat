@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ImapFlowOptions } from "imapflow";
 import { findTextParts, mailText, type MimeNode, tidy } from "@/core/mail/text";
+import { sweepSilent } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
 import { type Db, getEmailByMessageId, getMailSync, type NewEmail, saveSyncedEmails, upsertMailSync } from "@/io/db/repo";
 import { type MailConfig, readMailConfig } from "@/io/mail/env";
@@ -280,6 +281,7 @@ export async function syncMailbox(profile: string, opts: SyncOptions = {}): Prom
       save([], Math.max(uids.at(-1) ?? 0, (uidNext ?? 1) - 1));
       return inserted;
     });
+    sweepSilent(db, profile, now); // RULES §11: at every mail sync, not only at run start
     return { new: count, last_synced_at: now.toISOString() };
   } catch (err) {
     if (err instanceof MailError && isConnectionCode(err.code)) {

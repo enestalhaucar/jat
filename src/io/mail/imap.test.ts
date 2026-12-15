@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { getMailSync, listEmails } from "@/io/db/repo";
+import { getApplication, getMailSync, listEmails } from "@/io/db/repo";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
 import { readMailConfig } from "@/io/mail/env";
 import { MailError } from "@/io/mail/errors";
 import { createImapClient, imapOptions, syncMailbox, testAndRecord, testConnection } from "@/io/mail/imap";
 import { makeMailPreflightCheck } from "@/io/mail/preflight";
-import { type FakeMail, type FakeMailbox, fakeImap, TEST_PASSWORD, writeEnv } from "@/io/mail/testing";
+import { type FakeMail, type FakeMailbox, fakeImap, seedApplication, TEST_PASSWORD, writeEnv } from "@/io/mail/testing";
 import { type TempProfiles, useTempProfiles } from "@/io/profile/testing";
 
 const P = "example";
@@ -198,6 +198,16 @@ describe("syncMailbox", () => {
   it("a mail whose body cannot be read is stored without text", async () => {
     expect(await sync(box([{ uid: 5, broken: true }, { uid: 6, plain: "ok" }])).result).toMatchObject({ new: 2 });
     expect(listEmails(t.db, P).map((m) => m.text).sort()).toEqual(["", "ok"]);
+  });
+
+  it("a successful sync sweeps applications silent for 30 days; a failed one does not", async () => {
+    const old = seedApplication(t.db, P, { company: "Acme", title: "Dev", status: "applied", now: new Date("2026-11-01T09:00:00.000Z") });
+    const recent = seedApplication(t.db, P, { company: "Globex", title: "Dev", status: "applied" });
+    await caught(sync(box([], { fail: { connect: netError() } })).result);
+    expect(getApplication(t.db, P, old.app.id)!.status).toBe("applied");
+    await sync(box([])).result;
+    expect(getApplication(t.db, P, old.app.id)!.status).toBe("silent");
+    expect(getApplication(t.db, P, recent.app.id)!.status).toBe("applied");
   });
 
   it("failures carry a code, keep the last success and never the password", async () => {
