@@ -549,7 +549,7 @@ pnpm -s jat mail pending enes
 → [{"email_id":12,"from":"Acme HR <no-reply@acme.com>","subject":"Your application","received_at":"2026-12-14T08:10:00.000Z","snippet":"Thank you for applying…","candidates":[{"application_id":7,"company":"Acme","title":"Backend Engineer","score":80,"why":["sender_domain","company_in_text","title_in_text"]}]}]
 ```
 
-`candidates`: en fazla 3 başvuru, yalnızca yanıt bekleyenler (`applying`, `applied`, `seen`, `interview`, `silent`, gönderimi belirsiz `blocked`). Bunlar ipucudur, karar ajanındır. `why`: `sender_domain`, `sender_domain_similar`, `sender_tenant` (ATS adresindeki şirket adı), `apply_url_domain`, `company_in_sender_name`, `company_in_subject`, `company_in_text`, `title_in_subject`, `title_partly_in_subject`, `title_in_text`, `older_than_application` (mail başvurudan eski, puan düşer).
+`candidates`: en fazla 3 başvuru; yalnızca gönderilmiş ya da gönderilmiş olabilecekler: `applying`, `applied`, `seen`, `interview`, `silent` ve gönder'e en az bir kez basılmış **her** başvuru (sonra CAPTCHA, doğrulama kodu veya başka bir nedenle `blocked` / `queued` olsa da). Bunlar ipucudur, karar ajanındır. `why`: `sender_domain`, `sender_domain_similar`, `sender_tenant` (ATS adresindeki şirket adı), `apply_url_domain`, `company_in_sender_name`, `company_in_subject`, `company_in_text`, `title_in_subject`, `title_partly_in_subject`, `title_in_text`, `older_than_application` (mail başvurudan eski, puan düşer).
 
 ### `mail show <profil> --email <id>`
 
@@ -567,6 +567,7 @@ pnpm -s jat mail show enes --email 12
 - `--confidence high` ve `--app` birlikteyse mail başvuruya bağlanır ve durum geçişi uygulanır (RULES §12.3). `other` ve `verification` durumu hiçbir zaman değiştirmez.
 - `low` ya da `--app` yoksa sınıf saklanır, hiçbir başvuru değişmez; mail "eşleşmeyen mailler" listesine düşer.
 - `rejected` geçişi ilanı `red` nedeniyle ilan kara listesine ekler; şirket engellenmez.
+- Gönder'e basılmış ama sonucu kaydedilmemiş bir başvuruya `received` (veya başka bir yanıt) gelirse, takılma nedeni ne olursa olsun gönderim kanıtlanmış sayılır: durum ilerler, gönderim zamanı gönder'e basılan an olur, açık takılma kayıtları kapanır. Profil sahibinin atladığı başvurunun durumu değişmez.
 - Durumu geri götürecek bir mail uygulanmaz, başvuruya not olur (`note`: `MAIL_BACKWARD_IGNORED`).
 - Aynı çağrının tekrarı bir şey değiştirmez (`already_done:true`).
 

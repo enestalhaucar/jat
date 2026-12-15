@@ -19,11 +19,17 @@ const mail = (m: Partial<MailForMatch>): MailForMatch => ({
 });
 
 describe("acceptsMail", () => {
-  it("covers submitted applications and uncertain submits only", () => {
-    const open = APPLICATION_STATUSES.filter((status) => acceptsMail({ status, statusReason: null }));
-    expect(open).toEqual(["applying", "applied", "seen", "interview", "silent"]);
-    expect(acceptsMail({ status: "blocked", statusReason: "UNCERTAIN_SUBMIT" })).toBe(true);
-    expect(acceptsMail({ status: "blocked", statusReason: "LOGIN_REQUIRED" })).toBe(false);
+  const accepted = (submitAttempted: boolean) =>
+    APPLICATION_STATUSES.filter((status) => acceptsMail({ status, statusReason: null, submitAttempted }));
+
+  it("covers submitted applications and uncertain submits", () => {
+    expect(accepted(false)).toEqual(["applying", "applied", "seen", "interview", "silent"]);
+    expect(acceptsMail({ status: "blocked", statusReason: "UNCERTAIN_SUBMIT", submitAttempted: false })).toBe(true);
+    expect(acceptsMail({ status: "blocked", statusReason: "LOGIN_REQUIRED", submitAttempted: false })).toBe(false);
+  });
+
+  it("covers every application whose submit was pressed, whatever happened to it since", () => {
+    expect(accepted(true)).toEqual(APPLICATION_STATUSES);
   });
 });
 

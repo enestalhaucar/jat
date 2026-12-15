@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { MailClass } from "@/core/status-values";
+import { type ApplicationStatus, type MailClass, STOP_REASONS } from "@/core/status-values";
 import {
   getApplication,
   getEmail,
@@ -38,6 +38,16 @@ const status = (id: number) => getApplication(t.db, P, id)!.status;
 const blacklist = () => loadProfileOrThrow(P).blacklist;
 const acme = (s: Parameters<typeof seedApplication>[2]["status"] = "applied", reason: string | null = null) =>
   seedApplication(t.db, P, { company: "Acme", title: "Backend Engineer", status: s, statusReason: reason });
+
+/** Submit was pressed at `PRESSED`, then the row ended up in `to`. */
+const PRESSED = new Date("2026-12-09T10:00:00.000Z");
+function attempted(to: ApplicationStatus, reason: string | null = null) {
+  const seeded = acme("scored");
+  const step = { applicationId: seeded.app.id, profile: P, by: "agent" as const, now: PRESSED };
+  recordStatusChange(t.db, { ...step, from: "scored", to: "applying" });
+  recordStatusChange(t.db, { ...step, from: "applying", to, statusReason: reason });
+  return seeded;
+}
 
 describe("classifyMail", () => {
   it("rejected: the application is rejected and only that job is blacklisted", async () => {
@@ -148,6 +158,49 @@ describe("classifyMail", () => {
     expect(getApplication(t.db, P, app.id)).toMatchObject({ status: "applied", statusReason: null, submittedAt: pressed.toISOString() });
     expect(listBlockedItems(t.db, P)).toEqual([]);
     expect(listBlockedItems(t.db, P, { state: "resolved" })).toMatchObject([{ resolution: "applied" }]);
+  });
+
+  // RULES §8, §11: once submit was pressed, a receipt proves the application went out, whatever stopped it after.
+  it.each([
+    ...STOP_REASONS.map((reason) => ["blocked", reason] as const),
+    ["blocked", "AWAITING_CODE"],
+    ["queued", "CAPTCHA"],
+    ["queued", null],
+    ["scored", null],
+    ["dry", null],
+  ] as const)("a receipt settles a submit that was pressed and is now %s (%s)", async (to, reason) => {
+    const { app } = attempted(to, reason);
+    insertBlockedItem(t.db, { profile: P, type: "other", applicationId: app.id, text: "kod istendi" });
+    const email = seedEmail(t.db, P, { subject: "Başvurunuz alındı" });
+    expect(pendingMails(P, 20, opts())[0]!.candidates.map((c) => c.application_id)).toEqual([app.id]);
+    expect(await classify(email.id, "received", app.id)).toEqual({
+      email_id: email.id,
+      class: "received",
+      application_id: app.id,
+      status_before: to,
+      status_after: "applied",
+      note: "RECEIPT_CONFIRMED",
+    });
+    expect(getApplication(t.db, P, app.id)).toMatchObject({ status: "applied", statusReason: null, submittedAt: PRESSED.toISOString() });
+    expect(listStatusEvents(t.db, P, app.id).at(-1)).toMatchObject({ fromStatus: to, toStatus: "applied", by: "mail", emailId: email.id });
+    expect(listBlockedItems(t.db, P)).toEqual([]);
+  });
+
+  it("a code mail does not settle a pressed submit", async () => {
+    const { app } = attempted("blocked", "AWAITING_CODE");
+    const email = seedEmail(t.db, P);
+    expect(await classify(email.id, "verification", app.id)).toMatchObject({ application_id: app.id, status_after: "blocked" });
+    expect(getApplication(t.db, P, app.id)!.statusReason).toBe("AWAITING_CODE");
+  });
+
+  it("a submit the owner skipped is matched, but stays the owner's decision", async () => {
+    const { app } = attempted("skipped", "USER_SKIPPED");
+    const email = seedEmail(t.db, P);
+    expect(await classify(email.id, "received", app.id)).toMatchObject({
+      application_id: app.id,
+      status_after: "skipped",
+      note: "MAIL_UNEXPECTED_IGNORED",
+    });
   });
 
   it("if the blacklist cannot be written, nothing is written and the call can be repeated", async () => {

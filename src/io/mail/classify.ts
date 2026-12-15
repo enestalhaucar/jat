@@ -1,11 +1,12 @@
-import { acceptsMail, type MailCandidate, matchMail, MATCHABLE_STATUSES } from "@/core/mail/prematch";
+import { acceptsMail, type ApplicationForMatch, type MailCandidate, type MailTarget, matchMail } from "@/core/mail/prematch";
 import { snippet } from "@/core/mail/text";
 import { CONFIDENCE_VALUE, type MailConfidence, type MailPlan, planMail } from "@/core/mail/transitions";
 import type { TransitionNote } from "@/core/status";
-import type { ApplicationStatus, MailClass } from "@/core/status-values";
-import { applyTransition, closeBlockedItems } from "@/io/applications/transitions";
+import { APPLICATION_STATUSES, type ApplicationStatus, type MailClass } from "@/core/status-values";
+import { closeBlockedItems } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
 import {
+  appendApplicationNote,
   type Application,
   applicationsByStatus,
   classifyEmail,
@@ -17,6 +18,8 @@ import {
   linkEmail,
   listEmails,
   listStatusEvents,
+  num,
+  recordStatusChange,
   StaleWriteError,
   tx,
   updateApplication,
@@ -54,14 +57,26 @@ export interface PendingMail {
   candidates: { application_id: number; company: string; title: string; score: number; why: MailCandidate["why"] }[];
 }
 
-/** Unclassified mail, oldest first, with likely applications. Never the full body. */
-export function pendingMails(profile: string, limit: number, opts: MailStoreOptions = {}): PendingMail[] {
-  existingProfileDir(profile);
-  const db = opts.db ?? getDb();
-  const emails = listEmails(db, profile, { processed: false, limit });
-  if (emails.length === 0) return [];
-  const apps = applicationsByStatus(db, profile, MATCHABLE_STATUSES)
-    .filter(acceptsMail)
+/** When submit was last pressed for this application, or null. */
+function lastSubmitAttempt(db: Db, profile: string, applicationId: number): Date | null {
+  const event = listStatusEvents(db, profile, applicationId).findLast((e) => e.toStatus === "applying");
+  return event ? new Date(event.createdAt) : null;
+}
+
+function mailTarget(db: Db, profile: string, app: Application): MailTarget {
+  return { status: app.status, statusReason: app.statusReason, submitAttempted: lastSubmitAttempt(db, profile, app.id) !== null };
+}
+
+/** Every application a mail of this profile may belong to. */
+function matchableApplications(db: Db, profile: string): ApplicationForMatch[] {
+  const attempted = new Set(
+    db
+      .prepare("SELECT DISTINCT application_id AS id FROM status_events WHERE profile = ? AND to_status = 'applying'")
+      .all(profile)
+      .map((r) => num(r, "id")),
+  );
+  return applicationsByStatus(db, profile, APPLICATION_STATUSES)
+    .filter((app) => acceptsMail({ status: app.status, statusReason: app.statusReason, submitAttempted: attempted.has(app.id) }))
     .map((app) => {
       const job = getJob(db, profile, app.jobId)!;
       return {
@@ -73,6 +88,15 @@ export function pendingMails(profile: string, limit: number, opts: MailStoreOpti
         createdAt: app.createdAt,
       };
     });
+}
+
+/** Unclassified mail, oldest first, with likely applications. Never the full body. */
+export function pendingMails(profile: string, limit: number, opts: MailStoreOptions = {}): PendingMail[] {
+  existingProfileDir(profile);
+  const db = opts.db ?? getDb();
+  const emails = listEmails(db, profile, { processed: false, limit });
+  if (emails.length === 0) return [];
+  const apps = matchableApplications(db, profile);
   return emails.map((email) => ({
     email_id: email.id,
     from: email.fromAddr,
@@ -144,15 +168,33 @@ function alreadyDone(db: Db, profile: string, email: Email): MailOutcome {
 }
 
 /**
- * An answer proves that an interrupted submit went through (RULES §8): the submit time is the moment
- * the button was pressed, and the owner has nothing left to decide.
+ * An answer proves that a pressed submit went through (RULES §8): the submit time is the moment the
+ * button was pressed, and the owner has nothing left to decide.
  */
 function settleSubmit(db: Db, profile: string, app: Application, now: Date): void {
-  const attempt = listStatusEvents(db, profile, app.id).findLast((e) => e.toStatus === "applying");
-  if (app.submittedAt === null && attempt) {
-    updateApplication(db, profile, app.id, { submittedAt: new Date(attempt.createdAt) }, now);
+  const attemptedAt = lastSubmitAttempt(db, profile, app.id);
+  if (app.submittedAt === null && attemptedAt) {
+    updateApplication(db, profile, app.id, { submittedAt: attemptedAt }, now);
   }
   closeBlockedItems(db, profile, app.id, app.status, now);
+}
+
+/** Writes what planMail decided: the status change with its mail, and the note. */
+function writePlan(db: Db, profile: string, app: Application, plan: MailPlan, emailId: number, now: Date): void {
+  if (plan.move) {
+    const { application } = recordStatusChange(db, {
+      applicationId: app.id,
+      profile,
+      from: app.status,
+      to: plan.move.to,
+      statusReason: plan.move.statusReason,
+      by: "mail",
+      emailId,
+      now,
+    });
+    settleSubmit(db, profile, application, now);
+  }
+  if (plan.note) appendApplicationNote(db, profile, app.id, { text: plan.note, by: "mail" }, now);
 }
 
 /**
@@ -170,7 +212,7 @@ async function applyToApplication(
   store: () => Email,
 ): Promise<MailOutcome> {
   const planned = requireApplication(db, profile, applicationId);
-  const plan = planMail(planned, mailClass);
+  const plan = planMail(mailTarget(db, profile, planned), mailClass);
   if (plan.blacklistJob) {
     const job = getJob(db, profile, planned.jobId)!;
     await updateProfileFile(profile, "blacklist", (doc) => addJob(doc, job.url, REJECTED_JOB_REASON));
@@ -187,14 +229,7 @@ async function applyToApplication(
       }
       // The mail first: status_events.email_id then points at a classified, linked mail.
       const stored = store();
-      const { application } = applyTransition(
-        db,
-        profile,
-        app.id,
-        { actor: "mail", kind: "mail", mailClass },
-        { now, emailId: email.id },
-      );
-      if (plan.move && (app.status === "applying" || app.status === "blocked")) settleSubmit(db, profile, application, now);
+      writePlan(db, profile, app, plan, email.id, now);
       return outcome(stored, plan);
     });
   } catch (err) {

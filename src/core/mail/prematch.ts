@@ -1,5 +1,5 @@
 import { normalizeCompany, normalizeTitle } from "@/core/rules/normalize";
-import { UNCERTAIN_SUBMIT, type ApplicationStatus } from "@/core/status-values";
+import { STATUS_REASONS, UNCERTAIN_SUBMIT, type ApplicationStatus } from "@/core/status-values";
 import { matchKey } from "@/core/text";
 
 /**
@@ -10,17 +10,40 @@ import { matchKey } from "@/core/text";
 
 export const MAX_CANDIDATES = 3;
 
-/**
- * Applications that can still get an answer. `applying` is here because mail is read before
- * `run start` turns an interrupted submit into blocked(UNCERTAIN_SUBMIT) (RULES §8).
- */
-export function acceptsMail(app: { status: ApplicationStatus; statusReason: string | null }): boolean {
-  if (app.status === "blocked") return app.statusReason === UNCERTAIN_SUBMIT;
-  return MATCHABLE.includes(app.status);
+/** What mail matching needs to know about an application row. */
+export interface MailTarget {
+  status: ApplicationStatus;
+  statusReason: string | null;
+  /** The row entered `applying` at least once: submit was pressed, so the site may have taken it. */
+  submitAttempted: boolean;
 }
-const MATCHABLE: readonly ApplicationStatus[] = ["applying", "applied", "seen", "interview", "silent"];
-/** Statuses to load before filtering with acceptsMail. */
-export const MATCHABLE_STATUSES: readonly ApplicationStatus[] = [...MATCHABLE, "blocked"];
+
+/** Submitted or being submitted: an answer is expected. */
+const AWAITS_ANSWER: readonly ApplicationStatus[] = ["applying", "applied", "seen", "interview", "silent"];
+/** Where a row can be while nobody knows yet whether a pressed submit went through. */
+const UNSETTLED: readonly ApplicationStatus[] = ["found", "scored", "queued", "dry", "blocked"];
+/** Block reasons that mean "the site may already have the application", among those this build knows. */
+const SUBMIT_PENDING_REASONS: readonly string[] = [UNCERTAIN_SUBMIT, "AWAITING_CODE"].filter((r) =>
+  (STATUS_REASONS as readonly string[]).includes(r),
+);
+
+/**
+ * Submit was pressed but the outcome is not recorded (RULES §8). The reason of the stop does not
+ * matter: a CAPTCHA or a code prompt after the click says nothing about what the site stored.
+ */
+export function isSubmitUnsettled(app: MailTarget): boolean {
+  if (app.submitAttempted) return UNSETTLED.includes(app.status);
+  return app.status === "blocked" && app.statusReason !== null && SUBMIT_PENDING_REASONS.includes(app.statusReason);
+}
+
+/**
+ * Applications a mail may belong to: everything that was submitted or may have been. Finished ones
+ * (rejected, offer, skipped) that were submitted stay in, so a late mail about them is not taken
+ * for another application of the same company; the status machine keeps their status.
+ */
+export function acceptsMail(app: MailTarget): boolean {
+  return app.submitAttempted || AWAITS_ANSWER.includes(app.status) || isSubmitUnsettled(app);
+}
 
 /**
  * Shared senders: the domain names the recruiting system or job board, not the company. The company
