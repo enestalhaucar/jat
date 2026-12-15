@@ -59,6 +59,7 @@ pnpm -s jat run start <profil> --mode real --max 15
 |---|---|
 | `RUN_ALREADY_OPEN` | Başka oturum çalışıyor olabilir. Profil sahibine sor; "bitti / kapandı" derse `--force` ile başlat. Kendiliğinden `--force` verme |
 | `PREFLIGHT_REQUIRED` | §2'ye dön |
+| `MAIL_SYNC_REQUIRED` | §3'e dön. Senkron yine hata verirse çalıştırma başlamaz |
 
 Cevaptaki listeler:
 

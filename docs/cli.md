@@ -70,6 +70,7 @@ pnpm -s jat <komut> [argümanlar]
 | `RUN_ALREADY_OPEN` | run start | 12 saatten genç açık bir çalıştırma var (`run_id`, `started_at`). Gerçekten bittiyse `--force` |
 | `RUN_MAX_REACHED` | app applying | `run start --max` kadar başvuruldu |
 | `PREFLIGHT_REQUIRED` | run start | Son 24 saatte tam ve yeşil ön kontrol yok. `state`: `missing` \| `red` \| `incomplete` (`--skip` kullanılmış) \| `stale` |
+| `MAIL_SYNC_REQUIRED` | run start | Son 2 saatte başarılı bir `mail sync` yok (RULES §8, deneme modu dahil). `state`: `missing` \| `error` (`last_error`) \| `stale` |
 | `NOT_PREPARED` | app applying, dry-done | Başvuru klasörü yok; önce `app prepare` |
 | `CV_NOT_BUILT` | app applying | `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
 | `CV_PDF_STALE` | app applying, app submitted | Klasördeki `cv.pdf`, `cv.tex`'in son derlemesinin yazdığı dosya değil (submitted'da: kontrolden geçen dosya değil). applying'de yeniden derle ve **yeni** dosyayı forma yükle |
@@ -307,7 +308,7 @@ Durum kimliği her zaman `application_id`'dir (`job add`, `run start`, `app list
 
 ### `run start <profil> --mode real|dry [--max N] [--force]`
 
-Çalıştırmayı başlatır. Son 24 saatte **tam** (atlanan kontrolü olmayan) ve yeşil bir `preflight` yoksa `PREFLIGHT_REQUIRED`. Sırayla:
+Çalıştırmayı başlatır. Son 24 saatte **tam** (atlanan kontrolü olmayan) ve yeşil bir `preflight` yoksa `PREFLIGHT_REQUIRED`, son 2 saatte hatasız biten bir `mail sync` yoksa `MAIL_SYNC_REQUIRED`. Sırayla:
 
 1. Açık kalmış çalıştırmaları kapatır (`end_reason: superseded`). 12 saatten genç bir tane varsa `--force` ister.
 2. `başvuruluyor` durumunda kalmış başvuruları `takıldı (UNCERTAIN_SUBMIT)` yapar ve `uncertain`'de verir. Bunlar **tekrar denenmez**; kararı mail veya profil sahibi verir (RULES §8).

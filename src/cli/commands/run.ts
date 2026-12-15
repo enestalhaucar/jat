@@ -9,7 +9,7 @@ import { type Mode, MODES } from "@/core/status-values";
 import { redecide } from "@/io/applications/redecide";
 import { checkTransition, flagInterruptedSubmits, sweepSilent } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
-import { applicationsByStatus, type Db, endRun, getApplication, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
+import { applicationsByStatus, type Db, endRun, getApplication, getMailSync, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
 import { closedSites, findRun, remainingFor, runCounts, skipReasons, todayTotal } from "@/io/runs";
@@ -22,6 +22,7 @@ import { closedSites, findRun, remainingFor, runCounts, skipReasons, todayTotal 
 
 const HOUR_MS = 60 * 60 * 1000;
 export const PREFLIGHT_MAX_AGE_MS = 24 * HOUR_MS;
+export const MAIL_SYNC_MAX_AGE_MS = 2 * HOUR_MS;
 /** An open run younger than this may still be working; only --force replaces it. */
 export const RUN_STALE_AFTER_MS = 12 * HOUR_MS;
 export const SUPERSEDED = "superseded";
@@ -42,6 +43,21 @@ export function requirePreflight(db: Db, profile: string, now: Date): void {
   }
   const age = now.getTime() - new Date(checked_at).getTime();
   if (!(age <= PREFLIGHT_MAX_AGE_MS)) throw refuse("stale", "the last preflight is older than 24 hours", { checked_at });
+}
+
+/**
+ * RULES §8: no run without the mail of today. A "we received your application" mail settles an
+ * interrupted submit and a rejection blocks its job, so the run would work from old facts. Both modes.
+ */
+export function requireMailSync(db: Db, profile: string, now: Date): void {
+  const refuse = (state: string, message: string, extra: Record<string, unknown> = {}) =>
+    new CliError("MAIL_SYNC_REQUIRED", `${message}; run: pnpm -s jat mail sync ${profile}`, { state, ...extra });
+  const sync = getMailSync(db, profile);
+  const last_synced_at = sync?.lastSyncedAt ?? null;
+  if (sync?.lastError) throw refuse("error", "the last mail sync failed", { last_error: sync.lastError, last_synced_at });
+  if (last_synced_at === null) throw refuse("missing", "the mailbox was never synced");
+  const age = now.getTime() - new Date(last_synced_at).getTime();
+  if (!(age <= MAIL_SYNC_MAX_AGE_MS)) throw refuse("stale", "the last mail sync is older than 2 hours", { last_synced_at });
 }
 
 export interface StartInput {
@@ -83,6 +99,7 @@ function approvedQueue(db: Db, profile: string, mode: Mode): AppSummary[] {
 export function startRun(db: Db, profile: string, data: ProfileData, input: StartInput) {
   const now = input.now ?? new Date();
   requirePreflight(db, profile, now);
+  requireMailSync(db, profile, now);
   return cliTx(db, () => {
     const open = openRuns(db, profile);
     const live = open.find((r) => now.getTime() - new Date(r.startedAt).getTime() < RUN_STALE_AFTER_MS);
@@ -184,7 +201,7 @@ export function register(program: Command): void {
   run
     .command("start")
     .description(
-      "Start a run. Needs a green preflight of the last 24 h. Flags submits an earlier run left unfinished (uncertain, never retried), " +
+      "Start a run. Needs a green preflight of the last 24 h and a successful mail sync of the last 2 h. Flags submits an earlier run left unfinished (uncertain, never retried), " +
         "sweeps silent applications, decides old automatic work again with the current settings and lists the work → {run_id, mode, today_total, remaining, resume, rechecked, approved_queue, uncertain, silent_swept, sites_closed}.",
     )
     .argument("<profile>", "profile name")
