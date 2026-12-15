@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -78,6 +78,69 @@ describe("dev seed", () => {
 describe("dev seed guard", () => {
   it("is allowed when JAT_DB is set", () => {
     expect(() => assertSeedAllowed()).not.toThrow();
+  });
+
+  describe("the default database holds real history", () => {
+    let root: string;
+    const saved = { ...process.env };
+    beforeEach(() => {
+      root = mkdtempSync(path.join(os.tmpdir(), "jat-seed-root-"));
+      process.env.JAT_ROOT = root;
+      delete process.env.JAT_DATA_DIR;
+      delete process.env.JAT_DB;
+    });
+    afterEach(() => {
+      for (const key of ["JAT_ROOT", "JAT_DATA_DIR", "JAT_DB"]) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+      rmSync(root, { recursive: true, force: true });
+    });
+    const refused = expect.objectContaining({ code: "SEED_REFUSED" });
+
+    it("only the example profile may be seeded there", () => {
+      expect(() => assertSeedAllowed("example")).not.toThrow();
+      expect(() => assertSeedAllowed("enes")).toThrow(refused);
+    });
+
+    it("naming the default file in JAT_DB does not make it another database", () => {
+      const data = path.join(root, "data");
+      process.env.JAT_DB = path.join(data, "jat.db");
+      expect(() => assertSeedAllowed("enes")).toThrow(refused);
+      mkdirSync(data);
+      writeFileSync(path.join(data, "jat.db"), "");
+      symlinkSync(data, path.join(root, "alias"));
+      process.env.JAT_DB = path.join(root, "alias", "jat.db");
+      expect(() => assertSeedAllowed("enes")).toThrow(refused);
+    });
+
+    it("the same for the database of a JAT_DATA_DIR", () => {
+      process.env.JAT_DATA_DIR = path.join(root, "elsewhere");
+      process.env.JAT_DB = path.join(root, "elsewhere", "jat.db");
+      expect(() => assertSeedAllowed("enes")).toThrow(refused);
+    });
+
+    it("any profile is fine in an explicit other database", () => {
+      process.env.JAT_DB = path.join(root, "dev.db");
+      expect(() => assertSeedAllowed("enes")).not.toThrow();
+    });
+
+    it("the CLI refuses before it touches the database", () => {
+      const r = spawnSync(
+        path.resolve("node_modules/.bin/tsx"),
+        [path.resolve("src/cli/index.ts"), "dev", "seed", "--scenario", "empty", "--profile", "enes"],
+        { encoding: "utf8", env: process.env, timeout: 60_000 },
+      );
+      expect(r.status).toBe(2);
+      expect(JSON.parse(r.stdout.trim().split("\n").at(-1)!)).toMatchObject({ code: "SEED_REFUSED" });
+      expect(existsSync(path.join(root, "data"))).toBe(false);
+    });
+  });
+
+  it("never writes a preflight for a profile other than example", () => {
+    seedProfile(t.db, "demo", "full", NOW);
+    expect(count("applications", "demo")).toBeGreaterThan(0);
+    expect(count("kv", "demo")).toBe(0);
   });
 
   it("the CLI refuses without JAT_DB when the data dir is not the default", () => {

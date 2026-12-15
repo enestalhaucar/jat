@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { type Command, Option } from "commander";
 import { CliError, printJson } from "@/cli/output";
@@ -45,15 +46,40 @@ const SEED_TIME_ZONE = "Europe/Istanbul";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
 
-/** Refuses unless the target is the default data/jat.db or JAT_DB is set explicitly. */
-export function assertSeedAllowed(): void {
-  const target = path.resolve(dbPath());
+/** The only profile that holds no one's real history. */
+const SEED_PROFILE = "example";
+
+/** Absolute path with symlinks resolved as far as the path exists. */
+function realPath(file: string): string {
+  try {
+    return realpathSync(file);
+  } catch {
+    const parent = path.dirname(file);
+    return parent === file ? file : path.join(realPath(parent), path.basename(file));
+  }
+}
+
+/**
+ * Seeding first deletes the profile's rows. The database the product uses holds real applications,
+ * so only the example profile may be seeded there; any other profile needs JAT_DB to name another
+ * file. Without JAT_DB, only the repo's own data/jat.db is a target at all.
+ */
+export function assertSeedAllowed(profile: string = SEED_PROFILE): void {
+  const target = realPath(path.resolve(dbPath()));
   const explicit = process.env.JAT_DB !== undefined && process.env.JAT_DB.trim() !== "";
-  const isDefault = target === path.join(path.resolve(jatRoot()), "data", "jat.db") && path.resolve(dataDir()) === path.dirname(target);
-  if (!explicit && !isDefault) {
+  const repoDb = realPath(path.join(path.resolve(jatRoot()), "data", "jat.db"));
+  const productDb = realPath(path.join(path.resolve(dataDir()), "jat.db"));
+  if (!explicit && target !== repoDb) {
     throw new CliError("SEED_REFUSED", "dev seed only runs against data/jat.db or an explicit JAT_DB", { db: target });
   }
-  const profiles = path.resolve(profilesDir());
+  if (profile !== SEED_PROFILE && (target === repoDb || target === productDb)) {
+    throw new CliError(
+      "SEED_REFUSED",
+      `dev seed would delete the real history of profile ${profile}; only "${SEED_PROFILE}" may be seeded in the default database (set JAT_DB to another file)`,
+      { db: target, profile },
+    );
+  }
+  const profiles = realPath(path.resolve(profilesDir()));
   if (target === profiles || target.startsWith(profiles + path.sep)) {
     throw new CliError("SEED_REFUSED", "the database path is inside the profiles directory", { db: target });
   }
@@ -244,7 +270,7 @@ const AUTO_CODES: ReasonCode[] = [
 ];
 const QUEUE_CODES: ReasonCode[] = ["ROLE_SECONDARY", "TECH_OVERLAP", "SENIORITY_IN_RANGE", "REMOTE_REGION_UNKNOWN", "SCORE_REVIEW"];
 
-/** Realistic fake data across every status, a couple of runs, mails and a green preflight. */
+/** Realistic fake data across every status, a couple of runs, mails and, for the example profile, a green preflight. */
 export function seedFull(db: Db, profile: string, now: Date = new Date()): Record<string, number> {
   const tl = timeline(now);
   const seeder = new Seeder(db, profile);
@@ -416,16 +442,19 @@ export function seedFull(db: Db, profile: string, now: Date = new Date()): Recor
     });
 
     // --- green preflight (cache the dashboard shows) --------------------------------------------------
-    const report: PreflightReport = {
-      ok: true,
-      profile,
-      problems: [],
-      warnings: [],
-      checked_at: tl.at(0, 460).toISOString(),
-      checks: ["fields"],
-      skipped: [],
-    };
-    kvSet(db, profile, PREFLIGHT_KV_KEY, report, tl.at(0, 460));
+    // `run start` trusts this report, so a profile that could really apply never gets a made-up one.
+    if (profile === SEED_PROFILE) {
+      const report: PreflightReport = {
+        ok: true,
+        profile,
+        problems: [],
+        warnings: [],
+        checked_at: tl.at(0, 460).toISOString(),
+        checks: ["fields"],
+        skipped: [],
+      };
+      kvSet(db, profile, PREFLIGHT_KV_KEY, report, tl.at(0, 460));
+    }
   });
 
   return { ...counts };
@@ -446,15 +475,15 @@ export function register(program: Command): void {
   dev
     .command("seed")
     .description(
-      "Fill (full) or clear (empty) one profile's rows in the database. Only runs against data/jat.db or an explicit JAT_DB; never touches profiles/.",
+      "Fill (full) or clear (empty) one profile's rows in the database. In data/jat.db only the example profile; any other profile needs JAT_DB set to another file. Never touches profiles/.",
     )
     .addOption(new Option("--scenario <scenario>", "empty clears the profile's rows; full inserts fake data").choices(SCENARIOS).makeOptionMandatory())
-    .option("--profile <name>", "profile name the rows belong to", "example")
+    .option("--profile <name>", "profile name the rows belong to", SEED_PROFILE)
     .action((opts: { scenario: Scenario; profile: string }) => {
-      assertSeedAllowed();
       if (!isValidProfileName(opts.profile)) {
         throw new CliError("INVALID_PROFILE_NAME", `invalid profile name ${JSON.stringify(opts.profile)}`);
       }
+      assertSeedAllowed(opts.profile);
       printJson(seedProfile(getDb(), opts.profile, opts.scenario));
     });
 }
