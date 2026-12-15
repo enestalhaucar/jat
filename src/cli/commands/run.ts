@@ -1,0 +1,206 @@
+import { type Command, Option } from "commander";
+import { parseId } from "@/cli/commands/job";
+import { profileAction } from "@/cli/commands/profile";
+import { type AppSummary, appSummary, byScore, cliTx, jobOf } from "@/cli/lifecycle";
+import { CliError, printJson } from "@/cli/output";
+import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
+import type { ProfileData } from "@/core/profile/schema";
+import { type Mode, MODES } from "@/core/status-values";
+import { flagInterruptedSubmits, sweepSilent } from "@/io/applications/transitions";
+import { getDb } from "@/io/db/client";
+import { applicationsByStatus, type Db, endRun, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
+import { loadProfileOrThrow } from "@/io/profile/load";
+import { existingProfileDir } from "@/io/profile/names";
+import { closedSites, findRun, remainingFor, runCounts } from "@/io/runs";
+
+/**
+ * `jat run start | end | status` (plan P9b, RULES §8): one daily run of the agent. `run start` is
+ * the only place that decides what an interrupted day leaves behind: a submit whose outcome is
+ * unknown goes to the owner, never back into the work list.
+ */
+
+const HOUR_MS = 60 * 60 * 1000;
+export const PREFLIGHT_MAX_AGE_MS = 24 * HOUR_MS;
+/** An open run younger than this may still be working; only --force replaces it. */
+export const RUN_STALE_AFTER_MS = 12 * HOUR_MS;
+export const SUPERSEDED = "superseded";
+export const END_REASONS = ["done", "limit", "no_jobs", "usage_limit", "user_stop", "error"] as const;
+export type EndReason = (typeof END_REASONS)[number];
+const MAX_NOTE_LENGTH = 2000;
+
+/** RULES §2.1: a complete, green preflight of the last 24 hours, or PREFLIGHT_REQUIRED. */
+export function requirePreflight(db: Db, profile: string, now: Date): void {
+  const refuse = (state: string, message: string, extra: Record<string, unknown> = {}) =>
+    new CliError("PREFLIGHT_REQUIRED", `${message}; run: pnpm -s jat preflight ${profile}`, { state, ...extra });
+  const report = kvGet<PreflightReport>(db, profile, PREFLIGHT_KV_KEY)?.value;
+  if (!report) throw refuse("missing", "no preflight result");
+  const checked_at = report.checked_at;
+  if (!report.ok) throw refuse("red", "the last preflight failed", { checked_at, problems: report.problems });
+  if (report.skipped?.length) {
+    throw refuse("incomplete", `the last preflight skipped ${report.skipped.join(", ")}`, { checked_at, skipped: report.skipped });
+  }
+  const age = now.getTime() - new Date(checked_at).getTime();
+  if (!(age <= PREFLIGHT_MAX_AGE_MS)) throw refuse("stale", "the last preflight is older than 24 hours", { checked_at });
+}
+
+export interface StartInput {
+  mode: Mode;
+  max?: number | null;
+  force?: boolean;
+  now?: Date;
+}
+
+/** Auto-decided work left over from earlier runs, best score first. */
+function resumeList(db: Db, profile: string, mode: Mode): AppSummary[] {
+  // A dry run has nothing left to do for a row that is already `dry`.
+  return applicationsByStatus(db, profile, mode === "dry" ? ["scored"] : ["scored", "dry"])
+    .filter((app) => !jobOf(db, app).closed)
+    .map((app) => appSummary(db, app))
+    .filter((s) => s.decision === "auto")
+    .sort(byScore);
+}
+
+/**
+ * Queue items the owner approved (RULES §8): sent only when the owner's start command says so. A
+ * `dry` row that came from the queue belongs here too, not in the resume list.
+ */
+function approvedQueue(db: Db, profile: string, mode: Mode): AppSummary[] {
+  return applicationsByStatus(db, profile, mode === "dry" ? ["queued"] : ["queued", "dry"], { approved: true })
+    .filter((app) => !jobOf(db, app).closed)
+    .map((app) => ({ app, summary: appSummary(db, app) }))
+    .filter(({ app, summary }) => app.status === "queued" || summary.decision !== "auto")
+    .map(({ summary }) => summary)
+    .sort(byScore);
+}
+
+export function startRun(db: Db, profile: string, data: ProfileData, input: StartInput) {
+  const now = input.now ?? new Date();
+  requirePreflight(db, profile, now);
+  return cliTx(db, () => {
+    const open = openRuns(db, profile);
+    const live = open.find((r) => now.getTime() - new Date(r.startedAt).getTime() < RUN_STALE_AFTER_MS);
+    if (live && !input.force) {
+      throw new CliError(
+        "RUN_ALREADY_OPEN",
+        `run ${live.id} (${live.mode}) started at ${live.startedAt} is still open; end it with run end, or use --force`,
+        { run_id: live.id, mode: live.mode, started_at: live.startedAt },
+      );
+    }
+    for (const old of open) {
+      endRun(db, profile, old.id, { endReason: SUPERSEDED, counts: runCounts(db, old, now), now });
+    }
+    const uncertain = flagInterruptedSubmits(db, profile, now);
+    const silent = sweepSilent(db, profile, now);
+    const run = insertRun(db, { profile, mode: input.mode, maxApplications: input.max ?? null, now });
+    return {
+      run_id: run.id,
+      mode: run.mode,
+      max: run.maxApplications,
+      started_at: run.startedAt,
+      remaining: remainingFor(db, run, data.profile, now),
+      resume: resumeList(db, profile, input.mode),
+      approved_queue: approvedQueue(db, profile, input.mode),
+      uncertain: uncertain.map((app) => appSummary(db, app)),
+      silent_swept: silent.length,
+      sites_closed: closedSites(db, profile, data.profile.limits, now),
+      superseded_runs: open.map((r) => r.id),
+    };
+  });
+}
+
+function runAnswer(run: Run) {
+  const cursor = run.cursor as { note?: string } | null;
+  return {
+    run_id: run.id,
+    profile: run.profile,
+    mode: run.mode,
+    max: run.maxApplications,
+    started_at: run.startedAt,
+    ended_at: run.endedAt,
+    end_reason: run.endReason,
+    note: cursor?.note ?? null,
+    counts: run.counts,
+  };
+}
+
+/** Ends a run and stores its counts. Ending twice keeps the first end (`already: true`). */
+export function finishRun(db: Db, id: number, input: { reason: EndReason; note?: string | null; now?: Date }) {
+  const now = input.now ?? new Date();
+  return cliTx(db, () => {
+    const run = findRun(db, id);
+    if (!run) throw new CliError("RUN_NOT_FOUND", `run ${id} not found`);
+    if (run.endedAt !== null) return { ...runAnswer(run), already: true };
+    const note = input.note?.trim() ? input.note.trim().slice(0, MAX_NOTE_LENGTH) : null;
+    const ended = endRun(db, run.profile, id, {
+      endReason: input.reason,
+      counts: runCounts(db, run, now),
+      cursor: note === null ? undefined : { note },
+      now,
+    });
+    return { ...runAnswer(ended), already: false };
+  });
+}
+
+/** The latest run; while it is open its counts and the remaining quota are computed live. */
+export function runStatus(db: Db, profile: string, data: ProfileData, now: Date = new Date()) {
+  const run = latestRun(db, profile);
+  if (!run) return { run: null };
+  if (run.endedAt !== null) return { run: { ...runAnswer(run), open: false } };
+  return {
+    run: { ...runAnswer(run), counts: runCounts(db, run, now), open: true },
+    remaining: remainingFor(db, run, data.profile, now),
+    sites_closed: closedSites(db, profile, data.profile.limits, now),
+  };
+}
+
+export function parseMax(raw: string): number {
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(n) || n < 1) {
+    throw new CliError("INVALID_VALUE", `--max must be a positive integer, got ${JSON.stringify(raw)}`);
+  }
+  return n;
+}
+
+export function register(program: Command): void {
+  const run = program.command("run").description("Run lifecycle: start, end, status (RULES §8).");
+
+  run
+    .command("start")
+    .description(
+      "Start a run. Needs a green preflight of the last 24 h. Flags submits an earlier run left unfinished (uncertain, never retried), " +
+        "sweeps silent applications and lists the work → {run_id, mode, remaining, resume, approved_queue, uncertain, silent_swept, sites_closed}.",
+    )
+    .argument("<profile>", "profile name")
+    .addOption(new Option("--mode <mode>", "real submits; dry prepares everything but never submits").choices(MODES).makeOptionMandatory())
+    .option("--max <n>", "at most N applications in this run")
+    .option("--force", "replace a run that is still open and younger than 12 h (it ends as superseded)")
+    .action((profile: string, opts: { mode: Mode; max?: string; force?: boolean }) =>
+      profileAction(() => {
+        existingProfileDir(profile);
+        const max = opts.max === undefined ? null : parseMax(opts.max);
+        const db = getDb();
+        requirePreflight(db, profile, new Date()); // before the schema check: a red preflight explains more
+        printJson(startRun(db, profile, loadProfileOrThrow(profile), { mode: opts.mode, max, force: opts.force }));
+      }),
+    );
+
+  run
+    .command("end")
+    .description("End a run and store how many applications entered each status. Ending twice changes nothing (already:true).")
+    .argument("<run_id>", "run_id from run start")
+    .addOption(new Option("--reason <reason>", "why it ended").choices(END_REASONS).makeOptionMandatory())
+    .option("--note <text>", "short note for the summary")
+    .action((id: string, opts: { reason: EndReason; note?: string }) => {
+      printJson(finishRun(getDb(), parseId(id, "<run_id>"), { reason: opts.reason, note: opts.note ?? null }));
+    });
+
+  run
+    .command("status")
+    .description("The latest run with its counts; while it is open also the remaining quota and the closed sites.")
+    .argument("<profile>", "profile name")
+    .action((profile: string) =>
+      profileAction(() => {
+        printJson(runStatus(getDb(), profile, loadProfileOrThrow(profile)));
+      }),
+    );
+}
