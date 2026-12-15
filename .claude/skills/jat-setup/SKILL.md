@@ -13,7 +13,7 @@ Başlamadan oku: `docs/RULES.md` §1, §2, §6, §7, §12 ve [common.md](../jat-
 - **Öner, göster, onay al, sonra yaz.** Profil sahibinin söylemediği veya onaylamadığı hiçbir değeri yazma.
 - **Kaldığın yerden devam et.** Her adımda önce bak: yapılmışsa tek cümleyle söyle ve geç. Komut kaç kez çalıştırılırsa çalıştırılsın aynı yere varır.
 - Bir seferde bir grup sor. Her grupta "panelden de girebilirsin: http://127.0.0.1:4317/settings" de. Panelden girdiyse `profile show` ile oku, tekrar sorma.
-- Yazma yalnızca komutla: `profile create`, `cv import`, `profile set`, `answers add`, `blacklist add`. YAML dosyasını elle düzenleme.
+- Yazma yalnızca komutla: `profile create`, `cv import`, `profile set`, `answers add`, `blacklist add`, `job import-applied`. YAML dosyasını elle düzenleme.
 - Bilgisayara bir şey kurmadan önce **ne kuracağını söyle ve sor**.
 
 ## 1. Bilgisayar
@@ -67,7 +67,7 @@ pnpm -s jat profile create <profil>
 | Ne var | Ne yap |
 |---|---|
 | Hiçbir şey | CV'yi iste: dashboard'daki **CV** kartından yüklesin ya da dosyanın bilgisayardaki yolunu söylesin. **PDF yeter** |
-| `source.pdf` veya `main.tex` | Alınmış. Uygun olduğunu §7'deki ön kontrol söyler |
+| `source.pdf` veya `main.tex` | Alınmış. Uygun olduğunu §8'deki ön kontrol söyler |
 
 Yol verdiyse (`.pdf` veya `.tex`, en fazla 5 MB):
 
@@ -255,7 +255,32 @@ pnpm -s jat profile set <profil> --path email_aliases --value '["<adres>"]'
 
 Chrome ve Claude in Chrome eklentisi bağlı mı bak (`list_connected_browsers`). Profil sahibi açtığı sitelere Chrome'da **kendisi** giriş yapar. Sen giriş yapma.
 
-## 7. Bitir
+## 7. Daha önce başvurdukların (isteğe bağlı)
+
+JAT, kendisinden önce yapılan başvuruları bilmez; aynı ilanı şirketin sitesinde bulursa yeniden başvurabilir. Daha önce kaydedildiyse (`pnpm -s jat app list <profil> --status applied` içinde `APPLIED_ELSEWHERE` varsa) tek cümleyle söyle, yeniden okumak ister mi diye sor. Yoksa **bir kez** sor:
+
+> "JAT'tan önce LinkedIn'de veya Indeed'de başvurduğun ilanlar var mı? İstersen bu sitelerdeki 'başvurduklarım' listeni okuyup kaydedeyim, aynı ilana ikinci kez başvurmam. Yalnızca şirket, pozisyon, yer ve tarihi alırım. Bundan sonra o şirketlerden gelen başvuru maillerini de görürüm (en fazla 60 gün geriye)."
+
+"Hayır" ise geç: arama sırasında "Applied" yazan ilanlar yine tek tek kaydedilir. "Evet" ise hangi siteler olduğunu sor. `sites.linkedin` kapalıysa LinkedIn'e gitme; istiyorsa önce §4'teki LinkedIn riskini söyleyip açık onay al.
+
+1. Site el kitabındaki "Daha önce başvurulanlar listesi" bölümünü oku: [linkedin.md](../../../docs/sites/linkedin.md), [indeed.md](../../../docs/sites/indeed.md). İki liste de **doğrulanmadı**: menüden bul, adres tahmin etme. Bulamazsan bırak ve söyle.
+2. Giriş yapılmış olmalı (`common.md` §5). Yalnızca listeyi oku, **ilan sayfası açma**, site başına en fazla 3 liste sayfası. CAPTCHA, doğrulama veya uyarı çıkarsa dur (`common.md` §4, el kitabındaki durma işaretleri).
+3. Satırları geçici dosyaya yaz (Write; en fazla 500 satır). Yalnızca ekranda yazanlar: yer veya tarih görünmüyorsa alanı yazma. "2 hafta önce" gibi bir süreyi bugünden geri say.
+
+   `[{"site":"linkedin","url":"https://www.linkedin.com/jobs/view/…/","company":"…","title":"…","location":"…","applied_at":"2026-12-01"}]`
+
+4. Kaç satır olduğunu söyle ve ilk 10'unu göster, "kaydedeyim mi?" diye sor. Onaydan sonra:
+
+```bash
+pnpm -s jat job import-applied <profil> --file '<json dosyası>'
+```
+
+5. Sonucu söyle: `added` yeni kayıt, `known` zaten bilinen, `refused` kaydedilmeyen (nedeni `refused_items`'ta; `CURRENT_EMPLOYER` ve `COMPANY_BLACKLISTED` normaldir). Daha eski sayfaları okumadıysan bunu da söyle. Geçici dosyayı sil.
+6. Listenin gerçek yerini ve biçimini el kitabının istediği gibi yaz.
+
+Bu kayıtlar limite sayılmaz, dashboard'da "JAT'tan önce, kendin başvurmuşsun" yazar.
+
+## 8. Bitir
 
 ```bash
 pnpm -s jat preflight <profil>

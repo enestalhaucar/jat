@@ -85,7 +85,7 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
    pnpm -s jat mail test <isim>
    ```
    Indeed veya Glassdoor hesabın başka bir adrese bağlıysa onu da söyle, yoksa o sitede başvuru gönderilmez.
-9. Chrome'da kullanacağın iş sitelerine (Indeed, Glassdoor ve işine yarayan ATS sayfaları) **kendin giriş yap** ve Claude in Chrome eklentisinin bağlı olduğunu kontrol et. Claude şifre girmez, mevcut oturumu kullanır.
+9. Chrome'da kullanacağın iş sitelerine (Indeed, Glassdoor ve işine yarayan ATS sayfaları) **kendin giriş yap** ve Claude in Chrome eklentisinin bağlı olduğunu kontrol et. Claude şifre girmez, mevcut oturumu kullanır. JAT'tan önce LinkedIn'de veya Indeed'de başvurduğun ilanlar varsa `/jat-setup <isim>` istersen o listeleri okuyup kaydeder: aynı ilana ikinci kez başvurulmaz.
 10. "Başlamak için" listesindeki **Yeniden kontrol et** düğmesine bas ya da:
     ```bash
     pnpm -s jat preflight <isim>
