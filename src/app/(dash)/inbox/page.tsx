@@ -115,7 +115,7 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
               </button>
             </form>
           )}
-          {mail.linkable && mail.class && !mail.important && (
+          {mail.linkable && (mail.class === "received" || mail.class === "rejected") && (
             <p className="text-xs text-neutral-500">Bağlayınca mailin sınıfı ({mail.classLabel}) başvuruya uygulanır.</p>
           )}
         </div>
