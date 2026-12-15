@@ -1,5 +1,6 @@
 import { type Command, Option } from "commander";
 import { CliError, printJson } from "@/cli/output";
+import { createProfile } from "@/io/profile/create";
 import { ProfileError } from "@/io/profile/errors";
 import { parseCliValue, parsePath, setAtPath } from "@/io/profile/edit";
 import { loadProfileOrThrow } from "@/io/profile/load";
@@ -47,6 +48,19 @@ export async function setProfileValue(name: string, file: SettableFile, rawPath:
 
 export function register(program: Command): void {
   const profile = program.command("profile").description("Read and change profiles/<name> (profile.yaml, answers.yaml, blacklist.yaml).");
+
+  profile
+    .command("create")
+    .description(
+      "Create profiles/<name>/ from the template: empty personal fields, no CV, no .env. Never overwrites: " +
+        "exit 2 with PROFILE_EXISTS when the folder is there. → {ok, name, dir}.",
+    )
+    .argument("<name>", "new profile name: lower-case letters, digits and -")
+    .action((name: string) =>
+      profileAction(async () => {
+        printJson({ ok: true, ...(await createProfile(name)) });
+      }),
+    );
 
   profile
     .command("show")

@@ -1,49 +1,18 @@
 import type { Command } from "commander";
 import { CliError, printJson } from "@/cli/output";
 import { profileAction } from "@/cli/commands/profile";
-import {
-  FIELDS_CHECK,
-  PREFLIGHT_KV_KEY,
-  type PreflightCheck,
-  type PreflightReport,
-  type RawFile,
-  type RawProfileFiles,
-  registerPreflightCheck,
-  runPreflightChecks,
-} from "@/core/profile/preflight";
-import { cvPreflightCheck } from "@/io/cv/preflight";
-import type { ProfileFileKind } from "@/core/profile/schema";
-import { getDb } from "@/io/db/client";
-import { type Db, kvSet } from "@/io/db/repo";
-import { mailPreflightCheck } from "@/io/mail/preflight";
-import { ProfileError } from "@/io/profile/errors";
-import { PROFILE_FILE_KINDS, parseYaml, readProfileText } from "@/io/profile/load";
-import { existingProfileDir } from "@/io/profile/names";
+import { FIELDS_CHECK, registerPreflightCheck } from "@/core/profile/preflight";
+import { PREFLIGHT_CHECKS, runPreflight } from "@/io/preflight";
+
+export { runPreflight };
+/** Reads and YAML-parses the three files without schema validation (preflight judges them). */
+export { readRawFiles as readRawProfileFiles } from "@/io/profile/settings-form";
 
 /*
- * Extension point for P8 (cv) and P10 (mail): register the check once at module load, e.g.
- *   registerPreflightCheck("cv", cvPreflightCheck);   // from @/core/profile/preflight
- * in a module imported here. Every registered check runs unless `--skip <name>` names it.
+ * Extension point: every check in PREFLIGHT_CHECKS (src/io/preflight.ts) is registered once at
+ * module load and runs unless `--skip <name>` names it.
  */
-registerPreflightCheck("cv", cvPreflightCheck);
-registerPreflightCheck("mail", mailPreflightCheck);
-
-/** Reads and YAML-parses the three files without schema validation (preflight judges them). */
-export function readRawProfileFiles(name: string): RawProfileFiles {
-  existingProfileDir(name);
-  const read = (kind: ProfileFileKind): RawFile => {
-    let text: string;
-    try {
-      text = readProfileText(name, kind);
-    } catch (err) {
-      if (err instanceof ProfileError && err.code === "PROFILE_FILE_MISSING") return { status: "missing" };
-      throw err;
-    }
-    const { doc, error } = parseYaml(text);
-    return error ? { status: "yaml_error", message: error } : { status: "ok", value: doc.toJS() };
-  };
-  return Object.fromEntries(PROFILE_FILE_KINDS.map((kind) => [kind, read(kind)])) as RawProfileFiles;
-}
+for (const [name, check] of PREFLIGHT_CHECKS) registerPreflightCheck(name, check);
 
 export function parseSkip(raw: string | undefined): string[] {
   const names = (raw ?? "")
@@ -54,33 +23,6 @@ export function parseSkip(raw: string | undefined): string[] {
     throw new CliError("INVALID_SKIP", `the "${FIELDS_CHECK}" check cannot be skipped`);
   }
   return [...new Set(names)];
-}
-
-export interface PreflightOptions {
-  skip?: string[];
-  now?: Date;
-  /** Defaults to every registered check. */
-  checks?: ReadonlyMap<string, PreflightCheck>;
-  /** Defaults to getDb() (JAT_DB). */
-  db?: Db;
-}
-
-/** Runs field + registered checks and caches the report in kv for the dashboard. */
-export async function runPreflight(name: string, opts: PreflightOptions = {}): Promise<PreflightReport> {
-  const files = readRawProfileFiles(name);
-  const now = opts.now ?? new Date();
-  const run = await runPreflightChecks(files, { profile: name, now, skip: opts.skip, checks: opts.checks });
-  const report: PreflightReport = {
-    ok: run.ok,
-    profile: name,
-    problems: run.problems,
-    warnings: run.warnings,
-    checked_at: now.toISOString(),
-    checks: run.checks,
-    skipped: run.skipped,
-  };
-  kvSet(opts.db ?? getDb(), name, PREFLIGHT_KV_KEY, report, now);
-  return report;
 }
 
 export function register(program: Command): void {
