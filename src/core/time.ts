@@ -77,6 +77,17 @@ function localMidnight(year: number, month: number, day: number, timeZone: strin
   return new Date(second);
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The local day written as YYYY-MM-DD; null when it is not a real calendar date. */
+export function localDay(date: string, timeZone: string): DayRange | null {
+  if (!DATE_RE.test(date)) return null;
+  const noon = new Date(`${date}T12:00:00.000Z`);
+  if (Number.isNaN(noon.getTime()) || noon.toISOString().slice(0, 10) !== date) return null;
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  return { start: localMidnight(year, month, day, timeZone), end: localMidnight(year, month, day + 1, timeZone) };
+}
+
 export function localDayRange(now: Date, timeZone: string): DayRange {
   const w = wallClock(now, timeZone);
   return {

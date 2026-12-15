@@ -1,7 +1,7 @@
 import { DEFAULT_TIME_ZONE, type SiteClosure, siteClosure } from "@/core/limits";
 import { type Profile, SITE_KEYS } from "@/core/profile/schema";
 import { siteDailyLimit } from "@/core/sites";
-import type { SiteEventType, StatusReason } from "@/core/status-values";
+import { APPLIED_ELSEWHERE, type SiteEventType, type StatusReason } from "@/core/status-values";
 import { localDayRange } from "@/core/time";
 import { easyApplyRefusal } from "@/io/cv/linkedin";
 import {
@@ -28,17 +28,29 @@ export function findRun(db: Db, id: number): Run | undefined {
 
 /**
  * Applications that entered each status between the run's start and `until`. The owner's own
- * dashboard changes in that window are not the run's work and are left out.
+ * dashboard changes in that window are not the run's work and are left out, and so is what the run
+ * only recorded as applied to by the owner (appliedElsewhereIn).
  */
 export function runCounts(db: Db, run: Run, until: Date): RunCounts {
   const rows = db
     .prepare(
       `SELECT to_status, COUNT(DISTINCT application_id) AS n FROM status_events
-       WHERE profile = :profile AND created_at >= :start AND created_at <= :until AND "by" <> 'user'
+       WHERE profile = :profile AND created_at >= :start AND created_at <= :until AND "by" <> 'user' AND reason IS NOT :elsewhere
        GROUP BY to_status ORDER BY to_status`,
     )
-    .all({ profile: run.profile, start: run.startedAt, until: iso(until) });
+    .all({ profile: run.profile, start: run.startedAt, until: iso(until), elsewhere: APPLIED_ELSEWHERE });
   return Object.fromEntries(rows.map((r) => [str(r, "to_status"), num(r, "n")]));
+}
+
+/** Jobs the run found already applied to on the site and recorded (`job applied-elsewhere`). */
+export function appliedElsewhereIn(db: Db, run: Run, until: Date): number {
+  const row = db
+    .prepare(
+      `SELECT COUNT(DISTINCT application_id) AS n FROM status_events
+       WHERE profile = :profile AND created_at >= :start AND created_at <= :until AND reason = :elsewhere`,
+    )
+    .get({ profile: run.profile, start: run.startedAt, until: iso(until), elsewhere: APPLIED_ELSEWHERE })!;
+  return num(row, "n");
 }
 
 const SCORE_SKIP: StatusReason = "SCORE_SKIP";

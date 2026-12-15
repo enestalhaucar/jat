@@ -1,7 +1,7 @@
 import { placeKey } from "@/core/rules/dedupe";
 import { normalizeCompany, normalizeTitle, sameJobUrl } from "@/core/rules/normalize";
 import { lastSubmitOf, submitAttemptOf } from "@/core/status";
-import { APPLIED_BY_OWNER, type ApplicationStatus, type RemoteType } from "@/core/status-values";
+import { type ApplicationStatus, isSentOutsideJat, type RemoteType } from "@/core/status-values";
 import { type Application, type Db, type Job, listStatusEvents, num, numOrNull, type Row, str, strOrNull } from "@/io/db/repo";
 
 /**
@@ -119,8 +119,9 @@ export function jobsWithUrl(db: Db, profile: string, url: string, excludeJobId?:
 /**
  * When the application was (or may have been) sent, or null when it never was: the moment of the
  * send, not of the company's answer, so a later mail does not look like a new application. A press
- * the site visibly refused does not count; what the owner sent by hand does. A job the owner re-queued and that then lost
- * to another row as DUPLICATE does not count either, so two rows can never stop each other.
+ * the site visibly refused does not count; what was sent without JAT does, from the moment it was
+ * recorded: an approval given before that did not know about it. A job the owner re-queued and that
+ * then lost to another row as DUPLICATE does not count either, so two rows can never stop each other.
  */
 function sentAt(db: Db, profile: string, other: Other): Date | null {
   if (other.applicationId === null) return null;
@@ -129,7 +130,7 @@ function sentAt(db: Db, profile: string, other: Other): Date | null {
   const lost = submitAttemptOf(events) === "requeued" && other.status === "skipped" && other.reason === "DUPLICATE";
   if (!firstOutcome && lost) return null;
   const pressed = lastSubmitOf(events);
-  const byHand = events.findLast((e) => e.reason === APPLIED_BY_OWNER);
+  const byHand = events.findLast((e) => isSentOutsideJat(e.reason));
   const sent = (byHand && (!pressed || byHand.id > pressed.id) ? byHand : pressed) ?? firstOutcome;
   return sent ? new Date(sent.createdAt) : null;
 }

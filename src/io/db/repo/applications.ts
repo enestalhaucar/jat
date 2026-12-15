@@ -1,5 +1,5 @@
 import type { SQLInputValue } from "node:sqlite";
-import type { Actor, ApplicationStatus, Mode } from "@/io/db/status-values";
+import { type Actor, APPLIED_ELSEWHERE, type ApplicationStatus, type Mode } from "@/io/db/status-values";
 import {
   buildSet,
   fromJson,
@@ -48,6 +48,8 @@ export interface Application {
   queueApprovedAt: string | null;
   queueApprovedBy: "user" | null;
   submittedAt: string | null;
+  /** APPLIED_ELSEWHERE rows: when the owner applied, as the site shows it; null when it does not say. */
+  appliedElsewhereAt: string | null;
   createdAt: string;
   updatedAt: string;
   notes: ApplicationNote[];
@@ -79,6 +81,7 @@ export interface ApplicationPatch {
   answers?: unknown;
   evidencePath?: string | null;
   submittedAt?: Date | null;
+  appliedElsewhereAt?: Date;
   /** Set together; the schema refuses one without the other. Only the dashboard sets these. */
   queueApproval?: { at: Date; by: "user" } | null;
 }
@@ -129,6 +132,7 @@ function toApplication(row: Row): Application {
     queueApprovedAt: strOrNull(row, "queue_approved_at"),
     queueApprovedBy: strOrNull(row, "queue_approved_by") as "user" | null,
     submittedAt: strOrNull(row, "submitted_at"),
+    appliedElsewhereAt: strOrNull(row, "applied_elsewhere_at"),
     createdAt: str(row, "created_at"),
     updatedAt: str(row, "updated_at"),
     notes: fromJson<ApplicationNote[]>(row.notes_json!),
@@ -202,6 +206,10 @@ export interface ApplicationsByStatusOptions {
   limit?: number;
 }
 
+/** SQL condition on `applications a`: the site showed it as applied to before JAT sent anything. */
+export const APPLIED_ELSEWHERE_SQL = `EXISTS (
+  SELECT 1 FROM status_events x WHERE x.application_id = a.id AND x.profile = a.profile AND x.reason = '${APPLIED_ELSEWHERE}')`;
+
 /** Applications in any of `statuses`, most recently updated first. */
 export function applicationsByStatus(
   db: Db,
@@ -247,6 +255,7 @@ export function updateApplication(
     answers_json: patch.answers === undefined ? undefined : toJsonOrNull(patch.answers),
     evidence_path: patch.evidencePath,
     submitted_at: patch.submittedAt === undefined ? undefined : isoOrNull(patch.submittedAt),
+    applied_elsewhere_at: patch.appliedElsewhereAt === undefined ? undefined : iso(patch.appliedElsewhereAt),
     queue_approved_at: patch.queueApproval === undefined ? undefined : isoOrNull(patch.queueApproval?.at),
     queue_approved_by: patch.queueApproval === undefined ? undefined : (patch.queueApproval?.by ?? null),
     updated_at: iso(now),

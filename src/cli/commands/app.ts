@@ -672,6 +672,7 @@ export function showApp(db: Db, profile: string, id: number) {
     apply_site: app.applySite,
     queue_approved_at: app.queueApprovedAt,
     submitted_at: app.submittedAt,
+    applied_elsewhere_at: app.appliedElsewhereAt,
     created_at: app.createdAt,
     updated_at: app.updatedAt,
     folder: abs(app.folder),

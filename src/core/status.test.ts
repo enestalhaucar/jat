@@ -12,6 +12,7 @@ import {
   STOP_REASONS,
   STOP_REASON_BLOCKED_TYPE,
   SUSPICIOUS_REASONS,
+  isSentOutsideJat,
   type ApplicationStatus,
 } from "@/core/status-values";
 import {
@@ -64,6 +65,7 @@ const EVENTS: TransitionEvent[] = [
     { actor: "user", kind: "resolve_block", to } as const,
   ]),
   { actor: "user", kind: "applied_by_owner" },
+  { actor: "agent", kind: "applied_elsewhere" },
   ...APPLICATION_STATUSES.map((status) => ({ actor: "user", kind: "user_set", status }) as const),
   ...MAIL_CLASSES.map((mailClass) => ({ actor: "mail", kind: "mail", mailClass }) as const),
   { actor: "system", kind: "sweep_silent", now: NOW },
@@ -99,6 +101,8 @@ function contextAfter(st: Step): TransitionContext {
     ...st.ctx,
     statusReason: st.statusReason,
     submitAttempt: attempt,
+    pressedBefore: attempt !== null,
+    sentOutsideJat: isSentOutsideJat(st.statusReason),
     queuedBefore: st.ctx.queuedBefore || st.to === "queued",
     queueApprovedBy: st.to === "dry" ? st.ctx.queueApprovedBy : null,
   };
@@ -162,6 +166,8 @@ const EXPECTED_EDGES = [
   // the owner applied by hand
   "blocked -> applied user:applied_by_owner",
   "queued -> applied user:applied_by_owner",
+  // the site shows it as applied to, and JAT did not touch its form
+  ...(["found", "scored", "queued", "skipped"] as const).map((s) => `${s} -> applied agent:applied_elsewhere`),
   "applied -> silent system:sweep_silent",
   "seen -> silent system:sweep_silent",
   // mail (RULES §12.3)
@@ -220,10 +226,17 @@ describe("graph", () => {
     }
   });
 
-  it("lets no agent, mail or system event leave a terminal status", () => {
+  it("lets no agent, mail or system event leave a terminal status, except towards `applied` when the site shows it", () => {
     expect(TERMINAL_STATUSES).toEqual(["skipped", "suspicious", "rejected", "offer"]);
     const automatedExits = STEPS.filter((st) => isTerminal(st.from) && st.event.actor !== "user");
-    expect(automatedExits.map(edgeKey)).toEqual([]);
+    expect([...new Set(automatedExits.map(edgeKey))]).toEqual(["skipped -> applied agent:applied_elsewhere"]);
+  });
+
+  it("applied_elsewhere only prevents: from `applied` nothing but the owner leads back to work", () => {
+    const work: ApplicationStatus[] = ["found", "scored", "queued", "dry", "applying", "blocked"];
+    const reached = new Set<ApplicationStatus>(["applied"]);
+    for (const s of reached) for (const st of STEPS) if (st.from === s && st.event.actor !== "user") reached.add(st.to);
+    expect([...reached].filter((s) => work.includes(s))).toEqual([]);
   });
 
   it("reaches every status from found", () => {
@@ -367,6 +380,41 @@ describe("agent_skip: the application page contradicts the extraction", () => {
     expect(transition("found", ev, ctx)).toEqual({ ok: false, code: "ILLEGAL_TRANSITION" });
     for (const s of ["applied", "seen", "interview", "silent"] as const) expect(transition(s, ev, ctx)).toEqual({ ok: false, code: "ALREADY_APPLIED" });
     for (const s of ["suspicious", "rejected", "offer"] as const) expect(transition(s, ev, ctx)).toEqual({ ok: false, code: "FINAL_STATUS" });
+  });
+});
+
+describe("applied_elsewhere: the site shows the job as applied to", () => {
+  const ev: TransitionEvent = { actor: "agent", kind: "applied_elsewhere" };
+
+  it("records a job JAT did not work on", () => {
+    for (const s of ["found", "scored", "queued", "skipped"] as const) {
+      expect(transition(s, ev), s).toEqual({ ok: true, noop: false, to: "applied", statusReason: "APPLIED_ELSEWHERE" });
+    }
+  });
+
+  it.each([
+    ["applying", {}, "ILLEGAL_TRANSITION"],
+    ["blocked", { statusReason: "UNCERTAIN_SUBMIT" }, "USER_DECISION_REQUIRED"],
+    ["blocked", { statusReason: "OTHER_STOP" }, "USER_DECISION_REQUIRED"],
+    ["dry", {}, "USER_DECISION_REQUIRED"],
+    ["suspicious", {}, "FINAL_STATUS"],
+    ["applied", {}, "ALREADY_APPLIED"],
+    ["rejected", {}, "ALREADY_APPLIED"],
+    // JAT pressed the button once, whatever came of it
+    ["queued", { submitAttempt: "requeued" }, "USER_DECISION_REQUIRED"],
+    ["scored", { pressedBefore: true }, "USER_DECISION_REQUIRED"],
+    ["skipped", { pressedBefore: true }, "USER_DECISION_REQUIRED"],
+  ] as [ApplicationStatus, TransitionContext, string][])("%s %j is refused: %s", (from, ctx, code) => {
+    expect(transition(from, ev, ctx)).toEqual({ ok: false, code });
+  });
+
+  it("is a no-op once it is known, and only the agent sends it", () => {
+    for (const s of ["applied", "interview", "rejected", "silent"] as const) {
+      expect(transition(s, ev, { sentOutsideJat: true }), s).toEqual({ ok: true, noop: true });
+    }
+    for (const actor of ["user", "mail", "system"]) {
+      expect(transition("found", { ...ev, actor } as unknown as TransitionEvent)).toEqual({ ok: false, code: "ACTOR_NOT_ALLOWED" });
+    }
   });
 });
 
