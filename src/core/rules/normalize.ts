@@ -1,4 +1,5 @@
 import { foldText, matchKey } from "@/core/text";
+import { knownJobUrl, sameJobId } from "./job-url";
 
 /**
  * Normalized keys for companies, titles and URLs (RULES §5). Used for the jobs table columns
@@ -166,39 +167,38 @@ export const TRACKING_PARAMS: readonly string[] = [
   "originalsubdomain",
 ];
 
-/** Sites whose job identity is a known query parameter: every other parameter is dropped. */
-const HOST_KEEP_PARAMS: Record<string, readonly string[]> = {
-  "linkedin.com": ["currentjobid"],
-  "indeed.com": ["jk", "vjk"],
-};
+/** Job boards whose job id is a known query parameter: every other parameter is noise. */
+const BOARD_HOSTS = /(?:^|\.)(?:linkedin\.com|indeed\.com|glassdoor\.[a-z.]+)$/;
 
-function siteOf(host: string): string | undefined {
-  return Object.keys(HOST_KEEP_PARAMS).find((site) => host === site || host.endsWith(`.${site}`));
-}
-
-/**
- * Canonical form of a job URL, or null when it is not an http(s) URL.
- * - https, lower-case host without "www.", LinkedIn country subdomains folded to linkedin.com
- * - fragment, tracking parameters (utm_*, refId, trk, gclid, …) and a trailing slash removed
- * - remaining parameters sorted; the path keeps its case (ids are case-sensitive)
- */
-export function canonicalUrl(raw: string): string | null {
+function parseHttpUrl(raw: string): URL | null {
   let url: URL;
   try {
     url = new URL(raw.trim());
   } catch {
     return null;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+}
 
-  let host = url.hostname.toLowerCase().replace(/^www\./, "");
-  const site = siteOf(host);
-  if (site === "linkedin.com") host = "linkedin.com";
+/**
+ * Canonical form of a job URL, or null when it is not an http(s) URL.
+ * - a site that puts the job id into the URL (job-url.ts): one address per job, whatever page of
+ *   the site or country host it was seen on, without /apply
+ * - https, lower-case host without "www."
+ * - fragment, tracking parameters (utm_*, refId, trk, gclid, …) and a trailing slash removed
+ * - remaining parameters sorted; the path keeps its case (ids are case-sensitive)
+ */
+export function canonicalUrl(raw: string): string | null {
+  const url = parseHttpUrl(raw);
+  if (url === null) return null;
+  const known = knownJobUrl(url);
+  if (known?.url) return known.url;
 
-  const keep = site ? HOST_KEEP_PARAMS[site] : undefined;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const board = BOARD_HOSTS.test(host);
   const params = [...url.searchParams.entries()].filter(([key]) => {
+    if (board) return false;
     const k = key.toLowerCase();
-    if (keep) return keep.includes(k);
     return !k.startsWith("utm_") && !TRACKING_PARAMS.includes(k);
   });
   params.sort(([a, av], [b, bv]) => (a === b ? av.localeCompare(bv) : a.localeCompare(b)));
@@ -207,4 +207,18 @@ export function canonicalUrl(raw: string): string | null {
   const path = url.pathname.replace(/\/+$/, "");
   const port = url.port ? `:${url.port}` : "";
   return `https://${host}${port}${path}${query}`;
+}
+
+/**
+ * Do both URLs lead to the same posting? By the site's job id where there is one, else by the
+ * canonical address. A page that names no job (a search, Indeed's smartapply form, which has the
+ * same address for every job) is never the same posting as anything.
+ */
+export function sameJobUrl(a: string, b: string): boolean {
+  const [ua, ub] = [parseHttpUrl(a), parseHttpUrl(b)];
+  if (ua === null || ub === null) return a.trim() === b.trim();
+  const [ka, kb] = [knownJobUrl(ua), knownJobUrl(ub)];
+  if ((ka && ka.id === null) || (kb && kb.id === null)) return false;
+  if (ka?.id && kb?.id) return sameJobId(ka.id, kb.id);
+  return canonicalUrl(a) === canonicalUrl(b);
 }

@@ -16,6 +16,11 @@ import {
   tx,
 } from "@/io/db/repo";
 
+/** The transition that ends the work this run mode would do; used to ask "may I work on this?". */
+export function workEvent(mode: Mode): TransitionEvent {
+  return mode === "real" ? { actor: "agent", kind: "about_to_submit" } : { actor: "agent", kind: "dry_prepared" };
+}
+
 /** Lookups and error mapping shared by the app, run, blocked and queue commands. */
 
 export function requireApp(db: Db, profile: string, id: number): Application {

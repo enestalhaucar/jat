@@ -3,11 +3,12 @@ import { REASON_CODE_LABELS } from "@/core/rules/codes";
 import {
   BLOCKED_TYPE_LABELS,
   STATUS_REASON_LABELS,
-  UNCERTAIN_SUBMIT,
   type BlockedType,
 } from "@/core/status-values";
+import { isUncertainSubmit } from "@/io/applications/transitions";
 import {
   fromJson,
+  getApplication,
   listBlockedItems,
   num,
   numOrNull,
@@ -171,7 +172,7 @@ export function loadBlocked(db: Db, profile: string): BlockedRow[] {
       postingUrl: str(r, "url"),
       statusReason: reason,
       statusReasonLabel: reason ? ((STATUS_REASON_LABELS as Record<string, string>)[reason] ?? reason) : null,
-      uncertainSubmit: reason === UNCERTAIN_SUBMIT,
+      uncertainSubmit: isUncertainSubmit(db, getApplication(db, profile, id)!),
       types: [...new Set(items.map((i) => i.type))],
       items,
       since: str(r, "updated_at"),

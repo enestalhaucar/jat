@@ -1,4 +1,4 @@
-import { appendApplicationNote, getApplication, tx, updateApplication, type Db } from "@/io/db/repo";
+import { appendApplicationNote, getApplication, updateApplication, type Db } from "@/io/db/repo";
 import { setStatus, type ActionOutcome } from "@/io/dashboard/application-actions";
 
 /**
@@ -41,10 +41,6 @@ export async function rejectQueued(db: Db, profile: string, appId: number, opts:
   if (!found.ok) return found;
   const out = await setStatus(db, profile, appId, "skipped", opts);
   if (!out.ok) return out;
-  tx(db, () => {
-    appendApplicationNote(db, profile, appId, { text: "Kuyrukta profil sahibi reddetti.", by: "user" }, opts.now);
-    // A rejected row keeps no approval that a later revive could inherit.
-    if (found.app.queueApprovedAt) updateApplication(db, profile, appId, { queueApproval: null }, opts.now);
-  });
+  appendApplicationNote(db, profile, appId, { text: "Kuyrukta profil sahibi reddetti.", by: "user" }, opts.now);
   return { ok: true, message: "Reddedildi; ilan atlananlara taşındı." };
 }

@@ -158,12 +158,24 @@ export const STOP_REASONS = [
   "CAPTCHA",
   "ASSESSMENT",
   "SALARY_CURRENCY",
+  "AWAITING_CODE",
   "OTHER_STOP",
 ] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 /** RULES §8: submit was pressed but the run ended before `submitted` was recorded. */
 export const UNCERTAIN_SUBMIT = "UNCERTAIN_SUBMIT" as const;
+
+/**
+ * Blocks where the submit button was (or may have been) pressed. The agent never retries, re-queues
+ * or skips them; the owner decides on the dashboard, or a mail from the company settles them.
+ * AWAITING_CODE: the site asks for a code it sent by e-mail before it accepts the application.
+ */
+export const OWNER_ONLY_REASONS = [UNCERTAIN_SUBMIT, "AWAITING_CODE"] as const;
+
+export function isOwnerOnlyReason(reason: string | null | undefined): boolean {
+  return (OWNER_ONLY_REASONS as readonly string[]).includes(reason ?? "");
+}
 
 /** Signals that make a posting `suspicious` (RULES §10). */
 export const SUSPICIOUS_REASONS = [
@@ -187,6 +199,14 @@ export const AGENT_SKIP_REASONS = ["POSTING_CONTRADICTS", "JOB_CLOSED"] as const
 export type AgentSkipReason = (typeof AGENT_SKIP_REASONS)[number];
 
 /**
+ * Why a row that was ready to be sent went back to the owner when it was checked again (`run
+ * start`, `app prepare`, `app applying`): the same company and title was sent for another place, or
+ * the rules engine no longer decides `auto` with the current settings.
+ */
+export const RECHECK_REASONS = ["POSSIBLE_DUPLICATE", "CRITERIA_CHANGED"] as const;
+export type RecheckReason = (typeof RECHECK_REASONS)[number];
+
+/**
  * Every value src/core/status.ts writes to `applications.status_reason`. The dashboard shows
  * STATUS_REASON_LABELS; the column itself is free TEXT, so this list is the contract.
  */
@@ -196,6 +216,7 @@ export const STATUS_REASONS = [
   ...SUSPICIOUS_REASONS,
   ...SKIP_REASONS,
   "POSTING_CONTRADICTS",
+  ...RECHECK_REASONS,
   "SCORE_SKIP",
   "USER_SKIPPED",
   "NO_RESPONSE_30_DAYS",
@@ -210,6 +231,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   CAPTCHA: "CAPTCHA",
   ASSESSMENT: "online test / sınav",
   SALARY_CURRENCY: "maaş desteklenmeyen para biriminde soruldu",
+  AWAITING_CODE: "gönderimi tamamlamak için e-postadaki kod gerekiyor",
   OTHER_STOP: "diğer",
   UNCERTAIN_SUBMIT: "gönderim belirsiz",
   ID_OR_PAYMENT_REQUESTED: "kimlik, pasaport, adli sicil veya ödeme istendi",
@@ -221,6 +243,8 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   DUPLICATE: "tekrar eden ilan",
   BLACKLISTED: "kara listede",
   POSTING_CONTRADICTS: "başvuru sayfasındaki şart kriterlere uymuyor",
+  POSSIBLE_DUPLICATE: "aynı şirkete aynı başlıkla başka bir yer için başvuruldu",
+  CRITERIA_CHANGED: "ayarlar değişti, artık otomatik başvurulmuyor",
   SCORE_SKIP: "kriterlere veya puana uymadı",
   USER_SKIPPED: "profil sahibi atladı",
   NO_RESPONSE_30_DAYS: "30 gündür yanıt yok",
@@ -235,6 +259,7 @@ export const STOP_REASON_BLOCKED_TYPE: Record<StopReason | typeof UNCERTAIN_SUBM
   CAPTCHA: "captcha",
   ASSESSMENT: "assessment",
   SALARY_CURRENCY: "salary",
+  AWAITING_CODE: "other",
   OTHER_STOP: "other",
   UNCERTAIN_SUBMIT: "other",
 };

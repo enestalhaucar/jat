@@ -9,8 +9,12 @@
  *   found ─scored→ scored(auto) | queued(queue) | skipped(skip)
  *   scored(auto) / queued(user-approved) / dry ─about_to_submit→ applying ─submitted→ applied
  *                                              ─dry_prepared→ dry          (dry runs only)
- *   scored / queued(approved) / dry / applying ─stop→ blocked | queued     (RULES §10 decides which)
+ *   scored / queued(approved) / dry ─stop→ blocked | queued                (RULES §10 decides which)
+ *   applying ─stop→ blocked(UNCERTAIN_SUBMIT | AWAITING_CODE)              (the submit was pressed)
+ *   applying ─stop, submitRejected→ blocked | queued                       (the site refused the form)
  *   applying ─submit_interrupted (run start)→ blocked(UNCERTAIN_SUBMIT)
+ *   scored / dry / queued ─recheck→ queued                                 (checked again: the owner must decide)
+ *   scored / dry ─recheck→ skipped                                         (the settings changed: a filter fails now)
  *   scored(auto) / dry(auto) ─agent_skip→ skipped                          (the page contradicts the extraction)
  *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
@@ -22,6 +26,11 @@
  * blocked/queued without ever touching `applying`. The daily quota counts entries into `applying`
  * (repo countApplicationsToday), so only real submit attempts consume it, and a run that dies
  * between the click and `submitted` leaves `applying` behind for `onRunStart` to flag.
+ *
+ * A pressed submit stays pressed (RULES §8): whatever stops the agent after `about_to_submit`, the
+ * application may have reached the company. Only two things say otherwise: the agent saw the site
+ * refuse the form (`stop` with `submitRejected`, stored on the status event) or the owner decided.
+ * ctx.submitAttempt carries that history, so no later event of the agent can lead back to a submit.
  *
  * Terminal statuses (TERMINAL_STATUSES): skipped, suspicious, rejected, offer. No agent, mail or
  * system event leaves them; only the owner's dashboard corrections (`user_set`, and `mark_suspicious`
@@ -35,6 +44,7 @@
  */
 import {
   APPLICATION_STATUSES,
+  isOwnerOnlyReason,
   UNCERTAIN_SUBMIT,
   type Actor,
   type AgentSkipReason,
@@ -42,6 +52,7 @@ import {
   type Decision,
   type MailClass,
   type Mode,
+  type RecheckReason,
   type SkipReason,
   type StatusReason,
   type StopReason,
@@ -94,7 +105,16 @@ export type TransitionEvent =
   /** Rules engine result for a `found` job (P6/P9a `eval save`). */
   | { actor: "agent" | "system"; kind: "scored"; decision: Decision }
   /** A RULES §10 stop condition met while working on the application. */
-  | { actor: "agent"; kind: "stop"; reason: StopReason }
+  | {
+      actor: "agent";
+      kind: "stop";
+      reason: StopReason;
+      /**
+       * From `applying` only: the form is still open and says which field it refuses, so nothing was
+       * sent. Without it a stop from `applying` is an uncertain submit.
+       */
+      submitRejected?: boolean;
+    }
   /** The posting is closed, a duplicate, or now blacklisted. */
   | { actor: "agent"; kind: "skip"; reason: SkipReason }
   /**
@@ -102,6 +122,10 @@ export type TransitionEvent =
    * closed. Only for auto-decided work before the submit; what came from the queue is the owner's.
    */
   | { actor: "agent"; kind: "agent_skip"; reason: AgentSkipReason }
+  /** The row was about to be worked on, and what is known now says the owner must decide first. */
+  | { actor: "system"; kind: "recheck"; reason: RecheckReason; to?: "queued" }
+  /** The rules engine, run again with the current settings, would skip this automatic work now. */
+  | { actor: "system"; kind: "recheck"; reason: "CRITERIA_CHANGED"; to: "queued" | "skipped" }
   /** RULES §10 scam signals; allowed from every non-terminal status. */
   | { actor: "agent" | "user"; kind: "mark_suspicious"; reason: SuspiciousReason }
   /** Dry run (`--dry`): everything is prepared and filled; submit is NOT pressed (RULES §8). */
@@ -121,7 +145,8 @@ export type TransitionEvent =
       kind: "resolve_block";
       /**
        * `retry`: the cause is fixed (RULES §7, e.g. the missing answer is now in answers.yaml);
-       * → `scored` when ctx.decision is auto, else `queued`. Never for UNCERTAIN_SUBMIT.
+       * → `scored` when ctx.decision is auto and no submit was ever pressed, else `queued`.
+       * Never for OWNER_ONLY_REASONS or an open submit attempt.
        */
       to: "retry" | "queued" | "applied" | "skipped";
     }
@@ -139,6 +164,7 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
   stop: ["agent"],
   skip: ["agent"],
   agent_skip: ["agent"],
+  recheck: ["system"],
   mark_suspicious: ["agent", "user"],
   dry_prepared: ["agent"],
   about_to_submit: ["agent"],
@@ -150,6 +176,27 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
   sweep_silent: ["system"],
 };
 
+/**
+ * What the history says about the submit button:
+ *  - "open": it was pressed and nobody knows the application was not sent;
+ *  - "requeued": it was pressed, then the owner put the job back into the queue;
+ *  - null: never pressed, or the site refused the form the last time it was.
+ */
+export type SubmitAttempt = "open" | "requeued" | null;
+
+/** Reads SubmitAttempt from the status history, oldest event first. */
+export function submitAttemptOf(
+  events: readonly { toStatus: ApplicationStatus; by: Actor; submitRejected: boolean }[],
+): SubmitAttempt {
+  let attempt: SubmitAttempt = null;
+  for (const e of events) {
+    if (e.toStatus === "applying") attempt = "open";
+    else if (e.submitRejected) attempt = null;
+    else if (attempt === "open" && e.toStatus === "queued" && e.by === "user") attempt = "requeued";
+  }
+  return attempt;
+}
+
 /** What the caller knows about the row besides its status. Only the fields an event needs are read. */
 export interface TransitionContext {
   /** Decision of the latest evaluation. Needed to work on `scored` and `dry` rows. */
@@ -160,6 +207,8 @@ export interface TransitionContext {
   mode?: Mode;
   /** `applications.status_reason` of the current status (e.g. UNCERTAIN_SUBMIT). */
   statusReason?: string | null;
+  /** Whether a submit was pressed before (submitAttemptOf). Missing means never. */
+  submitAttempt?: SubmitAttempt;
   /** Last movement of the application (last status change or matched mail). For `sweep_silent`. */
   lastMovementAt?: Date;
 }
@@ -231,6 +280,8 @@ export interface TransitionMove {
   note?: TransitionNote;
   /** Caller must add the job to the job blacklist (RULES §5, §12.3); safe to repeat. */
   blacklistJob?: true;
+  /** Store on the status event: the site refused the form, the submit did not happen. */
+  submitRejected?: true;
 }
 
 /** Nothing to write to the status; append `note` if present, honour `blacklistJob` if present. */
@@ -251,11 +302,12 @@ export type TransitionResult = TransitionMove | TransitionNoop | TransitionRefus
 function move(
   to: ApplicationStatus,
   statusReason: StatusReason | null = null,
-  extra: { note?: TransitionNote; blacklistJob?: boolean } = {},
+  extra: { note?: TransitionNote; blacklistJob?: boolean; submitRejected?: boolean } = {},
 ): TransitionMove {
   const r: TransitionMove = { ok: true, noop: false, to, statusReason };
   if (extra.note) r.note = extra.note;
   if (extra.blacklistJob) r.blacklistJob = true;
+  if (extra.submitRejected) r.submitRejected = true;
   return r;
 }
 
@@ -291,6 +343,7 @@ const STOP_TARGET: Record<StopReason, "blocked" | "queued"> = {
   CAPTCHA: "queued",
   ASSESSMENT: "queued",
   SALARY_CURRENCY: "queued",
+  AWAITING_CODE: "blocked",
   OTHER_STOP: "blocked",
 };
 
@@ -345,10 +398,16 @@ export function isSilentDue(lastMovementAt: Date, now: Date): boolean {
   return now.getTime() - lastMovementAt.getTime() >= SILENT_AFTER_DAYS * DAY_MS;
 }
 
+/** A block only the owner or a mail settles: the submit was pressed and not visibly refused. */
+export function needsOwnerDecision(ctx: Pick<TransitionContext, "statusReason" | "submitAttempt">): boolean {
+  return isOwnerOnlyReason(ctx.statusReason) || ctx.submitAttempt === "open";
+}
+
 /**
  * May the agent work on (fill, dry-run or submit) a row in `current`? null = yes.
  * scored needs an `auto` decision; queued needs the owner's approval; dry needs either, so a dry
- * run never launders an unapproved queue item into a real submit.
+ * run never launders an unapproved queue item into a real submit. Once a submit was pressed, only
+ * the owner's approval leads to another one, whatever the decision was.
  */
 function workGate(current: ApplicationStatus, ctx: TransitionContext): TransitionRefusal | null {
   if (isTerminal(current)) return fail("FINAL_STATUS");
@@ -356,12 +415,13 @@ function workGate(current: ApplicationStatus, ctx: TransitionContext): Transitio
   const approved = ctx.queueApprovedBy === "user";
   switch (current) {
     case "scored":
+      if (ctx.submitAttempt) return fail("USER_DECISION_REQUIRED");
       if (ctx.decision === undefined) return fail("DECISION_REQUIRED");
       return ctx.decision === "auto" ? null : fail("NOT_AUTO_DECISION");
     case "queued":
       return approved ? null : fail("QUEUE_NOT_APPROVED");
     case "dry":
-      if (ctx.decision === "auto" || approved) return null;
+      if (approved || (ctx.decision === "auto" && !ctx.submitAttempt)) return null;
       return ctx.decision === undefined ? fail("DECISION_REQUIRED") : fail("QUEUE_NOT_APPROVED");
     default: // found (not scored yet), applying (already submitting), blocked (resolve first)
       return fail("ILLEGAL_TRANSITION");
@@ -391,13 +451,22 @@ export function transition(
 
     case "stop": {
       const to = STOP_TARGET[event.reason];
-      if (current === to && ctx.statusReason === event.reason) return noop();
+      // An approved row that stops again is recorded again, because that is what ends the approval.
+      const approvedAgain = current === "queued" && ctx.queueApprovedBy === "user";
+      if (current === to && ctx.statusReason === event.reason && !approvedAgain) return noop();
       if (isTerminal(current)) return fail("FINAL_STATUS");
       if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
+      if (current === "blocked" && needsOwnerDecision(ctx)) {
+        // One more stop changes nothing, and it is too late to say that the form was refused.
+        return event.submitRejected ? fail("USER_DECISION_REQUIRED") : noop();
+      }
+      if (event.submitRejected && current !== "applying") return fail("NOT_APPLYING");
       switch (current) {
+        case "applying":
+          if (event.submitRejected && !isOwnerOnlyReason(event.reason)) return move(to, event.reason, { submitRejected: true });
+          return move("blocked", isOwnerOnlyReason(event.reason) ? event.reason : UNCERTAIN_SUBMIT);
         case "scored":
         case "dry":
-        case "applying":
           return move(to, event.reason);
         case "queued":
           return ctx.queueApprovedBy === "user" ? move(to, event.reason) : fail("QUEUE_NOT_APPROVED");
@@ -410,7 +479,7 @@ export function transition(
       if (current === "skipped") return noop();
       if (isTerminal(current)) return fail("FINAL_STATUS");
       if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
-      if (current === "blocked" && ctx.statusReason === UNCERTAIN_SUBMIT) return fail("USER_DECISION_REQUIRED");
+      if (current === "blocked" && needsOwnerDecision(ctx)) return fail("USER_DECISION_REQUIRED");
       if (PRE_SUBMIT.includes(current) || current === "blocked") return move("skipped", event.reason);
       return fail("ILLEGAL_TRANSITION"); // applying: submit is being pressed
     }
@@ -420,6 +489,20 @@ export function transition(
       // A dry row the owner approved came through the queue, whatever its score was.
       if (current === "queued" || (current === "dry" && ctx.queueApprovedBy === "user")) return fail("USER_DECISION_REQUIRED");
       return workGate(current, ctx) ?? move("skipped", event.reason);
+    }
+
+    case "recheck": {
+      if (event.to === "skipped") {
+        if (current === "skipped") return noop();
+        if (current === "queued") return fail("USER_DECISION_REQUIRED");
+        // The evaluation stored with it carries the codes, as for any other rules-engine skip.
+        if (current === "scored" || current === "dry") return move("skipped", "SCORE_SKIP");
+      }
+      if (isTerminal(current)) return fail("FINAL_STATUS");
+      if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
+      // Approved or waiting for another reason: recorded, so the owner sees the new one and approves again.
+      if (current === "queued" && ctx.statusReason === event.reason && ctx.queueApprovedBy !== "user") return noop();
+      return ["scored", "dry", "queued"].includes(current) ? move("queued", event.reason) : fail("ILLEGAL_TRANSITION");
     }
 
     case "mark_suspicious": {
@@ -461,18 +544,20 @@ export function transition(
         const repeated = event.to === "retry" ? current === "scored" || current === "queued" : current === event.to;
         return repeated ? noop() : fail("NOT_BLOCKED");
       }
+      const ownerOnly = needsOwnerDecision(ctx);
       // RULES §8: an uncertain submit is never retried or settled by the agent.
-      if (event.actor !== "user" && (event.to === "applied" || ctx.statusReason === UNCERTAIN_SUBMIT)) {
+      if (event.actor !== "user" && (event.to === "applied" || ownerOnly)) {
         return fail("USER_DECISION_REQUIRED");
       }
       if (event.to === "retry") {
         // Even the owner picks queued / applied / skipped explicitly for an uncertain submit.
-        if (ctx.statusReason === UNCERTAIN_SUBMIT) return fail("ILLEGAL_TRANSITION");
+        if (ownerOnly) return fail("ILLEGAL_TRANSITION");
         if (ctx.decision === undefined) return fail("DECISION_REQUIRED");
         // RULES §7: the cause is fixed (e.g. the answer is in answers.yaml) → retried. An auto
         // decision goes back to scored and is retried by the next real run without a queue
-        // approval; anything else goes back to the queue and still needs the owner's approval.
-        return move(ctx.decision === "auto" ? "scored" : "queued");
+        // approval; anything else goes back to the queue and still needs the owner's approval. So does
+        // a job whose submit was pressed once: a second one is never automatic.
+        return move(ctx.decision === "auto" && !ctx.submitAttempt ? "scored" : "queued");
       }
       return move(event.to, event.to === "skipped" ? "USER_SKIPPED" : null);
     }
@@ -497,7 +582,7 @@ export function transition(
       if (PRE_SUBMIT.includes(current) || current === "skipped" || current === "suspicious") {
         return noop("MAIL_UNEXPECTED_IGNORED");
       }
-      if (current === "blocked" && ctx.statusReason !== UNCERTAIN_SUBMIT) return noop("MAIL_UNEXPECTED_IGNORED");
+      if (current === "blocked" && !isOwnerOnlyReason(ctx.statusReason)) return noop("MAIL_UNEXPECTED_IGNORED");
       if ((PROGRESS_RANK[target] ?? 0) < (PROGRESS_RANK[current] ?? 0)) return noop("MAIL_BACKWARD_IGNORED");
       return move(target, null, { note, blacklistJob });
     }

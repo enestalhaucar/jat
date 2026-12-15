@@ -195,7 +195,7 @@ describe("run start", () => {
 
 describe("run end and status", () => {
   it("counts what happened in the run, not the owner's dashboard changes; ending twice keeps the first end", () => {
-    expect(runStatus(fx.db, P, fx.data())).toEqual({ run: null });
+    expect(runStatus(fx.db, P, fx.data())).toEqual({ run: null, today_total: 0 });
     const run = fx.start("real");
     const a = fx.posting({ now: minutes(1) });
     const b = fx.posting({ now: minutes(1), score: 60 });
@@ -538,7 +538,7 @@ describe("limits check", () => {
     submit(fx.posting({ company: "Acme" }), run.run_id, minutes(19));
     expect(check("greenhouse")).toEqual({ allowed: true, wait_seconds: 180, delay_seconds: 240 });
     expect(check("indeed")).toMatchObject({ allowed: true, wait_seconds: 0 });
-    submit(fx.posting({ company: "Acme Teknoloji", title: "Java Developer" }), run.run_id, minutes(19));
+    submit(fx.posting({ company: "Acme Teknoloji", title: "Java Developer" }), run.run_id, minutes(19), "indeed");
     expect(check("indeed", "ACME A.Ş.")).toMatchObject({ allowed: false, code: "COMPANY_DAILY_REACHED", reset_at: "2026-12-15T21:00:00.000Z" });
   });
 

@@ -5,6 +5,7 @@ import { seedProfile } from "@/cli/commands/dev-seed";
 import { getApplication, listBlockedItems, listStatusEvents } from "@/io/db/repo";
 import { openTempDb, type TempDb } from "@/io/db/repo/test-db";
 import { resolveUncertainSubmit, setStatus } from "@/io/dashboard/application-actions";
+import { changeBlacklist } from "@/io/profile/settings-form";
 import { useTempProfiles, type TempProfiles } from "@/io/profile/testing";
 
 let t: TempDb;
@@ -71,6 +72,23 @@ describe("setStatus", () => {
     // repeating is harmless
     expect((await setStatus(t.db, "example", id, "rejected")).ok).toBe(true);
     expect(blacklistText().split(url).length).toBe(2);
+  });
+
+  it("taking back a rejection that came from a mail removes the mail's blacklist entry, not the owner's", async () => {
+    const job = (company: string) => {
+      const id = idOf(company);
+      const url = t.db.prepare("SELECT j.url FROM jobs j JOIN applications a ON a.job_id = j.id WHERE a.id = ?").get(id)!.url as string;
+      return { id, url };
+    };
+    const wrong = job("Umbrella Yazılım"); // rejected by a mail in the seed
+    await changeBlacklist("example", "add", "job", wrong.url, "red");
+    expect(await setStatus(t.db, "example", wrong.id, "interview")).toMatchObject({ ok: true });
+    expect(blacklistText()).not.toContain(wrong.url);
+
+    const own = job("Contoso");
+    await setStatus(t.db, "example", own.id, "rejected");
+    await setStatus(t.db, "example", own.id, "applied");
+    expect(blacklistText()).toContain(own.url);
   });
 
   it("is a no-op for the current status", async () => {

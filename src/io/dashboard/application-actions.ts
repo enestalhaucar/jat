@@ -1,10 +1,6 @@
-import {
-  TRANSITION_ERROR_LABELS,
-  UNCERTAIN_SUBMIT,
-  transition,
-  type TransitionEvent,
-} from "@/core/status";
+import { TRANSITION_ERROR_LABELS, type TransitionEvent } from "@/core/status";
 import { APPLICATION_STATUS_LABELS, isApplicationStatus, type ApplicationStatus } from "@/core/status-values";
+import { checkTransition, isUncertainSubmit } from "@/io/applications/transitions";
 import {
   StaleWriteError,
   getApplication,
@@ -16,13 +12,14 @@ import {
   type Application,
   type Db,
 } from "@/io/db/repo";
+import { undoMailBlacklist } from "@/io/mail/classify";
 import { changeBlacklist } from "@/io/profile/settings-form";
 
 /**
  * Dashboard status changes (RULES §8, §11). The state machine (src/core/status.ts) decides; this
  * file only gathers the row's context, writes what the machine returned (`by = user`) and does the
- * side effect it asks for (job blacklist after a rejection, RULES §5). Errors are Turkish text for
- * the owner; nothing is written when the machine refuses.
+ * side effect it asks for (job blacklist after a rejection, RULES §5; taken back when the owner
+ * corrects a rejection that came from a mail). Errors are Turkish text for the owner; nothing is written when the machine refuses.
  */
 
 export type ActionOutcome = { ok: true; message: string } | { ok: false; error: string };
@@ -41,10 +38,6 @@ export const BLOCKED_STATUS_HINT =
 
 const BLACKLIST_REASON = "red";
 
-function ctxOf(app: Application) {
-  return { statusReason: app.statusReason, queueApprovedBy: app.queueApprovedBy, mode: app.mode };
-}
-
 function refusal(code: keyof typeof TRANSITION_ERROR_LABELS): ActionOutcome {
   const text = TRANSITION_ERROR_LABELS[code];
   return { ok: false, error: `Durum değiştirilemedi: ${text}.` };
@@ -61,6 +54,16 @@ async function blacklistRejectedJob(db: Db, profile: string, app: Application): 
   }
 }
 
+/** The owner took a rejection back: the blacklist entry the mail made goes with it, their own entries stay. */
+async function undoRejection(db: Db, profile: string, appId: number): Promise<string | null> {
+  try {
+    await undoMailBlacklist(profile, appId, { db });
+    return null;
+  } catch {
+    return "Durum değişti ama ilan kara listeden çıkarılamadı; Kara liste sayfasından çıkar.";
+  }
+}
+
 /** Writes one user-actor event through the state machine; shared by setStatus and the uncertain-submit choices. */
 async function applyUserEvent(
   db: Db,
@@ -72,7 +75,7 @@ async function applyUserEvent(
 ): Promise<ActionOutcome> {
   const app = getApplication(db, profile, appId);
   if (!app) return { ok: false, error: "Başvuru bulunamadı." };
-  const result = transition(app.status, event, ctxOf(app));
+  const result = checkTransition(db, profile, app, event);
   if (!result.ok) return refusal(result.code);
 
   let current = app;
@@ -105,6 +108,9 @@ async function applyUserEvent(
   if (result.blacklistJob) {
     const warning = await blacklistRejectedJob(db, profile, app);
     if (warning) return { ok: false, error: warning };
+  } else if (!result.noop && app.status === "rejected") {
+    const warning = await undoRejection(db, profile, appId);
+    if (warning) return { ok: false, error: warning };
   }
   return { ok: true, message: result.noop ? "Durum zaten böyle." : doneMessage(current) };
 }
@@ -135,7 +141,7 @@ export async function setStatus(
   );
 }
 
-/** RULES §8: the owner settles a blocked UNCERTAIN_SUBMIT row. Only for that reason. */
+/** RULES §8: the owner settles a block whose submit was pressed (uncertain, or waiting for a code). */
 export async function resolveUncertainSubmit(
   db: Db,
   profile: string,
@@ -146,7 +152,7 @@ export async function resolveUncertainSubmit(
   if (!(UNCERTAIN_CHOICES as readonly string[]).includes(choice)) return { ok: false, error: "Geçersiz seçim." };
   const app = getApplication(db, profile, appId);
   if (!app) return { ok: false, error: "Başvuru bulunamadı." };
-  if (app.status !== "blocked" || app.statusReason !== UNCERTAIN_SUBMIT) {
+  if (!isUncertainSubmit(db, app)) {
     return { ok: false, error: "Bu başvuru belirsiz gönderim nedeniyle takılı değil." };
   }
   const to = choice as UncertainChoice;

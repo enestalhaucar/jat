@@ -5,6 +5,7 @@ import {
   BLOCKED_TYPES,
   DECISIONS,
   MAIL_CLASSES,
+  RECHECK_REASONS,
   SKIP_REASONS,
   STATUS_REASONS,
   STATUS_REASON_LABELS,
@@ -23,6 +24,7 @@ import {
   isTerminal,
   onRunStart,
   silentSweep,
+  submitAttemptOf,
   transition,
   userTargets,
   type TransitionContext,
@@ -39,9 +41,14 @@ const EVENTS: TransitionEvent[] = [
     { actor: "agent", kind: "scored", decision } as const,
     { actor: "system", kind: "scored", decision } as const,
   ]),
-  ...STOP_REASONS.map((reason) => ({ actor: "agent", kind: "stop", reason }) as const),
+  ...STOP_REASONS.flatMap((reason) => [
+    { actor: "agent", kind: "stop", reason } as const,
+    { actor: "agent", kind: "stop", reason, submitRejected: true } as const,
+  ]),
   ...SKIP_REASONS.map((reason) => ({ actor: "agent", kind: "skip", reason }) as const),
   ...AGENT_SKIP_REASONS.map((reason) => ({ actor: "agent", kind: "agent_skip", reason }) as const),
+  ...RECHECK_REASONS.map((reason) => ({ actor: "system", kind: "recheck", reason }) as const),
+  { actor: "system", kind: "recheck", reason: "CRITERIA_CHANGED", to: "skipped" },
   ...SUSPICIOUS_REASONS.flatMap((reason) => [
     { actor: "agent", kind: "mark_suspicious", reason } as const,
     { actor: "user", kind: "mark_suspicious", reason } as const,
@@ -63,9 +70,10 @@ const CONTEXTS: TransitionContext[] = [];
 for (const decision of [undefined, ...DECISIONS])
   for (const queueApprovedBy of [null, "user"] as const)
     for (const mode of ["real", "dry"] as const)
-      for (const statusReason of [null, "UNCERTAIN_SUBMIT", "QUESTION_NOT_IN_BANK", "CAPTCHA"])
-        for (const lastMovementAt of [daysAgo(10), daysAgo(40)])
-          CONTEXTS.push({ decision, queueApprovedBy, mode, statusReason, lastMovementAt });
+      for (const statusReason of [null, "UNCERTAIN_SUBMIT", "AWAITING_CODE", "QUESTION_NOT_IN_BANK", "CAPTCHA"])
+        for (const submitAttempt of [null, "open", "requeued"] as const)
+          for (const lastMovementAt of [daysAgo(10), daysAgo(40)])
+            CONTEXTS.push({ decision, queueApprovedBy, mode, statusReason, submitAttempt, lastMovementAt });
 
 interface Step {
   from: ApplicationStatus;
@@ -73,6 +81,22 @@ interface Step {
   ctx: TransitionContext;
   to: ApplicationStatus;
   statusReason: string | null;
+  submitRejected: boolean;
+}
+
+/** The context the next event finds after the step was recorded (repo recordStatusChange, submitAttemptOf). */
+function contextAfter(st: Step): TransitionContext {
+  const attempt = submitAttemptOf([
+    ...(st.ctx.submitAttempt ? [{ toStatus: "applying" as const, by: "agent" as const, submitRejected: false }] : []),
+    ...(st.ctx.submitAttempt === "requeued" ? [{ toStatus: "queued" as const, by: "user" as const, submitRejected: false }] : []),
+    { toStatus: st.to, by: st.event.actor, submitRejected: st.submitRejected },
+  ]);
+  return {
+    ...st.ctx,
+    statusReason: st.statusReason,
+    submitAttempt: attempt,
+    queueApprovedBy: st.to === "dry" ? st.ctx.queueApprovedBy : null,
+  };
 }
 
 /** Every (from, event, ctx) that changes the status. */
@@ -81,7 +105,9 @@ for (const from of APPLICATION_STATUSES)
   for (const event of EVENTS)
     for (const ctx of CONTEXTS) {
       const r = transition(from, event, ctx);
-      if (r.ok && !r.noop && r.to !== from) STEPS.push({ from, event, ctx, to: r.to, statusReason: r.statusReason });
+      if (r.ok && !r.noop && r.to !== from) {
+        STEPS.push({ from, event, ctx, to: r.to, statusReason: r.statusReason, submitRejected: r.submitRejected === true });
+      }
     }
 
 const edgeKey = (s: Step) => `${s.from} -> ${s.to} ${s.event.actor}:${s.event.kind}`;
@@ -103,6 +129,10 @@ const EXPECTED_EDGES = [
   "scored -> queued agent:stop",
   "scored -> skipped agent:skip",
   "scored -> skipped agent:agent_skip",
+  "scored -> queued system:recheck",
+  "dry -> queued system:recheck",
+  "scored -> skipped system:recheck",
+  "dry -> skipped system:recheck",
   "queued -> dry agent:dry_prepared",
   "queued -> applying agent:about_to_submit",
   "queued -> blocked agent:stop",
@@ -205,7 +235,7 @@ describe("graph", () => {
 
   it("is idempotent: repeating any transition from its result is a no-op", () => {
     for (const st of STEPS) {
-      const again = transition(st.to, st.event, { ...st.ctx, statusReason: st.statusReason });
+      const again = transition(st.to, st.event, contextAfter(st));
       expect(again.ok && again.noop, `${edgeKey(st)} repeated`).toBe(true);
     }
   });
@@ -278,7 +308,12 @@ describe("pipeline", () => {
       to: "queued",
       statusReason: "CAPTCHA",
     });
-    expect(transition("queued", { actor: "agent", kind: "stop", reason: "CAPTCHA" }, { ...ctx, statusReason: "CAPTCHA" })).toEqual({
+    // Approved again and stopped by the same thing: recorded again, so the new approval is used up too.
+    expect(transition("queued", { actor: "agent", kind: "stop", reason: "CAPTCHA" }, { ...ctx, statusReason: "CAPTCHA" })).toMatchObject({
+      noop: false,
+      to: "queued",
+    });
+    expect(transition("queued", { actor: "agent", kind: "stop", reason: "CAPTCHA" }, { statusReason: "CAPTCHA" })).toEqual({
       ok: true,
       noop: true,
     });
@@ -450,6 +485,37 @@ describe("uncertain submit (RULES §8)", () => {
     expect(
       transition("blocked", { actor: "mail", kind: "mail", mailClass: "received" }, { statusReason: "QUESTION_NOT_IN_BANK" }),
     ).toEqual({ ok: true, noop: true, note: "MAIL_UNEXPECTED_IGNORED" });
+  });
+});
+
+describe("a pressed submit stays pressed (RULES §8)", () => {
+  const ev = (toStatus: ApplicationStatus, by: "agent" | "user" | "system" = "agent", submitRejected = false) => ({ toStatus, by, submitRejected });
+
+  it("submitAttemptOf reads the history", () => {
+    expect(submitAttemptOf([])).toBeNull();
+    expect(submitAttemptOf([ev("found"), ev("scored"), ev("blocked")])).toBeNull();
+    expect(submitAttemptOf([ev("applying"), ev("blocked", "system")])).toBe("open");
+    expect(submitAttemptOf([ev("applying"), ev("blocked", "agent", true)])).toBeNull();
+    expect(submitAttemptOf([ev("applying"), ev("blocked", "agent", true), ev("scored"), ev("applying"), ev("blocked")])).toBe("open");
+    expect(submitAttemptOf([ev("applying"), ev("queued", "agent")])).toBe("open"); // only the owner re-queues it
+    expect(submitAttemptOf([ev("applying"), ev("blocked"), ev("queued", "user")])).toBe("requeued");
+    expect(submitAttemptOf([ev("applying"), ev("blocked"), ev("queued", "user"), ev("applying")])).toBe("open");
+  });
+
+  it("no stop from applying leads to the queue or to a block the agent can resolve, unless the form was refused", () => {
+    for (const st of STEPS.filter((s) => s.from === "applying" && s.event.kind === "stop")) {
+      if (st.submitRejected) continue;
+      expect([st.to, ["UNCERTAIN_SUBMIT", "AWAITING_CODE"].includes(st.statusReason!)], edgeKey(st)).toEqual(["blocked", true]);
+    }
+  });
+
+  it("the agent never leaves a block with an open attempt, and a second submit always needs the owner's approval", () => {
+    const byAgent = STEPS.filter((s) => s.event.actor === "agent" && s.event.kind !== "mark_suspicious");
+    expect(byAgent.filter((s) => s.from === "blocked" && s.ctx.submitAttempt === "open").map(edgeKey)).toEqual([]);
+    const again = byAgent.filter((s) => s.to === "applying" && s.ctx.submitAttempt);
+    expect(again.length).toBeGreaterThan(0);
+    for (const s of again) expect(s.ctx.queueApprovedBy, edgeKey(s)).toBe("user");
+    for (const s of STEPS.filter((x) => x.to === "scored")) expect(s.ctx.submitAttempt && s.from !== "found", edgeKey(s)).toBeFalsy();
   });
 });
 

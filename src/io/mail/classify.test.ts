@@ -305,7 +305,7 @@ describe("correcting a wrong match", () => {
     const { first } = await wronglyRejected();
     expect(await undoMailBlacklist(P, first.app.id, opts())).toBe(false); // still rejected
     expect(await setStatus(t.db, P, first.app.id, "applied", { now: NOW })).toMatchObject({ ok: true });
-    expect(await undoMailBlacklist(P, first.app.id, opts())).toBe(true);
+    // setStatus called it: the entry is already gone
     expect(blacklist().jobs.map((j) => j.url)).not.toContain(first.job.url);
     expect(await undoMailBlacklist(P, first.app.id, opts())).toBe(false);
   });

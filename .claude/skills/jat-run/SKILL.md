@@ -18,7 +18,7 @@ Sırası gelince oku: [references/search.md](references/search.md), [references/
 | Profil adı | `common.md` §6 |
 | `--dry`, "deneme", "göndermeden" | Deneme modu: `--mode dry`, hiçbir form gönderilmez |
 | Diğer | Gerçek mod: `--mode real` |
-| "en fazla N" | `--max N`. Sayı yoksa `--max` verme. "**Bugün** en fazla N" ise ve bugün daha önce başvurulduysa N'den bugünküleri düş (`app list --status applied`, `submitted_at`): `--max` yalnızca bu çalıştırmayı sayar. Sonuç 0 ise başlatma, söyle |
+| "en fazla N" | `--max N`. Sayı yoksa `--max` verme. "**Bugün** en fazla N" ise önce `run status <profil>` çağır ve N'den `today_total`'ı düş: `--max` yalnızca bu çalıştırmayı sayar. `today_total` sonucu belirsiz gönderimleri de içerir; `app list`'ten sayma. Sonuç 0 veya altıysa başlatma, söyle |
 | "onayladıklarımı da gönder" gibi **açık** ifade | Onaylı kuyruk bu çalıştırmaya dahil |
 | "sadece kariyer.net" gibi sınır | Yalnızca o siteler. Profilde kapalı bir siteyi açmaz |
 
@@ -59,12 +59,14 @@ pnpm -s jat run start <profil> --mode real --max 15
 |---|---|
 | `RUN_ALREADY_OPEN` | Başka oturum çalışıyor olabilir. Profil sahibine sor; "bitti / kapandı" derse `--force` ile başlat. Kendiliğinden `--force` verme |
 | `PREFLIGHT_REQUIRED` | §2'ye dön |
+| `MAIL_SYNC_REQUIRED` | §3'e dön. Senkron yine hata verirse çalıştırma başlamaz |
 
 Cevaptaki listeler:
 
 - `remaining.total` 0 ise hemen §7'ye geç (`limit`).
 - `uncertain`: gönderilip gönderilmediği bilinmeyenler. **Dokunma**, özette listele. Kararı mail veya profil sahibi (dashboard) verir.
 - `resume`: önceki çalıştırmadan kalan, eşiği geçmiş ilanlar. Önce bunlar.
+- `rechecked`: ayarlar veya kara liste değiştiği için artık otomatik olmayanlar. Kayıtları yapıldı, işleme; özette tek satırla söyle.
 - `approved_queue`: yalnızca komut açıkça kapsıyorsa işle. Kapsamıyorsa özette listele. Komutun kapsadığından emin değilsen kapsamıyor say.
 - `sites_closed`: bu sitelere bugün gitme. `reopenable:true` olanlar için §5'teki "Site kapanınca" geçerlidir.
 
@@ -86,7 +88,7 @@ Her birinin sayfasını açıp `search.md` §4 ile puanla. Profil sahibine tek c
 Her başvuruda `apply.md`'nin sırası aynen uygulanır. Kodun senin yerine **yapmadığı** kontroller:
 
 - gerçek modda her gönderimden önce `limits check` ve `wait`
-- ön yazı için `cover check`
+- formdaki açık uçlu cevaplar için `cover check`; ön yazıyı `app applying` de kontrol eder ama forma yazmadan önce sen kontrol et
 - deneme modunda `cv build` ve `cv check`, ayrıca `--max` sayısı (hazırladıklarını sen say)
 
 Bir ilandaki sorun çalıştırmayı durdurmaz: kaydet, sonraki ilana geç. Her 5 ilanda bir tek satır ilerleme yaz.

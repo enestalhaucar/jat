@@ -1,17 +1,18 @@
 import { type Command, Option } from "commander";
 import { parseId } from "@/cli/commands/job";
 import { profileAction } from "@/cli/commands/profile";
-import { type AppSummary, appSummary, byScore, cliTx, jobOf } from "@/cli/lifecycle";
+import { type AppSummary, appSummary, byScore, cliTx, jobOf, workEvent } from "@/cli/lifecycle";
 import { CliError, printJson } from "@/cli/output";
 import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
 import type { ProfileData } from "@/core/profile/schema";
 import { type Mode, MODES } from "@/core/status-values";
-import { flagInterruptedSubmits, sweepSilent } from "@/io/applications/transitions";
+import { redecide } from "@/io/applications/redecide";
+import { checkTransition, flagInterruptedSubmits, sweepSilent } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
-import { applicationsByStatus, type Db, endRun, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
+import { applicationsByStatus, type Db, endRun, getApplication, getMailSync, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
-import { closedSites, findRun, remainingFor, runCounts, skipReasons } from "@/io/runs";
+import { closedSites, findRun, remainingFor, runCounts, skipReasons, todayTotal } from "@/io/runs";
 
 /**
  * `jat run start | end | status` (plan P9b, RULES §8): one daily run of the agent. `run start` is
@@ -21,6 +22,7 @@ import { closedSites, findRun, remainingFor, runCounts, skipReasons } from "@/io
 
 const HOUR_MS = 60 * 60 * 1000;
 export const PREFLIGHT_MAX_AGE_MS = 24 * HOUR_MS;
+export const MAIL_SYNC_MAX_AGE_MS = 2 * HOUR_MS;
 /** An open run younger than this may still be working; only --force replaces it. */
 export const RUN_STALE_AFTER_MS = 12 * HOUR_MS;
 export const SUPERSEDED = "superseded";
@@ -43,6 +45,21 @@ export function requirePreflight(db: Db, profile: string, now: Date): void {
   if (!(age <= PREFLIGHT_MAX_AGE_MS)) throw refuse("stale", "the last preflight is older than 24 hours", { checked_at });
 }
 
+/**
+ * RULES §8: no run without the mail of today. A "we received your application" mail settles an
+ * interrupted submit and a rejection blocks its job, so the run would work from old facts. Both modes.
+ */
+export function requireMailSync(db: Db, profile: string, now: Date): void {
+  const refuse = (state: string, message: string, extra: Record<string, unknown> = {}) =>
+    new CliError("MAIL_SYNC_REQUIRED", `${message}; run: pnpm -s jat mail sync ${profile}`, { state, ...extra });
+  const sync = getMailSync(db, profile);
+  const last_synced_at = sync?.lastSyncedAt ?? null;
+  if (sync?.lastError) throw refuse("error", "the last mail sync failed", { last_error: sync.lastError, last_synced_at });
+  if (last_synced_at === null) throw refuse("missing", "the mailbox was never synced");
+  const age = now.getTime() - new Date(last_synced_at).getTime();
+  if (!(age <= MAIL_SYNC_MAX_AGE_MS)) throw refuse("stale", "the last mail sync is older than 2 hours", { last_synced_at });
+}
+
 export interface StartInput {
   mode: Mode;
   max?: number | null;
@@ -50,32 +67,39 @@ export interface StartInput {
   now?: Date;
 }
 
-/** Auto-decided work left over from earlier runs, best score first. */
-function resumeList(db: Db, profile: string, mode: Mode): AppSummary[] {
+/**
+ * Auto-decided work left over from earlier runs, best score first. Decided again with the current
+ * settings: what is no longer automatic moves to the queue or is skipped, and is reported instead.
+ */
+function resumeList(db: Db, profile: string, data: ProfileData, mode: Mode, now: Date) {
+  const resume: AppSummary[] = [];
+  const rechecked: (AppSummary & { codes: string[] })[] = [];
   // A dry run has nothing left to do for a row that is already `dry`.
-  return applicationsByStatus(db, profile, mode === "dry" ? ["scored"] : ["scored", "dry"])
-    .filter((app) => !jobOf(db, app).closed)
-    .map((app) => appSummary(db, app))
-    .filter((s) => s.decision === "auto")
-    .sort(byScore);
+  for (const app of applicationsByStatus(db, profile, mode === "dry" ? ["scored"] : ["scored", "dry"], { approved: false })) {
+    const job = jobOf(db, app);
+    if (job.closed || !checkTransition(db, profile, app, workEvent(mode), { mode }).ok) continue;
+    const changed = redecide(db, data, app, job, now);
+    if (changed) rechecked.push({ ...appSummary(db, getApplication(db, profile, app.id)!), codes: changed.codes });
+    else resume.push(appSummary(db, app));
+  }
+  return { resume: resume.sort(byScore), rechecked: rechecked.sort(byScore) };
 }
 
 /**
- * Queue items the owner approved (RULES §8): sent only when the owner's start command says so. A
- * `dry` row that came from the queue belongs here too, not in the resume list.
+ * Queue items the owner approved (RULES §8): sent only when the owner's start command says so. An
+ * approved row that has been through a dry run belongs here too, not in the resume list.
  */
 function approvedQueue(db: Db, profile: string, mode: Mode): AppSummary[] {
   return applicationsByStatus(db, profile, mode === "dry" ? ["queued"] : ["queued", "dry"], { approved: true })
     .filter((app) => !jobOf(db, app).closed)
-    .map((app) => ({ app, summary: appSummary(db, app) }))
-    .filter(({ app, summary }) => app.status === "queued" || summary.decision !== "auto")
-    .map(({ summary }) => summary)
+    .map((app) => appSummary(db, app))
     .sort(byScore);
 }
 
 export function startRun(db: Db, profile: string, data: ProfileData, input: StartInput) {
   const now = input.now ?? new Date();
   requirePreflight(db, profile, now);
+  requireMailSync(db, profile, now);
   return cliTx(db, () => {
     const open = openRuns(db, profile);
     const live = open.find((r) => now.getTime() - new Date(r.startedAt).getTime() < RUN_STALE_AFTER_MS);
@@ -91,14 +115,17 @@ export function startRun(db: Db, profile: string, data: ProfileData, input: Star
     }
     const uncertain = flagInterruptedSubmits(db, profile, now);
     const silent = sweepSilent(db, profile, now);
+    const { resume, rechecked } = resumeList(db, profile, data, input.mode, now);
     const run = insertRun(db, { profile, mode: input.mode, maxApplications: input.max ?? null, now });
     return {
       run_id: run.id,
       mode: run.mode,
       max: run.maxApplications,
       started_at: run.startedAt,
+      today_total: todayTotal(db, profile, now),
       remaining: remainingFor(db, run, data.profile, now),
-      resume: resumeList(db, profile, input.mode),
+      resume,
+      rechecked,
       approved_queue: approvedQueue(db, profile, input.mode),
       uncertain: uncertain.map((app) => appSummary(db, app)),
       silent_swept: silent.length,
@@ -143,13 +170,18 @@ export function finishRun(db: Db, id: number, input: { reason: EndReason; note?:
   });
 }
 
-/** The latest run; while it is open its counts and the remaining quota are computed live. */
+/**
+ * The latest run; while it is open its counts and the remaining quota are computed live. The day's
+ * total is always there: the skill needs it before a run starts.
+ */
 export function runStatus(db: Db, profile: string, data: ProfileData, now: Date = new Date()) {
   const run = latestRun(db, profile);
-  if (!run) return { run: null };
-  if (run.endedAt !== null) return { run: { ...runAnswer(db, run, now), open: false } };
+  const today_total = todayTotal(db, profile, now);
+  if (!run) return { run: null, today_total };
+  if (run.endedAt !== null) return { run: { ...runAnswer(db, run, now), open: false }, today_total };
   return {
     run: { ...runAnswer(db, run, now), counts: runCounts(db, run, now), open: true },
+    today_total,
     remaining: remainingFor(db, run, data.profile, now),
     sites_closed: closedSites(db, profile, now),
   };
@@ -169,8 +201,8 @@ export function register(program: Command): void {
   run
     .command("start")
     .description(
-      "Start a run. Needs a green preflight of the last 24 h. Flags submits an earlier run left unfinished (uncertain, never retried), " +
-        "sweeps silent applications and lists the work → {run_id, mode, remaining, resume, approved_queue, uncertain, silent_swept, sites_closed}.",
+      "Start a run. Needs a green preflight of the last 24 h and a successful mail sync of the last 2 h. Flags submits an earlier run left unfinished (uncertain, never retried), " +
+        "sweeps silent applications, decides old automatic work again with the current settings and lists the work → {run_id, mode, today_total, remaining, resume, rechecked, approved_queue, uncertain, silent_swept, sites_closed}.",
     )
     .argument("<profile>", "profile name")
     .addOption(new Option("--mode <mode>", "real submits; dry prepares everything but never submits").choices(MODES).makeOptionMandatory())
@@ -198,7 +230,7 @@ export function register(program: Command): void {
 
   run
     .command("status")
-    .description("The latest run with its counts and skip reasons; while it is open also the remaining quota and the closed sites.")
+    .description("The latest run with its counts and skip reasons, and today_total (real submits today, also without a run); while it is open also the remaining quota and the closed sites.")
     .argument("<profile>", "profile name")
     .action((profile: string) =>
       profileAction(() => {

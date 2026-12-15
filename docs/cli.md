@@ -45,7 +45,7 @@ pnpm -s jat <komut> [argümanlar]
 | `INVALID_SKIP` | preflight | `--skip fields` verilemez |
 | `PREFLIGHT_FAILED` | preflight | Ön kontrol kırmızı; rapor da aynı JSON'da |
 | `INVALID_URL` | job add, job check, blocked add | URL http(s) değil |
-| `INVALID_SITE` | job add, site event, limits check, wait, app applying | Site anahtarı `^[a-z0-9][a-z0-9_.-]*$` değil |
+| `INVALID_SITE` | job add, site event, limits check, wait, app applying | Bilinmeyen site; geçerli anahtarlar `valid` alanında |
 | `INVALID_ID` | eval save, site event, run end, app, blocked | `--job` / `--run` / `--app` / `--item` / `<run_id>` pozitif tam sayı değil |
 | `FILE_NOT_FOUND` | job add, eval save, cv, cover, app submitted, app dry-done | Verilen dosya yok veya okunamadı |
 | `FILE_TOO_LARGE` | job add, eval save, app submitted | Dosya 1 MiB'dan büyük |
@@ -62,21 +62,28 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
 | `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
 | `CV_FABRICATION` | cv check, app applying | Uyarlanmış CV'de ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
-| `COVER_FABRICATION` | cover check | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
-| `COVER_TOO_LONG` | cover check | 200 kelimeden uzun |
-| `COVER_NOT_ENGLISH` | cover check | Türkçe harf oranı %2'den fazla |
+| `COVER_FABRICATION` | cover check, app applying | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
+| `COVER_TOO_LONG` | cover check, app applying | 200 kelimeden uzun |
+| `COVER_NOT_ENGLISH` | cover check, app applying | Türkçe harf oranı %2'den fazla |
 | `RUN_NOT_FOUND` | site event, run end, app | Böyle bir çalıştırma yok (veya başka profilin) |
 | `RUN_ENDED` | app prepare, applying, dry-done | Çalıştırma bitmiş veya yerine yenisi açılmış; bu oturum artık başvuru yapamaz |
 | `RUN_ALREADY_OPEN` | run start | 12 saatten genç açık bir çalıştırma var (`run_id`, `started_at`). Gerçekten bittiyse `--force` |
 | `RUN_MAX_REACHED` | app applying | `run start --max` kadar başvuruldu |
 | `PREFLIGHT_REQUIRED` | run start | Son 24 saatte tam ve yeşil ön kontrol yok. `state`: `missing` \| `red` \| `incomplete` (`--skip` kullanılmış) \| `stale` |
+| `MAIL_SYNC_REQUIRED` | run start | Son 2 saatte başarılı bir `mail sync` yok (RULES §8, deneme modu dahil). `state`: `missing` \| `error` (`last_error`) \| `stale` |
 | `NOT_PREPARED` | app applying, dry-done | Başvuru klasörü yok; önce `app prepare` |
 | `CV_NOT_BUILT` | app applying | `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
+| `CV_PDF_STALE` | app applying, app submitted | Klasördeki `cv.pdf`, `cv.tex`'in son derlemesinin yazdığı dosya değil (submitted'da: kontrolden geçen dosya değil). applying'de yeniden derle ve **yeni** dosyayı forma yükle |
 | `CV_BUILD_STALE` | app applying, app submitted | `cv.tex` son başarılı derlemeden (submitted'da: gönderimden) sonra değişmiş |
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
+| `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
+| `SITE_SEARCH_ONLY` | app applying | Site yalnızca arama içindir (`linkedin`, RULES §4); burada hiç başvurulmaz. `limits check` ve `wait`'te hata değil, cevaptır |
+| `SITE_DISABLED` | app applying | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
+| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait_seconds` kadar bekle (`jat wait --seconds`), sonra aynı komutu tekrarla |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
-| `USER_DECISION_REQUIRED` | blocked resolve, app skip | Gönderim belirsiz veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
+| `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
+| `NOT_APPLYING` | app submitted, blocked add | `app applying` çağrılmamış bir başvuru için `app submitted` veya `--submit-rejected` |
 | `ALREADY_SCORED`, `FINAL_STATUS`, … | durum değiştiren komutlar | Durum makinesi geçişi reddetti (`src/core/status.ts` `TRANSITION_ERROR_CODES`); `status` alanı mevcut durumu verir. Hiçbir şey yazılmaz |
 
 Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REGION_UNKNOWN`, …) hata değildir; başarılı cevabın `codes` / `code` alanında gelir. Listesi ve Türkçe karşılıkları: `src/core/rules/codes.ts`.
@@ -170,11 +177,12 @@ Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 
 Tarayıcıda bulunan bir ilanı kaydeder ve tekrar / kara liste cevabını hemen verir. Sıra:
 
-1. **Tekrar** (RULES §5, siteler arası): kanonik URL (izleme parametreleri atılmış) bu profilde bir ilanın URL'si veya `apply_url`'i ise, ya da normalize `şirket | başlık | şehir` (remote ise `remote`) anahtarı biliniyorsa → `duplicate:true`. LinkedIn'deki "Istanbul, Türkiye (Hybrid)" ile şirket sayfasındaki "İstanbul" aynı anahtardır.
+1. **Tekrar** (RULES §5, siteler arası): kanonik URL bu profilde bir ilanın URL'si veya `apply_url`'i ise, ya da normalize `şirket | başlık | şehir` (remote ise `remote`) anahtarı biliniyorsa → `duplicate:true`. LinkedIn'deki "Istanbul, Türkiye (Hybrid)" ile şirket sayfasındaki "İstanbul" aynı anahtardır.
+   Kanonik URL, ilanın sitedeki kimliğidir (`src/core/rules/job-url.ts`): Indeed `jk`/`vjk` (bütün ülke adresleri), Glassdoor `jl`, LinkedIn `/jobs/view/<id>` = `currentJobId`, Greenhouse'un iki adresi = `gh_jid`, Lever `/apply`siz, Ashby `/application`sız, Workday dilsiz ve sorgusuz. Tanınmayan sitelerde izleme parametreleri atılmış adrestir. İlanı belirtmeyen adresler (arama sayfası, bütün ilanlarda aynı olan `smartapply.indeed.com` formu) hiçbir ilanla eşleşmez.
 2. **Kara liste**: şirket (`current_employer` dahil, `CURRENT_EMPLOYER`), ilan URL'si (`JOB_BLACKLISTED`), başlıkta veya ham metinde anahtar kelime (`KEYWORD_BLACKLISTED`) → `blocked:true`. Kayıt eklenmez.
 3. Değilse ilan ve başvuru satırı (`found`, `by=agent`) eklenir.
 
-`--site`: ilanın bulunduğu yer; limitler ve `site event` aynı anahtarı kullanır. Önerilen değerler: `linkedin`, `indeed`, `glassdoor`, `kariyer_net`, `company_ats` veya ATS adı (`greenhouse`, `lever`, `workday`, `ashby`). `--raw-text-file`: sayfanın düz metni; saklanır ve anahtar kelime kontrolünde kullanılır.
+`--site`: ilanın bulunduğu yer. Anahtar listesi kapalıdır: `linkedin`, `indeed`, `glassdoor`, `kariyer_net`, `company_ats`, `greenhouse`, `lever`, `workday`, `ashby`, `smartrecruiters`. Site alan **her** komut başka yazımları ve alan adlarını bu anahtara çevirir (`kariyer-net`, `kariyer.net` → `kariyer_net`; `tr.indeed.com`, `smartapply.indeed.com` → `indeed`; `boards.greenhouse.io` → `greenhouse`; `company` → `company_ats`), böylece limit, bekleme ve kapanış bölünmez. Bilinmeyen site `INVALID_SITE`'tır. Liste: `src/core/sites.ts`. `--raw-text-file`: sayfanın düz metni; saklanır ve anahtar kelime kontrolünde kullanılır.
 
 ```
 pnpm -s jat job add enes --site linkedin --url "https://www.linkedin.com/jobs/view/123/?trk=x" \
@@ -196,7 +204,7 @@ pnpm -s jat job add enes --site indeed --url "https://indeed.com/viewjob?jk=9" -
 Herhangi bir URL için (ör. sonradan bulunan ATS başvuru adresi) tekrar ve kara liste kontrolü; **kayıt eklemez**. `--company` ve `--title` birlikte verilirse siteler arası anahtar da, `--company` verilirse şirket kara listesi de kontrol edilir.
 
 ```
-pnpm -s jat job check enes --url "https://boards.greenhouse.io/acme/jobs/123?gh_src=li"
+pnpm -s jat job check enes --url "https://job-boards.greenhouse.io/acme/jobs/123?gh_src=li"
 → {"duplicate":true,"blocked":false,"match":"apply_url","job_id":1,"application_id":1,"application_status":"scored"}
 
 pnpm -s jat job check enes --url "https://jobs.lever.co/beta/7"
@@ -251,11 +259,11 @@ pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare ch
 
 ### `cv build <profil> --tex <yol> --out <pdf yolu>`
 
-Uyarlanmış CV'yi tectonic ile geçici klasörde derler, tek sayfa olduğunu doğrular, PDF'i `--out`'a kopyalar. `hash`, derlenen `.tex` içeriğinin sha256'sıdır; son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
+Uyarlanmış CV'yi tectonic ile geçici klasörde derler, tek sayfa olduğunu doğrular, PDF'i `--out`'a yazar. `--out`, `--tex` ile **aynı klasörde** olmalıdır (`PATH_NOT_ALLOWED`): bir başvurunun CV'si başka başvurunun klasörüne yazılamaz. `hash` derlenen `.tex`'in, `pdf_hash` PDF'in sha256'sıdır; `app applying` ve `app submitted` diskteki dosyaları bunlarla karşılaştırır. Son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
 
 ```
 pnpm -s jat cv build enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex --out data/enes/applications/2026-12-14-acme-1/cv.pdf
-→ {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf"}
+→ {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf","pdf_hash":"51d0…"}
 
 # iki sayfa (çıkış 2)
 → {"error":"the CV is 2 pages; it must fit on 1 page","code":"CV_NOT_ONE_PAGE","ok":false,"hash":"…","pages":2}
@@ -300,25 +308,28 @@ Durum kimliği her zaman `application_id`'dir (`job add`, `run start`, `app list
 
 ### `run start <profil> --mode real|dry [--max N] [--force]`
 
-Çalıştırmayı başlatır. Son 24 saatte **tam** (atlanan kontrolü olmayan) ve yeşil bir `preflight` yoksa `PREFLIGHT_REQUIRED`. Sırayla:
+Çalıştırmayı başlatır. Son 24 saatte **tam** (atlanan kontrolü olmayan) ve yeşil bir `preflight` yoksa `PREFLIGHT_REQUIRED`, son 2 saatte hatasız biten bir `mail sync` yoksa `MAIL_SYNC_REQUIRED`. Sırayla:
 
 1. Açık kalmış çalıştırmaları kapatır (`end_reason: superseded`). 12 saatten genç bir tane varsa `--force` ister.
 2. `başvuruluyor` durumunda kalmış başvuruları `takıldı (UNCERTAIN_SUBMIT)` yapar ve `uncertain`'de verir. Bunlar **tekrar denenmez**; kararı mail veya profil sahibi verir (RULES §8).
 3. 30 gündür hareketsiz `başvuruldu` / `görüldü` kayıtlarını `sessiz` yapar (`silent_swept`).
+4. Önceki çalıştırmalardan kalan otomatik işleri **güncel** ayarlar ve kara listeyle, saklanan çıkarım ve puan üzerinden yeniden değerlendirir. Artık `auto` olmayan kuyruğa alınır veya atlanır, `resume`'a girmez ve `rechecked`'de yeni kodlarıyla gelir. Onaylı ilanlara dokunmaz.
 
 ```
 pnpm -s jat run start enes --mode real --max 15
-→ {"run_id":4,"mode":"real","max":15,"started_at":"…","remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
+→ {"run_id":4,"mode":"real","max":15,"started_at":"…","today_total":3,"remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
    "resume":[{"application_id":7,"job_id":7,"company":"Acme","title":"Backend Developer","location":"İstanbul","source_site":"linkedin","url":"…","apply_url":"…","ats":"greenhouse","status":"scored","status_reason":null,"decision":"auto","score":84,"prepared":false}],
+   "rechecked":[{"application_id":5,…,"status":"queued","status_reason":"CRITERIA_CHANGED","codes":["SCORE_REVIEW"]}],
    "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…","closed_at":"…","reopenable":true}],"superseded_runs":[]}
 
 # çıkış 2
 → {"error":"the last preflight failed; run: pnpm -s jat preflight enes","code":"PREFLIGHT_REQUIRED","state":"red","checked_at":"…","problems":[…]}
 ```
 
+- `today_total`: bugün (Europe/Istanbul) gerçek modda gönder'e basılan başvurular; sonucu belirsiz olanlar dahil, deneme hariç. Günlük limit de bunu sayar.
 - `remaining.total`: günlük kalan hak ile `--max`'ın küçüğü. `per_site`: açık siteler; `default`: listede olmayan site anahtarları (ATS adları). Kesin cevap her zaman `limits check`'tir. Deneme modunda günlük sayı düşülmez.
 - `resume`: önceki çalıştırmalardan kalan, kararı `auto`, ilanı açık işler (puana göre). Gerçek modda `deneme` durumundakiler de gelir; deneme modunda gelmez.
-- `approved_queue`: profil sahibinin dashboard'dan onayladığı kuyruk ilanları. **Yalnızca başlatma komutu bunları açıkça kapsıyorsa** işlenir (RULES §8); kapsamıyorsa özette listelenir.
+- `approved_queue`: profil sahibinin dashboard'dan onayladığı kuyruk ilanları. **Yalnızca başlatma komutu bunları açıkça kapsıyorsa** işlenir (RULES §8); kapsamıyorsa özette listelenir. Onay **tek bir gönderim** içindir: başvuru `başvuruluyor` olunca, CAPTCHA, test veya başka bir nedenle durunca ya da kuyruğa geri dönünce silinir, profil sahibi yeniden onaylar. Yalnızca deneme çalıştırması onayı korur.
 - `sites_closed`: bugün kapalı siteler (RULES §9). `reopenable:true` ise kapanma nedeni CAPTCHA'dır: profil sahibi CAPTCHA'yı Chrome'da kendisi çözüp dashboard'dan (Genel bakış > "Bugün kapanan siteler") siteyi yeniden açabilir. Engel sayfası veya art arda 3 hata yüzünden kapanan site yarına kadar kapalı kalır.
 
 ### `run end <run_id> --reason done|limit|no_jobs|usage_limit|user_stop|error [--note <metin>]`
@@ -334,11 +345,11 @@ pnpm -s jat run end 4 --reason limit --note "Günlük limit doldu"
 
 ### `run status <profil>`
 
-Son çalıştırma. Açıksa (`open:true`) `counts` ve `skip_reasons` canlıdır; `remaining` ve `sites_closed` de gelir. Hiç yoksa `{"run":null}`.
+Son çalıştırma. Açıksa (`open:true`) `counts` ve `skip_reasons` canlıdır; `remaining` ve `sites_closed` de gelir. `today_total` her durumda gelir. Hiç çalıştırma yoksa `{"run":null,"today_total":0}`.
 
 ```
 pnpm -s jat run status enes
-→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"skip_reasons":{"SENIORITY_ABOVE_RANGE":2},"open":true},"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
+→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"skip_reasons":{"SENIORITY_ABOVE_RANGE":2},"open":true},"today_total":3,"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
 ```
 
 ### `limits check <profil> --site <site> [--company <şirket>]`
@@ -347,10 +358,15 @@ Bu sitede şimdi başvurulabilir mi (RULES §9)? İki cevap da çıkış 0'dır.
 
 ```
 pnpm -s jat limits check enes --site greenhouse --company "Acme"
-→ {"allowed":true,"wait_seconds":140,"delay_seconds":251}
-→ {"allowed":false,"code":"COMPANY_DAILY_REACHED","reset_at":"2026-12-15T21:00:00.000Z"}
-→ {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"}}
+→ {"allowed":true,"wait_seconds":140,"delay_seconds":251,"today_total":3}
+→ {"allowed":false,"code":"COMPANY_DAILY_REACHED","reset_at":"2026-12-15T21:00:00.000Z","today_total":3}
+→ {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"},"today_total":15}
+
+pnpm -s jat limits check enes --site linkedin
+→ {"allowed":false,"code":"SITE_SEARCH_ONLY","today_total":3}
 ```
+
+`SITE_SEARCH_ONLY`: LinkedIn'de yalnızca arama yapılır, başvuru gönderilmez (RULES §4). Site bugün kapalıysa onun yerine `SITE_CLOSED_…` döner: o zaman arama da yapılmaz.
 
 `code`: `DAILY_TOTAL_REACHED` | `SITE_CLOSED_CAPTCHA` | `SITE_CLOSED_ERRORS` | `SITE_DAILY_REACHED` | `COMPANY_DAILY_REACHED`. Günlük toplam doluyken site de kapalıysa `code` `DAILY_TOTAL_REACHED` kalır, sitenin durumu `site_closed`'da gelir.
 
@@ -380,7 +396,17 @@ pnpm -s jat salary enes --currency EUR --range
 
 ### `app prepare <profil> --app <id> --run <run_id> [--force]`
 
-Başvuruyu hazırlar. Önce son bir kontrol: ilan kapalı mı, aynı başvuru adresi başka bir ilanda var mı, şirket / ilan / kelime kara listede mi. Varsa başvuru `atlandı` olur ve çıkış 0 ile `skipped:true` döner. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
+Başvuruyu hazırlar. Önce son bir kontrol yapar; takılan başvuru iş listesinden çıkar ve çıkış 0 ile `skipped:true` döner. `status` nereye gittiğini söyler:
+
+| `code` | `status` | Neden |
+|---|---|---|
+| `JOB_CLOSED` | `skipped` | İlan kapalı |
+| `BLACKLISTED` | `skipped` | Şirket (çalışılan şirket dahil), ilan veya kelime kara listede |
+| `DUPLICATE` | `skipped` | Başka bir ilanla aynı adres; ya da gönderilmiş (gönderilmiş olabilecek dahil) bir başvuruyla aynı şirket, başlık ve yer |
+| `CRITERIA_CHANGED` | `queued` / `skipped` | Profil veya kara liste değişti, ilan artık `auto` değil; yeni nedenler `codes`'ta |
+| `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir |
+
+Yer, ilan listesinden değil **çıkarımdan** hesaplanır. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
 
 Sonra `data/<profil>/applications/<YYYY-AA-GG>-<şirket>-<id>/` klasörünü açar, `cv/main.tex`'i `cv.tex` olarak kopyalar, `job.json`'ı yazar.
 
@@ -389,11 +415,11 @@ pnpm -s jat app prepare enes --app 7 --run 4
 → {"skipped":false,"application_id":7,"already_prepared":false,"folder":"/…/2026-12-15-acme-7","cv_tex":"/…/cv.tex","cv_pdf_target":"/…/cv.pdf","cover_path":"/…/cover.md","evidence_path":"/…/confirmation.png",
    "salary":{"TRY":{"amount":100000,"basis":"net","period":"monthly"},"USD":{"amount":60000,"basis":"gross","period":"yearly"},"EUR":{"amount":55000,"basis":"gross","period":"yearly"}},"answers":{…answers.yaml…}}
 
-→ {"skipped":true,"application_id":8,"code":"DUPLICATE","duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
-→ {"skipped":true,"application_id":9,"code":"BLACKLISTED","reason_code":"COMPANY_BLACKLISTED","detail":"Acme"}
+→ {"skipped":true,"application_id":8,"status":"skipped","code":"DUPLICATE","duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
+→ {"skipped":true,"application_id":9,"status":"skipped","code":"BLACKLISTED","reason_code":"COMPANY_BLACKLISTED","detail":"Acme"}
+→ {"skipped":true,"application_id":10,"status":"queued","code":"POSSIBLE_DUPLICATE","possible_duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
 ```
 
-- `code`: `DUPLICATE` | `BLACKLISTED` | `JOB_CLOSED`.
 - Klasör zaten varsa (yarıda kalan iş) `cv.tex` ve `job.json`'a dokunulmaz, `already_prepared:true` döner. `--force` ikisini yeniden yazar, diğer dosyalara dokunmaz. `deneme`den gerçek başvuruya geçerken CV yeniden hazırlanacağı için `--force` verilir (RULES §8).
 - Onaysız kuyruk ilanı, takılı veya sonuçlanmış başvuru hazırlanmaz: `QUEUE_NOT_APPROVED`, `ILLEGAL_TRANSITION`, `ALREADY_APPLIED`, …
 
@@ -415,22 +441,24 @@ pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: U
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 
-Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesi, CV'de uydurma yok, `--max` ve limitler aşılmıyor. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
+Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi, CV'de uydurma yok, klasörde `cover.md` veya `cover.txt` varsa `cover check`'ten geçiyor (ilanın şirket adı ve başlığına izin verilir), `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
 
 ```
 pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse
 → {"ok":true,"already":false,"application_id":7,"status":"applying","apply_site":"greenhouse"}
 ```
 
-Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra form yeni bir soru gösterirse `blocked add` bu durumdan da çalışır.
+Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra takılırsa `blocked add` bu durumdan da çalışır, ama sonucu farklıdır (aşağıda "Gönder'e basıldıktan sonra").
 
 ### `app submitted <profil> --app <id> --evidence <yol> --answers-file <json>`
 
 Site gönderimi onayladıktan hemen sonra çağrılır. `--evidence` başvuru klasörünün **içinde** var olan bir dosya olmalıdır (ekran görüntüsü önce `evidence_path`'e kopyalanır). `--answers-file`: forma yazılan bütün cevaplar, JSON nesne veya dizi; klasöre `answers.json` olarak yazılır. `cover.md` varsa kaydedilir. İkinci çağrı no-op'tur (`already:true`).
 
+"Başvurunuz alındı" maili daha hızlı gelip başvuruyu `başvuruldu` yapmışsa komut yine çağrılır: eksik kanıt ve cevaplar kaydedilir (`already:true`, `stored:["evidence","answers"]`), kayıtlı olan değişmez.
+
 ```
 pnpm -s jat app submitted enes --app 7 --evidence /…/2026-12-15-acme-7/confirmation.png --answers-file /tmp/jat-answers.json
-→ {"ok":true,"already":false,"application_id":7,"status":"applied","submitted_at":"2026-12-15T09:06:00.000Z"}
+→ {"ok":true,"already":false,"stored":["evidence","answers"],"application_id":7,"status":"applied","submitted_at":"2026-12-15T09:06:00.000Z"}
 ```
 
 Hata dönerse başvuru `başvuruluyor` kalır: nedeni düzeltip tekrar çağır, formu **tekrar gönderme**.
@@ -453,13 +481,14 @@ pnpm -s jat app list enes --status blocked,queued
 → {"count":1,"items":[{"application_id":9,…,"status":"blocked","status_reason":"LOGIN_REQUIRED","submitted_at":null,"updated_at":"…"}]}
 ```
 
-### `blocked add <profil> --app <id> --reason <kod> --text "<metin>" [--url <url>]`
+### `blocked add <profil> --app <id> --reason <kod> --text "<metin>" [--url <url>] [--submit-rejected]`
 
 RULES §10 tablosundaki her durum. Sonucu durum makinesi belirler:
 
 | `--reason` | Durum |
 |---|---|
 | `QUESTION_NOT_IN_BANK`, `LOGIN_REQUIRED`, `ACCOUNT_REQUIRED`, `CV_BUILD_FAILED`, `OTHER_STOP` | `takıldı` |
+| `AWAITING_CODE` | `takıldı`; yalnızca profil sahibi çözer. Site, gönderimi tamamlamak için e-postaya gelen kodu istiyor |
 | `CAPTCHA`, `ASSESSMENT`, `SALARY_CURRENCY` | `kuyrukta` (CAPTCHA'da ayrıca `site event --type captcha`) |
 | `JOB_CLOSED` | `atlandı`; kayıt açılmaz |
 | `ID_OR_PAYMENT_REQUESTED`, `APPLICATION_FEE`, `OFF_PLATFORM_CONTACT`, `CV_TO_PERSONAL_EMAIL`, `OTHER_SUSPICIOUS` | `şüpheli`; kayıt açılmaz, metin not olur |
@@ -468,7 +497,16 @@ RULES §10 tablosundaki her durum. Sonucu durum makinesi belirler:
 
 ```
 pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Do you have experience with event sourcing?"
-→ {"ok":true,"application_id":9,"reason":"QUESTION_NOT_IN_BANK","status":"blocked","status_changed":true,"item_id":3,"already":false}
+→ {"ok":true,"application_id":9,"reason":"QUESTION_NOT_IN_BANK","status":"blocked","status_reason":"QUESTION_NOT_IN_BANK","status_changed":true,"item_id":3,"already":false}
+```
+
+**Gönder'e basıldıktan sonra** (`başvuruluyor`): başvuru gitmiş olabilir. Neden ne olursa olsun (CAPTCHA ve test dahil) durum `takıldı (UNCERTAIN_SUBMIT)` olur, `AWAITING_CODE` ise `takıldı (AWAITING_CODE)`. Bu ikisini ajan çözemez, tekrar deneyemez, atlayamaz (`USER_DECISION_REQUIRED`); "başvurunuz alındı" maili veya profil sahibinin dashboard kararı çözer.
+
+Tek istisna `--submit-rejected`: form hâlâ açık ve hangi alanın hatalı olduğunu yazıyor, yani hiçbir şey gönderilmedi. Hata metni `--text`'e yazılır, durum geçmişine `submit_rejected:true` kaydedilir ve yukarıdaki normal tablo uygulanır. Yalnızca `başvuruluyor`dan, yalnızca durma nedenleriyle verilir (`NOT_APPLYING`, `INVALID_VALUE`).
+
+```
+pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Shift work?" --submit-rejected
+→ {"ok":true,"application_id":9,…,"status":"blocked","status_reason":"QUESTION_NOT_IN_BANK",…}
 ```
 
 ### `blocked list <profil> [--open]`
@@ -481,6 +519,8 @@ pnpm -s jat blocked list enes --open
 ### `blocked resolve <profil> --item <id> --to retry|queued|skipped [--answer "<metin>"]`
 
 Profil sahibi sohbette cevap verince çağrılır. `retry`: neden çözüldü; kararı `auto` olan ilan `puanlandı`ya döner ve sonraki çalıştırmada `resume`'da gelir, diğerleri kuyruğa döner. Soru kayıtlarında `--answer` cevabı `answers.yaml`'a da yazar (`answer_saved`: `added` | `updated` | `unchanged`; yoksa `null`). Başvurunun birden çok açık kaydı varsa durum ancak **sonuncusu** çözülünce değişir (`open_items`); `skipped` hepsini kapatır.
+
+Gönder'e basılmış bir başvuruda (`UNCERTAIN_SUBMIT`, `AWAITING_CODE` veya geçmişinde reddedildiği kaydedilmemiş bir `başvuruluyor`) her hedef `USER_DECISION_REQUIRED` verir. Profil sahibi onu dashboard'dan kuyruğa aldıysa `retry` bundan sonra hep kuyruğa döner: ikinci bir gönderim hiçbir zaman otomatik değildir.
 
 ```
 pnpm -s jat blocked resolve enes --item 3 --to retry --answer "No"

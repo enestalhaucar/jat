@@ -18,6 +18,8 @@ export const APP_FILES = {
   cvTex: "cv.tex",
   cvPdf: "cv.pdf",
   cover: "cover.md",
+  /** The same letter as plain text, for forms that only take a file. */
+  coverText: "cover.txt",
   answers: "answers.json",
   evidence: "confirmation.png",
 } as const;
@@ -59,6 +61,7 @@ export interface FolderPaths {
   cvTex: string;
   cvPdf: string;
   cover: string;
+  coverText: string;
   answers: string;
   evidence: string;
 }
@@ -72,6 +75,7 @@ export function folderPaths(folder: string): FolderPaths {
     cvTex: file(APP_FILES.cvTex),
     cvPdf: file(APP_FILES.cvPdf),
     cover: file(APP_FILES.cover),
+    coverText: file(APP_FILES.coverText),
     answers: file(APP_FILES.answers),
     evidence: file(APP_FILES.evidence),
   };

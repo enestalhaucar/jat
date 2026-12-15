@@ -40,6 +40,8 @@ export interface Application {
   cvTexPath: string | null;
   cvPdfPath: string | null;
   cvBuildHash: string | null;
+  /** sha256 of the cv.pdf that `app applying` accepted for upload. */
+  cvPdfHash: string | null;
   coverPath: string | null;
   answers: unknown;
   evidencePath: string | null;
@@ -72,6 +74,7 @@ export interface ApplicationPatch {
   cvTexPath?: string | null;
   cvPdfPath?: string | null;
   cvBuildHash?: string | null;
+  cvPdfHash?: string | null;
   coverPath?: string | null;
   answers?: unknown;
   evidencePath?: string | null;
@@ -89,6 +92,8 @@ export interface StatusEvent {
   reason: string | null;
   by: Actor;
   emailId: number | null;
+  /** The site refused the form: this exit from `applying` was not a submit. */
+  submitRejected: boolean;
   createdAt: string;
 }
 
@@ -100,6 +105,7 @@ export interface NewStatusEvent {
   reason?: string | null;
   by: Actor;
   emailId?: number | null;
+  submitRejected?: boolean;
   now?: Date;
 }
 
@@ -116,6 +122,7 @@ function toApplication(row: Row): Application {
     cvTexPath: strOrNull(row, "cv_tex_path"),
     cvPdfPath: strOrNull(row, "cv_pdf_path"),
     cvBuildHash: strOrNull(row, "cv_build_hash"),
+    cvPdfHash: strOrNull(row, "cv_pdf_hash"),
     coverPath: strOrNull(row, "cover_path"),
     answers: fromJsonOrNull(row.answers_json),
     evidencePath: strOrNull(row, "evidence_path"),
@@ -138,6 +145,7 @@ function toStatusEvent(row: Row): StatusEvent {
     reason: strOrNull(row, "reason"),
     by: str(row, "by") as Actor,
     emailId: numOrNull(row, "email_id"),
+    submitRejected: num(row, "submit_rejected") === 1,
     createdAt: str(row, "created_at"),
   };
 }
@@ -234,6 +242,7 @@ export function updateApplication(
     cv_tex_path: patch.cvTexPath,
     cv_pdf_path: patch.cvPdfPath,
     cv_build_hash: patch.cvBuildHash,
+    cv_pdf_hash: patch.cvPdfHash,
     cover_path: patch.coverPath,
     answers_json: patch.answers === undefined ? undefined : toJsonOrNull(patch.answers),
     evidence_path: patch.evidencePath,
@@ -272,8 +281,8 @@ export function appendApplicationNote(
 export function insertStatusEvent(db: Db, ev: NewStatusEvent): StatusEvent {
   const result = db
     .prepare(
-      `INSERT INTO status_events (application_id, profile, from_status, to_status, reason, "by", email_id, created_at)
-       VALUES (:application_id, :profile, :from_status, :to_status, :reason, :by, :email_id, :created_at)`,
+      `INSERT INTO status_events (application_id, profile, from_status, to_status, reason, "by", email_id, submit_rejected, created_at)
+       VALUES (:application_id, :profile, :from_status, :to_status, :reason, :by, :email_id, :submit_rejected, :created_at)`,
     )
     .run({
       application_id: ev.applicationId,
@@ -283,6 +292,7 @@ export function insertStatusEvent(db: Db, ev: NewStatusEvent): StatusEvent {
       reason: ev.reason ?? null,
       by: ev.by,
       email_id: ev.emailId ?? null,
+      submit_rejected: ev.submitRejected ? 1 : 0,
       created_at: iso(ev.now),
     });
   return toStatusEvent(db.prepare("SELECT * FROM status_events WHERE id = ?").get(insertedId(result))!);
@@ -308,6 +318,7 @@ export interface StatusChange {
   reason?: string | null;
   by: Actor;
   emailId?: number | null;
+  submitRejected?: boolean;
   now?: Date;
 }
 
@@ -315,13 +326,18 @@ export interface StatusChange {
  * Writes a status change the caller already validated (src/core/status.ts): updates the row and
  * appends the event in one transaction. Optimistic: if the row's status is no longer `from`
  * (the dashboard and the CLI raced), nothing is written and StaleWriteError is thrown.
+ *
+ * A queue approval is for one submit (RULES §8), so every change ends it, queued → queued included.
+ * Only a dry run keeps it: the approved submit has not been tried yet.
  */
 export function recordStatusChange(db: Db, change: StatusChange): { application: Application; event: StatusEvent } {
   return tx(db, () => {
     const at = iso(change.now);
     const res = db
       .prepare(
-        `UPDATE applications SET status = :to, status_reason = :status_reason, updated_at = :at
+        `UPDATE applications SET status = :to, status_reason = :status_reason, updated_at = :at,
+           queue_approved_at = CASE WHEN :to = 'dry' THEN queue_approved_at END,
+           queue_approved_by = CASE WHEN :to = 'dry' THEN queue_approved_by END
          WHERE profile = :profile AND id = :id AND status = :from`,
       )
       .run({
@@ -347,6 +363,7 @@ export function recordStatusChange(db: Db, change: StatusChange): { application:
       reason: change.reason ?? change.statusReason ?? null,
       by: change.by,
       emailId: change.emailId ?? null,
+      submitRejected: change.submitRejected,
       now: change.now,
     });
     return { application: getApplication(db, change.profile, change.applicationId)!, event };
