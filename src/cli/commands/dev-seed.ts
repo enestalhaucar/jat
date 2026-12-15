@@ -256,13 +256,13 @@ export function seedFull(db: Db, profile: string, now: Date = new Date()): Recor
     // --- runs -------------------------------------------------------------------------------
     const dryRun = insertRun(db, { profile, mode: "dry", maxApplications: 5, now: tl.at(2, 600) });
     endRun(db, profile, dryRun.id, {
-      endReason: "USER_STOPPED",
+      endReason: "user_stop",
       counts: { found: 9, dry: 2, queued: 1, skipped: 4 },
       now: tl.at(2, 660),
     });
     const yesterdayRun = insertRun(db, { profile, mode: "real", maxApplications: 15, now: tl.at(1, 540) });
     endRun(db, profile, yesterdayRun.id, {
-      endReason: "DAILY_LIMIT",
+      endReason: "limit",
       counts: { found: 31, applied: 15, queued: 4, blocked: 2, skipped: 10 },
       now: tl.at(1, 780),
     });
@@ -410,7 +410,7 @@ export function seedFull(db: Db, profile: string, now: Date = new Date()): Recor
 
     // --- the run that is "today": ended -----------------------------------------------------------------
     endRun(db, profile, todayRun.id, {
-      endReason: "NO_JOBS",
+      endReason: "no_jobs",
       counts: { found: 14, applied: 3, queued: 3, blocked: 2, skipped: 2 },
       now: tl.at(0, 720),
     });

@@ -225,3 +225,19 @@ export const STOP_REASON_BLOCKED_TYPE: Record<StopReason | typeof UNCERTAIN_SUBM
 export function isApplicationStatus(value: string): value is ApplicationStatus {
   return (APPLICATION_STATUSES as readonly string[]).includes(value);
 }
+
+/** Why a run ended (`jat run end --reason …`, plus `superseded` from `run start --force`). */
+export const RUN_END_REASON_LABELS: Record<string, string> = {
+  done: "tamamlandı",
+  limit: "günlük limit doldu",
+  no_jobs: "uygun ilan kalmadı",
+  usage_limit: "Claude kullanım limiti",
+  user_stop: "profil sahibi durdurdu",
+  error: "hata",
+  superseded: "yeni çalıştırma başladı",
+};
+
+export function runEndReasonLabel(reason: string | null | undefined): string {
+  if (!reason) return "—";
+  return RUN_END_REASON_LABELS[reason.toLowerCase()] ?? reason;
+}

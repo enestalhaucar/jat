@@ -33,7 +33,7 @@ describe("loadOverview", () => {
     expect(data.totals.find((x) => x.status === "applied")).toMatchObject({ label: "başvuruldu", count: 4 });
     expect(data.totals.find((x) => x.status === "blocked")?.label).toBe("takıldı");
     expect(data.totalApplications).toBe(data.totals.reduce((s, x) => s + x.count, 0));
-    expect(data.lastRun).toMatchObject({ mode: "real", endReason: "NO_JOBS" });
+    expect(data.lastRun).toMatchObject({ mode: "real", endReason: "no_jobs" });
     expect(data.preflight.state).toBe("ok");
   });
 

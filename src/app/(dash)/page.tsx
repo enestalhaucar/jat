@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CopyCommand } from "@/app/components/CopyCommand";
 import { getProfileContext } from "@/app/current-profile";
-import { MODE_LABELS } from "@/core/status-values";
+import { APPLICATION_STATUS_LABELS, type ApplicationStatus, MODE_LABELS, runEndReasonLabel } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
 import { countImportantRecent } from "@/io/dashboard/inbox";
 import {
@@ -15,6 +15,10 @@ import {
 
 // Never prerender: the DB is read per request, so `next build` must not open or create it.
 export const dynamic = "force-dynamic";
+
+function statusLabel(key: string): string {
+  return APPLICATION_STATUS_LABELS[key as ApplicationStatus] ?? key;
+}
 
 function fmt(iso: string): string {
   return new Date(iso).toLocaleString("tr-TR", {
@@ -115,9 +119,9 @@ function RunCard({ run }: { run: OverviewData["lastRun"] }) {
       <dt className="text-neutral-500">Mod</dt>
       <dd>{MODE_LABELS[run.mode]}</dd>
       <dt className="text-neutral-500">Bitiş nedeni</dt>
-      <dd>{run.endReason ?? "—"}</dd>
+      <dd>{runEndReasonLabel(run.endReason)}</dd>
       <dt className="text-neutral-500">Sayılar</dt>
-      <dd>{counts.length === 0 ? "—" : counts.map(([k, v]) => `${k}: ${v}`).join(", ")}</dd>
+      <dd>{counts.length === 0 ? "—" : counts.map(([k, v]) => `${statusLabel(k)}: ${v}`).join(", ")}</dd>
     </dl>
   );
 }
