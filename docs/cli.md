@@ -452,9 +452,11 @@ Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra tak�
 
 Site gönderimi onayladıktan hemen sonra çağrılır. `--evidence` başvuru klasörünün **içinde** var olan bir dosya olmalıdır (ekran görüntüsü önce `evidence_path`'e kopyalanır). `--answers-file`: forma yazılan bütün cevaplar, JSON nesne veya dizi; klasöre `answers.json` olarak yazılır. `cover.md` varsa kaydedilir. İkinci çağrı no-op'tur (`already:true`).
 
+"Başvurunuz alındı" maili daha hızlı gelip başvuruyu `başvuruldu` yapmışsa komut yine çağrılır: eksik kanıt ve cevaplar kaydedilir (`already:true`, `stored:["evidence","answers"]`), kayıtlı olan değişmez.
+
 ```
 pnpm -s jat app submitted enes --app 7 --evidence /…/2026-12-15-acme-7/confirmation.png --answers-file /tmp/jat-answers.json
-→ {"ok":true,"already":false,"application_id":7,"status":"applied","submitted_at":"2026-12-15T09:06:00.000Z"}
+→ {"ok":true,"already":false,"stored":["evidence","answers"],"application_id":7,"status":"applied","submitted_at":"2026-12-15T09:06:00.000Z"}
 ```
 
 Hata dönerse başvuru `başvuruluyor` kalır: nedeni düzeltip tekrar çağır, formu **tekrar gönderme**.

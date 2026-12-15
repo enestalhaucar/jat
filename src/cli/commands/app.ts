@@ -381,7 +381,17 @@ export function markApplying(
       db,
       profile,
       app.id,
-      { mode: "real", applySite: site, cvTexPath: relative.cvTex, cvPdfPath: relative.cvPdf, cvBuildHash: hash, cvPdfHash: pdfHash },
+      {
+        mode: "real",
+        applySite: site,
+        cvTexPath: relative.cvTex,
+        cvPdfPath: relative.cvPdf,
+        cvBuildHash: hash,
+        cvPdfHash: pdfHash,
+        // What an earlier dry run left is not the proof of this submit.
+        evidencePath: null,
+        answers: null,
+      },
       now,
     );
     const { application } = transitionOrThrow(db, app, event, { mode: run.mode, now });
@@ -452,6 +462,16 @@ export function parseAnswersText(text: string): unknown {
   return json;
 }
 
+function pressedAt(db: Db, app: Application): Date | null {
+  const event = listStatusEvents(db, app.profile, app.id).findLast((e) => e.toStatus === "applying");
+  return event ? new Date(event.createdAt) : null;
+}
+
+/**
+ * Records the confirmed submit. The "we received your application" mail may have moved the row to
+ * applied first; then the status is right but the evidence (RULES §1.6, §13) is still missing, so it
+ * is filled in. What is already stored is never replaced.
+ */
 export function markSubmitted(
   db: Db,
   profile: string,
@@ -462,18 +482,21 @@ export function markSubmitted(
     const app = requireApp(db, profile, input.appId);
     const event: TransitionEvent = { actor: "agent", kind: "submitted" };
     const step = acceptedOrThrow(app, event, checkTransition(db, profile, app, event));
-    const answer = (a: Application, already: boolean) => ({
+    const answer = (a: Application, already: boolean, stored: string[]) => ({
       ok: true,
       already,
+      stored,
       application_id: a.id,
       status: a.status,
       submitted_at: a.submittedAt,
     });
-    if (step.noop) return answer(app, true);
+    const missing = step.noop ? { evidence: app.evidencePath === null, answers: app.answers === null } : { evidence: true, answers: true };
+    // Without a hash the row never went through `app applying`: the owner applied themselves.
+    if (step.noop && (app.cvBuildHash === null || !(missing.evidence || missing.answers))) return answer(app, true, []);
 
     const folder = requireFolder(app);
-    const evidencePath = requireEvidence(folder, input.evidence);
-    const answers = parseAnswersText(readInputFile(input.answersFile, "--answers-file"));
+    const evidencePath = missing.evidence ? requireEvidence(folder, input.evidence) : undefined;
+    const answers = missing.answers ? parseAnswersText(readInputFile(input.answersFile, "--answers-file")) : undefined;
     if (cvTexHash(folder.absolute) !== app.cvBuildHash) {
       throw new CliError(
         "CV_BUILD_STALE",
@@ -488,7 +511,7 @@ export function markSubmitted(
       });
     }
 
-    writeFileSync(folder.absolute.answers, `${JSON.stringify(answers, null, 2)}\n`);
+    if (answers !== undefined) writeFileSync(folder.absolute.answers, `${JSON.stringify(answers, null, 2)}\n`);
     transitionOrThrow(db, app, event, { now });
     closeBlockedItems(db, profile, app.id, "applied", now);
     const updated = updateApplication(
@@ -499,11 +522,13 @@ export function markSubmitted(
         answers,
         evidencePath,
         coverPath: isFile(folder.absolute.cover) ? folder.relative.cover : null,
-        submittedAt: now,
+        // Settled by a mail: the submit happened when the button was pressed, not now.
+        submittedAt: step.noop ? (app.submittedAt === null ? (pressedAt(db, app) ?? now) : undefined) : now,
       },
       now,
     );
-    return answer(updated, false);
+    const stored = [evidencePath === undefined ? "" : "evidence", answers === undefined ? "" : "answers"].filter((s) => s !== "");
+    return answer(updated, step.noop, stored);
   });
 }
 
@@ -630,7 +655,7 @@ export function register(program: Command): void {
 
   app
     .command("submitted")
-    .description("Call it right AFTER the site confirmed the submission. Stores evidence, answers and the time. Calling it twice changes nothing.")
+    .description("Call it right AFTER the site confirmed the submission. Stores evidence, answers and the time. Calling it twice changes nothing; after a receipt mail it fills in what is missing.")
     .argument("<profile>", "profile name")
     .requiredOption("--app <id>", "application_id")
     .requiredOption("--evidence <path>", "screenshot of the confirmation, inside the application folder")
