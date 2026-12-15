@@ -79,7 +79,7 @@ pnpm -s jat <komut> [argümanlar]
 | `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
 | `SITE_SEARCH_ONLY` | app applying | Site yalnızca arama içindir (`linkedin`, RULES §4); burada hiç başvurulmaz. `limits check` ve `wait`'te hata değil, cevaptır |
 | `SITE_DISABLED` | app applying | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
-| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait_seconds` kadar bekle (`jat wait --seconds`), sonra aynı komutu tekrarla |
+| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait <profil> --site <site>` ile bekle (`remaining_seconds` geldikçe tekrarla), sonra aynı komutu tekrarla. `wait_seconds` 540'ı geçebilir, `wait --seconds` onu kabul etmez |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
 | `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |

@@ -192,7 +192,7 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 | `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_PDF_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
 | `COVER_FABRICATION`, `COVER_TOO_LONG`, `COVER_NOT_ENGLISH` | §6'ya dön, dosyayı **ve formdaki metni** düzelt (isteğe bağlıysa ikisini de sil), komutu tekrarla |
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
-| `PACING` | `pnpm -s jat wait --seconds <wait_seconds>`, formu yerinde bırak, komutu tekrarla |
+| `PACING` | Formu yerinde bırak. §7'deki `wait <profil> --site <form sitesi>` komutunu, cevapta `remaining_seconds` oldukça tekrarla; `allowed:false` gelirse §1. Sonra `app applying`'i tekrarla. `wait --seconds` kullanma: tek çağrı en fazla 540 saniyedir, `wait_seconds` daha uzun olabilir |
 | `SITE_DISABLED` | Profil sahibi siteyi kapatmış: `OTHER_STOP`, metne siteyi yaz |
 | `SITE_SEARCH_ONLY`, `SITE_CLOSED_…`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
 | `RUN_ENDED` | Başka bir oturum devraldı. Her şeyi durdur, profil sahibine söyle |
