@@ -35,7 +35,13 @@ export interface LimitsInput {
 
 export type LimitsResult =
   | { allowed: true; wait_seconds: number; delay_seconds: number }
-  | { allowed: false; code: LimitCode; reset_at: string };
+  | {
+      allowed: false;
+      code: LimitCode;
+      reset_at: string;
+      /** With DAILY_TOTAL_REACHED: the site is closed as well, which the total alone would hide. */
+      site_closed?: { code: SiteClosure["code"]; reset_at: string };
+    };
 
 export const DEFAULT_TIME_ZONE = "Europe/Istanbul";
 const CONSECUTIVE_ERRORS_TO_CLOSE = 3;
@@ -85,7 +91,8 @@ export function checkLimits(input: LimitsInput): LimitsResult {
   const { now, limits, counts } = input;
   const tz = input.tz ?? DEFAULT_TIME_ZONE;
   const day = localDayRange(now, tz);
-  const deny = (code: LimitCode): LimitsResult => ({ allowed: false, code, reset_at: day.end.toISOString() });
+  const reset_at = day.end.toISOString();
+  const deny = (code: LimitCode): Extract<LimitsResult, { allowed: false }> => ({ allowed: false, code, reset_at });
 
   const events = input.site_events_today.filter(
     (e) => e.created_at.getTime() >= day.start.getTime() && e.created_at.getTime() < day.end.getTime(),
@@ -93,7 +100,10 @@ export function checkLimits(input: LimitsInput): LimitsResult {
   const siteLimit = limits.per_site_per_day[input.site] ?? limits.per_site_per_day.default;
 
   const closure = siteClosure(events);
-  if (counts.today_total >= limits.daily_total) return deny("DAILY_TOTAL_REACHED");
+  if (counts.today_total >= limits.daily_total) {
+    const denial = deny("DAILY_TOTAL_REACHED");
+    return closure ? { ...denial, site_closed: { code: closure.code, reset_at } } : denial;
+  }
   if (closure) return deny(closure.code);
   if (counts.today_site >= siteLimit) return deny("SITE_DAILY_REACHED");
   if (counts.today_company >= limits.per_company_per_day) return deny("COMPANY_DAILY_REACHED");

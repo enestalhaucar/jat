@@ -50,7 +50,7 @@ pnpm -s jat site event <profil> --site <site> --type captcha --detail '<ne görd
 pnpm -s jat job check <profil> --url '<ilan URL>' --company '<şirket>' --title '<başlık>' --location '<lokasyon>'
 ```
 
-- `blocked:true` → bırak, `code`'u say.
+- `blocked:true` → bırak.
 - `duplicate:true` ve `application_status` `found` dışında → bırak, zaten biliniyor.
 - `duplicate:true` ve `application_status:"found"` → kaydedilmiş ama puanlanmamış. Dönen `job_id` ile §4'ten devam et.
 - İkisi de `false` → ilanı aç.
@@ -88,7 +88,7 @@ pnpm -s jat eval save <profil> --job <job_id> --extracted-file '<json dosyası>'
 |---|---|---|
 | `auto` | Filtreler ve eşik geçildi (`scored`) | Başvuru listesine al |
 | `queue` | Sınırda veya bilinmeyen var (`queued`) | Başvurma. Kuyrukta kalır |
-| `skip` | Filtre veya puan eledi | Bırak, `codes`'u say |
+| `skip` | Filtre veya puan eledi | Bırak. Nedenleri `/jat-run`'da `run end` sayar, `/jat-scan`'de `codes`'tan sen say |
 | `suspicious` | Şüpheli işaret | Bırak, özette yaz |
 
 Kararı beğenmediğin için alanları veya puanı değiştirip tekrar çağırma. Tekrar çağrı yalnızca gerçek bir okuma hatasını düzeltmek ya da `apply_url` eklemek içindir. `ALREADY_SCORED` veya `FINAL_STATUS` dönerse hiçbir şey yazılmamıştır.

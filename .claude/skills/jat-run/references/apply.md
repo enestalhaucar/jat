@@ -16,7 +16,7 @@ pnpm -s jat limits check <profil> --site <form sitesi> --company '<şirket>'
 
 `allowed:false` ise `code`:
 
-- `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`).
+- `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`). Cevapta `site_closed` varsa site de kapalıdır, özette yaz.
 - `SITE_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` → bu siteyi bugün bırak.
 - `COMPANY_DAILY_REACHED` → bu ilanı bugün bırak.
 
@@ -67,7 +67,7 @@ pnpm -s jat app skip <profil> --app <application_id> --reason posting_contradict
 pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
 ```
 
-- `skipped:true` → bitti, nedeni (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`) say.
+- `skipped:true` → ilan atlandı (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`), sonraki ilana geç. Nedeni `run end` sayar.
 - `already_prepared:true` → yarım kalmış iş. Var olan `cv.tex` ile devam et ama §4'teki derleme ve kontrolü yine yap.
 - İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
 - Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `answers` değerlerini kullan. Yolları kendin kurma.

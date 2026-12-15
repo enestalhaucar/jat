@@ -132,7 +132,7 @@ pnpm -s jat run end <run_id> --reason <neden> --note '<tek cümle>'
 ```
 
 3. Açtığın sekmeleri kapat (doğrulama kodu bekleyen sekme hariç).
-4. Özeti yaz. Sayılar `run end`'in `counts`'undan gelir, adlar `app list`'ten; hatırladığına göre yazma:
+4. Özeti yaz. Sayılar `run end`'in `counts`'undan, atlanma nedenleri `skip_reasons`'ından, adlar `app list`'ten gelir; hatırladığına göre yazma:
 
 ```
 JAT özeti: <profil>, <tarih>, <gerçek | deneme>, bitiş nedeni: <neden>
@@ -149,11 +149,12 @@ Senden beklenenler
 Başvurulanlar
 | Şirket | Pozisyon | Site | Puan |
 
-Atlanma nedenleri: kıdem fazla 6, çalışma izni yok 4, tekrar 3, kara liste 1
+Atlanma nedenleri: istenen deneyim fazla 6, çalışma izni yok 4, tekrar 3, başvuru sayfası kriterlere uymuyor 1
 Siteler: indeed CAPTCHA yüzünden kapandı (bugün) · workday el kitabı yok
 Mail: 1 mülakat daveti (Gamma), 2 red
 ```
 
 - Boş bölümü yazma. Deneme modunda "Başvurulan" yerine "Denenen (gönderilmedi)" yaz (`counts.dry`).
 - "Başvurulan" yalnızca `app submitted` çıkış 0 verenlerdir. Belirsiz gönderimi başvuru diye sayma.
-- Atlanma nedenleri `eval save`'in `codes`'undan ve `job check` / `job add` cevaplarından tuttuğun sayımdır. Sayım eksikse (oturum yarıda kaldıysa) eksik olduğunu yaz.
+- Atlanma nedenleri: `skip_reasons` içindeki kodları çoktan aza, kodun adını değil kısa Türkçe karşılığını yaz. Bir ilan birden çok nedene sayılabilir; toplamı "Atlanan" sayısına eşitlemeye çalışma. `CLOSED` ile `JOB_CLOSED` aynı şeydir, topla. Kaydedilmeden elenenler (`job check` / `job add`'de tekrar veya kara liste) burada yoktur; onlar için sayı yazma.
+- Oturum yarıda kaldıysa veya özetlendiyse aynı alanlar `run status`'ta da vardır.

@@ -1,8 +1,20 @@
 import { DEFAULT_TIME_ZONE, type SiteClosure, siteClosure } from "@/core/limits";
 import { type Profile, SITE_KEYS } from "@/core/profile/schema";
-import type { SiteEventType } from "@/core/status-values";
+import type { SiteEventType, StatusReason } from "@/core/status-values";
 import { localDayRange } from "@/core/time";
-import { countApplicationsToday, type Db, getRun, iso, listSiteEvents, num, type Run, type RunCounts, str } from "@/io/db/repo";
+import {
+  countApplicationsToday,
+  type Db,
+  fromJson,
+  getRun,
+  iso,
+  listSiteEvents,
+  num,
+  type Run,
+  type RunCounts,
+  str,
+  strOrNull,
+} from "@/io/db/repo";
 
 /** Reads for the run lifecycle (`jat run …`): counts, remaining quota, closed sites. */
 
@@ -25,6 +37,37 @@ export function runCounts(db: Db, run: Run, until: Date): RunCounts {
     )
     .all({ profile: run.profile, start: run.startedAt, until: iso(until) });
   return Object.fromEntries(rows.map((r) => [str(r, "to_status"), num(r, "n")]));
+}
+
+const SCORE_SKIP: StatusReason = "SCORE_SKIP";
+
+/**
+ * Why the applications counted as `skipped` in the run were skipped: the codes of the evaluation
+ * for a SCORE_SKIP, otherwise the status reason. A posting that failed several filters counts once
+ * under each, so the numbers can add up to more than counts.skipped. Most frequent first.
+ */
+export function skipReasons(db: Db, run: Run, until: Date): Record<string, number> {
+  const rows = db
+    .prepare(
+      `SELECT s.reason,
+              (SELECT e.reason_codes_json FROM evaluations e
+               WHERE e.job_id = a.job_id AND e.profile = a.profile AND e.decision = 'skip' AND e.created_at <= s.created_at
+               ORDER BY e.id DESC LIMIT 1) AS codes
+       FROM status_events s JOIN applications a ON a.id = s.application_id AND a.profile = s.profile
+       WHERE s.id IN (SELECT MAX(id) FROM status_events
+                      WHERE profile = :profile AND to_status = 'skipped' AND "by" <> 'user'
+                        AND created_at >= :start AND created_at <= :until
+                      GROUP BY application_id)`,
+    )
+    .all({ profile: run.profile, start: run.startedAt, until: iso(until) });
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const reason = strOrNull(row, "reason") ?? SCORE_SKIP;
+    const json = reason === SCORE_SKIP ? strOrNull(row, "codes") : null;
+    const codes = new Set(json === null ? [] : fromJson<string[]>(json));
+    for (const code of codes.size > 0 ? codes : [reason]) counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  return Object.fromEntries([...counts].sort(([a, n], [b, m]) => m - n || a.localeCompare(b)));
 }
 
 /** Real submit attempts since the run started; what `--max` limits. */

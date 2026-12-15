@@ -28,6 +28,10 @@ pnpm -s jat <komut> [argümanlar]
 |---|---|---|
 | `USAGE` | hepsi | Eksik/yanlış seçenek, bilinmeyen komut, `--type` gibi seçimlerde geçersiz değer |
 | `UNEXPECTED` | hepsi | Beklenmeyen hata (çıkış 1) |
+| `DOCTOR_FAILED` | doctor | En az bir kontrol başarısız; `checks` aynı JSON'da |
+| `NOT_GIT_REPO` | hooks | Klasör bir git deposu değil |
+| `HOOK_EXISTS` | hooks install | Başka bir `pre-commit` kancası var, dokunulmadı; mesaj nasıl birleştirileceğini söyler |
+| `HOOK_NOT_OURS` | hooks uninstall | Kancayı JAT kurmamış, silinmedi |
 | `INVALID_PROFILE_NAME` | profil alan her komut | Ad `^[a-z0-9-]+$` değil |
 | `PROFILE_NOT_FOUND` | profil alan her komut | `profiles/<isim>/` yok |
 | `PROFILE_FILE_MISSING` | profile, answers, blacklist | Profil dosyalarından biri yok |
@@ -81,11 +85,29 @@ Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REG
 
 ### `doctor`
 
-Node sürümü, tectonic ve `data/` yazılabilirliği. `--warm` tectonic paket önbelleğini ısıtır (10 dk).
+Node sürümü, tectonic, `data/` yazılabilirliği ve git'te izlenen kişisel dosya (`personal_data`: `profiles/*`, `data/`, `.env`, `*.db`).
+
+- `--warm`: tectonic paket önbelleğini ısıtır (10 dk).
+- `--staged`: yalnızca commit için stage'lenmiş dosyalarda kişisel veri arar, diğer kontrolleri yapmaz. pre-commit kancası bunu çağırır.
 
 ```
 pnpm -s jat doctor
-→ {"ok":true,"checks":[{"name":"node","ok":true,"detail":"v26.4.0"},{"name":"tectonic","ok":true,"detail":"Tectonic 0.17.0"},{"name":"data_dir","ok":true,"detail":"/…/data"}]}
+→ {"ok":true,"checks":[{"name":"node","ok":true,"detail":"v26.4.0"},{"name":"tectonic","ok":true,"detail":"Tectonic 0.17.0"},{"name":"data_dir","ok":true,"detail":"/…/data"},{"name":"personal_data","ok":true,"detail":"no personal files tracked"}]}
+
+pnpm -s jat doctor --staged          # çıkış 2
+→ {"ok":false,"checks":[{"name":"personal_data","ok":false,"detail":"Kişisel veri dosyası commit için stage'lenmiş: data/jat.db"}],"error":"doctor checks failed: personal_data","code":"DOCTOR_FAILED"}
+```
+
+### `hooks install` · `hooks uninstall`
+
+`install`, kişisel veri commit edilmesini engelleyen `pre-commit` kancasını kurar (`doctor --staged` çalıştırır, sorun varsa commit'i reddeder). Var olan yabancı bir kancanın üzerine yazmaz (`HOOK_EXISTS`); tekrar kurmak kendi kancasını günceller. `uninstall` yalnızca JAT'ın kurduğu kancayı siler (`removed:false`: zaten yok).
+
+```
+pnpm -s jat hooks install
+→ {"ok":true,"installed":true,"path":"/…/.git/hooks/pre-commit"}
+
+pnpm -s jat hooks uninstall
+→ {"ok":true,"removed":true,"path":"/…/.git/hooks/pre-commit"}
 ```
 
 ### `profile show <profil>`
@@ -305,16 +327,18 @@ Bitirir ve sayıları saklar. `counts`: çalıştırma sırasında her duruma **
 
 ```
 pnpm -s jat run end 4 --reason limit --note "Günlük limit doldu"
-→ {"run_id":4,"profile":"enes","mode":"real","max":15,"started_at":"…","ended_at":"…","end_reason":"limit","note":"Günlük limit doldu","counts":{"applied":12,"applying":12,"blocked":1,"found":31,"queued":4,"scored":13,"skipped":14},"already":false}
+→ {"run_id":4,"profile":"enes","mode":"real","max":15,"started_at":"…","ended_at":"…","end_reason":"limit","note":"Günlük limit doldu","counts":{"applied":12,"applying":12,"blocked":1,"found":31,"queued":4,"scored":13,"skipped":14},"skip_reasons":{"SENIORITY_ABOVE_RANGE":6,"REMOTE_REGION_NO_AUTH":4,"DUPLICATE":3,"POSTING_CONTRADICTS":1},"already":false}
 ```
+
+`skip_reasons`: çalıştırma sırasında atlanan (`counts.skipped`) ilanların nedenleri, çoktan aza. Kuralların elediği ilanda değerlendirmenin kodları (`src/core/rules/codes.ts`), sonradan atlananda durum nedeni (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSTING_CONTRADICTS`; `src/core/status-values.ts`). Birden çok filtreye takılan ilan her kodda bir kez sayılır, bu yüzden toplam `counts.skipped`'ten büyük olabilir. `job check` / `job add`'de elenip hiç kaydedilmeyen ilanlar burada yoktur.
 
 ### `run status <profil>`
 
-Son çalıştırma. Açıksa (`open:true`) sayılar canlıdır; `remaining` ve `sites_closed` de gelir. Hiç yoksa `{"run":null}`.
+Son çalıştırma. Açıksa (`open:true`) `counts` ve `skip_reasons` canlıdır; `remaining` ve `sites_closed` de gelir. Hiç yoksa `{"run":null}`.
 
 ```
 pnpm -s jat run status enes
-→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"open":true},"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
+→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"skip_reasons":{"SENIORITY_ABOVE_RANGE":2},"open":true},"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
 ```
 
 ### `limits check <profil> --site <site> [--company <şirket>]`
@@ -325,9 +349,10 @@ Bu sitede şimdi başvurulabilir mi (RULES §9)? İki cevap da çıkış 0'dır.
 pnpm -s jat limits check enes --site greenhouse --company "Acme"
 → {"allowed":true,"wait_seconds":140,"delay_seconds":251}
 → {"allowed":false,"code":"COMPANY_DAILY_REACHED","reset_at":"2026-12-15T21:00:00.000Z"}
+→ {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"}}
 ```
 
-`code`: `DAILY_TOTAL_REACHED` | `SITE_CLOSED_CAPTCHA` | `SITE_CLOSED_ERRORS` | `SITE_DAILY_REACHED` | `COMPANY_DAILY_REACHED`.
+`code`: `DAILY_TOTAL_REACHED` | `SITE_CLOSED_CAPTCHA` | `SITE_CLOSED_ERRORS` | `SITE_DAILY_REACHED` | `COMPANY_DAILY_REACHED`. Günlük toplam doluyken site de kapalıysa `code` `DAILY_TOTAL_REACHED` kalır, sitenin durumu `site_closed`'da gelir.
 
 ### `wait --seconds N` · `wait <profil> --site <site>`
 

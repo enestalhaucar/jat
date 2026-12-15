@@ -114,7 +114,17 @@ describe("checkLimits", () => {
     const r = checkLimits(
       input({ counts: { today_total: 15, today_site: 0, today_company: 0 }, site_events_today: [ev("captcha", 0)] }),
     );
-    expect(r).toMatchObject({ code: "DAILY_TOTAL_REACHED" });
+    const reset_at = "2026-12-14T21:00:00.000Z";
+    expect(r).toEqual({ allowed: false, code: "DAILY_TOTAL_REACHED", reset_at, site_closed: { code: "SITE_CLOSED_CAPTCHA", reset_at } });
+  });
+
+  it("site_closed is only there when the daily total hides a closed site", () => {
+    const counts = { today_total: 15, today_site: 0, today_company: 0 };
+    expect(checkLimits(input({ counts }))).not.toHaveProperty("site_closed");
+    expect(checkLimits(input({ counts, site_events_today: [ev("captcha", 0), ev("reopened", 1)] }))).not.toHaveProperty("site_closed");
+    expect(checkLimits(input({ site_events_today: [ev("captcha", 0)] }))).not.toHaveProperty("site_closed");
+    const errors = [ev("error", 0), ev("error", 1), ev("error", 2)];
+    expect(checkLimits(input({ counts, site_events_today: errors }))).toMatchObject({ site_closed: { code: "SITE_CLOSED_ERRORS" } });
   });
 
   it("wait uses the minimum delay at random 0", () => {

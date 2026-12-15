@@ -11,7 +11,7 @@ import { getDb } from "@/io/db/client";
 import { applicationsByStatus, type Db, endRun, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
-import { closedSites, findRun, remainingFor, runCounts } from "@/io/runs";
+import { closedSites, findRun, remainingFor, runCounts, skipReasons } from "@/io/runs";
 
 /**
  * `jat run start | end | status` (plan P9b, RULES §8): one daily run of the agent. `run start` is
@@ -108,7 +108,7 @@ export function startRun(db: Db, profile: string, data: ProfileData, input: Star
   });
 }
 
-function runAnswer(run: Run) {
+function runAnswer(db: Db, run: Run, now: Date) {
   const cursor = run.cursor as { note?: string } | null;
   return {
     run_id: run.id,
@@ -120,6 +120,8 @@ function runAnswer(run: Run) {
     end_reason: run.endReason,
     note: cursor?.note ?? null,
     counts: run.counts,
+    // Read from the history, which an ended run no longer changes: nothing extra is stored.
+    skip_reasons: skipReasons(db, run, run.endedAt === null ? now : new Date(run.endedAt)),
   };
 }
 
@@ -129,7 +131,7 @@ export function finishRun(db: Db, id: number, input: { reason: EndReason; note?:
   return cliTx(db, () => {
     const run = findRun(db, id);
     if (!run) throw new CliError("RUN_NOT_FOUND", `run ${id} not found`);
-    if (run.endedAt !== null) return { ...runAnswer(run), already: true };
+    if (run.endedAt !== null) return { ...runAnswer(db, run, now), already: true };
     const note = input.note?.trim() ? input.note.trim().slice(0, MAX_NOTE_LENGTH) : null;
     const ended = endRun(db, run.profile, id, {
       endReason: input.reason,
@@ -137,7 +139,7 @@ export function finishRun(db: Db, id: number, input: { reason: EndReason; note?:
       cursor: note === null ? undefined : { note },
       now,
     });
-    return { ...runAnswer(ended), already: false };
+    return { ...runAnswer(db, ended, now), already: false };
   });
 }
 
@@ -145,9 +147,9 @@ export function finishRun(db: Db, id: number, input: { reason: EndReason; note?:
 export function runStatus(db: Db, profile: string, data: ProfileData, now: Date = new Date()) {
   const run = latestRun(db, profile);
   if (!run) return { run: null };
-  if (run.endedAt !== null) return { run: { ...runAnswer(run), open: false } };
+  if (run.endedAt !== null) return { run: { ...runAnswer(db, run, now), open: false } };
   return {
-    run: { ...runAnswer(run), counts: runCounts(db, run, now), open: true },
+    run: { ...runAnswer(db, run, now), counts: runCounts(db, run, now), open: true },
     remaining: remainingFor(db, run, data.profile, now),
     sites_closed: closedSites(db, profile, now),
   };
@@ -186,7 +188,7 @@ export function register(program: Command): void {
 
   run
     .command("end")
-    .description("End a run and store how many applications entered each status. Ending twice changes nothing (already:true).")
+    .description("End a run and store how many applications entered each status → {counts, skip_reasons}. Ending twice changes nothing (already:true).")
     .argument("<run_id>", "run_id from run start")
     .addOption(new Option("--reason <reason>", "why it ended").choices(END_REASONS).makeOptionMandatory())
     .option("--note <text>", "short note for the summary")
@@ -196,7 +198,7 @@ export function register(program: Command): void {
 
   run
     .command("status")
-    .description("The latest run with its counts; while it is open also the remaining quota and the closed sites.")
+    .description("The latest run with its counts and skip reasons; while it is open also the remaining quota and the closed sites.")
     .argument("<profile>", "profile name")
     .action((profile: string) =>
       profileAction(() => {
