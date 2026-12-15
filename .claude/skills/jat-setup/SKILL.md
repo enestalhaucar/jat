@@ -194,6 +194,21 @@ Sayı ve `true`/`false` olduğu gibi, liste JSON olarak, metin tek tırnakla. Ç
 pnpm -s jat answers add <profil> --question 'KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?' --answer '<Evet veya Hayır>'
 ```
 
+- **Formlarda en sık çıkan sorular.** Bunlar CV'de yazmaz ve cevapsız kalırsa başvuru ilk formda takılır (ilk gerçek denemede öyle oldu). Hepsini **tek mesajda** sor, CV'den tahminini yanına yaz, profil sahibi düzeltsin. Atlamak serbesttir: o zaman soru çıkan form takılır ve `/jat-answer` ile sorulur.
+
+  | Soru (İngilizce kaydet) | Not |
+  |---|---|
+  | `How many years of experience do you have with <teknoloji>?` | `tech.core`'daki her teknoloji için ayrı. Tam sayı. CV'deki iş tarihlerinden hesabını göster, proje deneyimini ayrı belirt |
+  | `How many days per week can you work from the office?` | Hangi şehirde ve en fazla kaç gün |
+  | `What is your English level?` | CV'deki ifade |
+  | `What is your highest level of education?` | CV'den |
+  | `Are you open to contract or freelance work?` | Evet / hayır |
+  | `Have you ever worked for <şirket>?` | Sorma: CV'deki işverenlerden cevaplanır |
+
+```bash
+pnpm -s jat answers add <profil> --question 'How many years of experience do you have with Flutter?' --answer '1'
+```
+
 - **Kara liste:**
 
 ```bash

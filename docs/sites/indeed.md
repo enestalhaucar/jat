@@ -33,8 +33,8 @@ https://tr.indeed.com/jobs?q=<sorgu>&l=<yer>&sort=date&fromage=<gün>&start=<0, 
 
 Adımlar ilana göre değişir. Üstte yüzde gösterir.
 
-1. **CV** (`…/resume-selection`): Indeed'de kayıtlı eski CV seçili gelir. Dosya alanı gizlidir: `data-testid="resume-selection-file-resume-radio-card-file-input"` (PDF, DOC, DOCX). `file_upload` ile bu ilanın PDF'ini yükle, yeni dosyanın adının seçili göründüğünü doğrula. "CV seçenekleri" ve "Farklı bir dosya yükle"ye tıklama. Sonra "Devam et" (sayfanın altında, kaydırman gerekir).
-2. **İşverenin soruları** (`…/questions/1`, `/2`…): zorunlular `*` ile işaretli. "Devam".
+1. **CV** (`…/resume-selection`): iki kart olabilir. **"Indeed CV'ni kullan" seçili gelebilir**; bu, Indeed'in profilden ürettiği CV'dir, senin dosyan değildir. Dosya alanı gizlidir: `data-testid="resume-selection-file-resume-radio-card-file-input"` (PDF, DOC, DOCX; `find` onu "Dosya seç" adıyla verir). `file_upload` ile `cv_pdf_target`'ı yükle. Yükleyince o kart kendiliğinden seçilir: kartta dosya adının, "Az önce yüklendi" yazısının ve doğru sayfa sayısının göründüğünü doğrula (2026-12-15'te denendi). "CV seçenekleri" ve "Farklı bir dosya yükle"ye tıklama. Sonra "Devam et" (sayfanın altında, kaydırman gerekir; sayfada gizli kopyaları var, `find` yerine ekrandaki düğmeye tıkla).
+2. **İşverenin soruları** (`…/questions/1`, `/2`…): zorunlular `*` ile işaretli. Görülen sorular: teknoloji yılı, haftada kaç gün ofis, maaş beklentisi (serbest metin), şehir. Evet/hayır soruları "True / False" olarak çıkabilir. "Devam".
 3. Bazı ilanlarda iş deneyimi veya ön yazı adımı da olabilir (görülmedi). Ön yazı isteğe bağlıysa ekle.
 4. **Başvurunu gözden geçir** (`…/review-module`): son sayfa.
    - İletişim e-postası **Indeed hesabının** adresidir. `profile.email` veya `email_aliases` listesinden biri olmalı (`_common.md`, "E-posta adresi"). İkisi de değilse gönderme: `OTHER_STOP`, "Indeed hesabının e-postası başvuru e-postası değil: dashboard > Ayarlar > Diğer e-posta adreslerin listesine ekle veya Indeed'de değiştir".

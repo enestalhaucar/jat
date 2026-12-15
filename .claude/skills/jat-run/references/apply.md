@@ -131,6 +131,8 @@ Kurallar:
 - Demografik sorular: `answers.demographics`. Yoksa "belirtmek istemiyorum" seçeneği. O seçenek de yoksa ve alan zorunluysa bilinmeyen sorudur.
 - "Neden bu pozisyon?", "Kendinizi tanıtın" gibi açık uçlu sorular ön yazının konusudur: aynı kurallarla yaz, §6'daki kontrolden geçir.
 - "Bizi nereden duydunuz?": ilanın bulunduğu site.
+- **Ofise gelme sorusu** ("en az 4 gün ofisten çalışabilir misin?"): bankadaki en fazla gün sayısıyla ve o şehirle karşılaştır. Bankada yoksa veya ilanın şehri farklıysa bilinmeyen sorudur.
+- **"X yıl Y deneyimi"**: önce bankadaki `How many years of experience do you have with Y?` cevabı. Form yalnızca sayı kabul ediyorsa sayıyı yaz.
 - **Zorunlu KVKK / gizlilik onayı:** yalnızca cevap bankasında `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` sorusunun cevabı "Evet" ise işaretle. İsteğe bağlı onayları (bülten, yetenek havuzu, üçüncü taraf paylaşımı) işaretleme.
 - TC kimlik no, pasaport, IBAN: isteğe bağlıysa boş bırak, zorunluysa `ID_OR_PAYMENT_REQUESTED`.
 
