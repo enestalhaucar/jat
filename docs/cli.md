@@ -62,9 +62,9 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
 | `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
 | `CV_FABRICATION` | cv check, app applying | Uyarlanmış CV'de ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
-| `COVER_FABRICATION` | cover check | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
-| `COVER_TOO_LONG` | cover check | 200 kelimeden uzun |
-| `COVER_NOT_ENGLISH` | cover check | Türkçe harf oranı %2'den fazla |
+| `COVER_FABRICATION` | cover check, app applying | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
+| `COVER_TOO_LONG` | cover check, app applying | 200 kelimeden uzun |
+| `COVER_NOT_ENGLISH` | cover check, app applying | Türkçe harf oranı %2'den fazla |
 | `RUN_NOT_FOUND` | site event, run end, app | Böyle bir çalıştırma yok (veya başka profilin) |
 | `RUN_ENDED` | app prepare, applying, dry-done | Çalıştırma bitmiş veya yerine yenisi açılmış; bu oturum artık başvuru yapamaz |
 | `RUN_ALREADY_OPEN` | run start | 12 saatten genç açık bir çalıştırma var (`run_id`, `started_at`). Gerçekten bittiyse `--force` |
@@ -439,7 +439,7 @@ pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: U
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 
-Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi, CV'de uydurma yok, `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
+Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi, CV'de uydurma yok, klasörde `cover.md` veya `cover.txt` varsa `cover check`'ten geçiyor (ilanın şirket adı ve başlığına izin verilir), `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
 
 ```
 pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse

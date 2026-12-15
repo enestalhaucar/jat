@@ -140,7 +140,7 @@ Form istiyorsa veya kabul ediyorsa yaz (`cover_path`). İlan Türkçe olsa da İ
 pnpm -s jat cover check <profil> --file '<cover_path>' --allow '<şirket>' --allow '<iş unvanı>'
 ```
 
-Bu kontrolü başka hiçbir komut yapmaz: **çıkış 0 olmadan ön yazıyı forma koyma.** Metin değişirse tekrar çalıştır. 3 denemede geçmezse: ön yazı isteğe bağlıysa boş bırak (dosyayı sil), zorunluysa `OTHER_STOP`. Form dosya istiyorsa `cover.md`'nin aynısını klasörde `cover.txt` olarak kaydedip yükle; yalnızca PDF kabul ediyorsa ve zorunluysa `OTHER_STOP`.
+**Çıkış 0 olmadan ön yazıyı forma koyma**; forma, kontrolden geçen dosyadaki metnin aynısını yapıştır. Metin değişirse tekrar çalıştır. `app applying` klasördeki `cover.md` ve `cover.txt`'yi yeniden kontrol eder: kullanmadığın ön yazının dosyasını bırakma. Açık uçlu cevapları hiçbir komut yeniden kontrol etmez, onları sen kontrol et. 3 denemede geçmezse: ön yazı isteğe bağlıysa boş bırak (dosyayı sil), zorunluysa `OTHER_STOP`. Form dosya istiyorsa `cover.md`'nin aynısını klasörde `cover.txt` olarak kaydedip yükle; yalnızca PDF kabul ediyorsa ve zorunluysa `OTHER_STOP`.
 
 ## 7. Bekle, doldur, kontrol et
 
@@ -190,6 +190,7 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 | `code` | Ne yap |
 |---|---|
 | `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_PDF_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
+| `COVER_FABRICATION`, `COVER_TOO_LONG`, `COVER_NOT_ENGLISH` | §6'ya dön, dosyayı **ve formdaki metni** düzelt (isteğe bağlıysa ikisini de sil), komutu tekrarla |
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
 | `PACING` | `pnpm -s jat wait --seconds <wait_seconds>`, formu yerinde bırak, komutu tekrarla |
 | `SITE_DISABLED` | Profil sahibi siteyi kapatmış: `OTHER_STOP`, metne siteyi yaz |

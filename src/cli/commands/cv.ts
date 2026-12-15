@@ -67,6 +67,18 @@ export function coverCheck(profile: string, opts: { file: string; allow?: string
   return checkCover(readFileSync(file, "utf8"), readMaster(profile), { allow: opts.allow ?? [] });
 }
 
+/** The refusal of a letter that failed its check, for `cover check` and `app applying`. */
+export function coverRefusal(r: CoverCheckResult): { code: string; message: string } {
+  const parts = [
+    ...(r.errors.length > 0 ? [`${r.errors.length} fact(s) the master CV does not contain`] : []),
+    ...r.problems.map((p) => p.message),
+  ];
+  return {
+    code: r.errors.length > 0 ? "COVER_FABRICATION" : (r.problems[0]?.code ?? "COVER_CHECK_FAILED"),
+    message: `cover letter rejected: ${parts.join("; ")}`,
+  };
+}
+
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
@@ -125,12 +137,8 @@ export function register(program: Command): void {
     .action((profile: string, opts: { file: string; allow: string[] }) =>
       cvAction(() => {
         const r = coverCheck(profile, opts);
-        const code = r.errors.length > 0 ? "COVER_FABRICATION" : (r.problems[0]?.code ?? "COVER_CHECK_FAILED");
-        const parts = [
-          ...(r.errors.length > 0 ? [`${r.errors.length} fact(s) the master CV does not contain`] : []),
-          ...r.problems.map((p) => p.message),
-        ];
-        printResult(r, code, `cover letter rejected: ${parts.join("; ")}`);
+        const { code, message } = coverRefusal(r);
+        printResult(r, code, message);
       }),
     );
 }

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { type Command, Option } from "commander";
-import { cvCheck } from "@/cli/commands/cv";
+import { coverCheck, coverRefusal, cvCheck } from "@/cli/commands/cv";
 import { blacklistAnswer, checkSite, parseId, readInputFile } from "@/cli/commands/job";
 import { limitsFor } from "@/cli/commands/limits";
 import { profileAction } from "@/cli/commands/profile";
@@ -307,6 +307,20 @@ function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): { hash: st
   return { hash, pdfHash };
 }
 
+/** A letter in the folder goes into the form, so it must pass the same check as `cover check` (RULES §6.2). */
+function requireCheckedCover(profile: string, paths: FolderPaths, job: Job): void {
+  const extracted = job.extracted as { company?: string | null; title?: string | null } | null;
+  const allow = [job.company, job.title, extracted?.company, extracted?.title].filter((v): v is string => !!v?.trim());
+  for (const file of [paths.cover, paths.coverText].filter(isFile)) {
+    const result = coverCheck(profile, { file, allow });
+    if (!result.ok) {
+      const { code, message } = coverRefusal(result);
+      const { words, errors, problems } = result;
+      throw new CliError(code, `${path.basename(file)}: ${message}`, { file, words, errors, problems });
+    }
+  }
+}
+
 /**
  * The last gate before the click: everything is checked again here, in one transaction, because the
  * agent may have waited and filled the form for many minutes since `app prepare`. A refusal that
@@ -345,6 +359,8 @@ export function markApplying(
     if (!fabricated.ok) {
       throw new CliError("CV_FABRICATION", "the tailored CV adds facts the master CV does not contain", { errors: fabricated.errors });
     }
+
+    requireCheckedCover(profile, absolute, job);
 
     // Counts may have moved since `limits check`; this is the last point before the quota is used.
     if (run.maxApplications !== null && runAttempts(db, run) >= run.maxApplications) {

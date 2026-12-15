@@ -87,7 +87,7 @@ Her birinin sayfasını açıp `search.md` §4 ile puanla. Profil sahibine tek c
 Her başvuruda `apply.md`'nin sırası aynen uygulanır. Kodun senin yerine **yapmadığı** kontroller:
 
 - gerçek modda her gönderimden önce `limits check` ve `wait`
-- ön yazı için `cover check`
+- formdaki açık uçlu cevaplar için `cover check`; ön yazıyı `app applying` de kontrol eder ama forma yazmadan önce sen kontrol et
 - deneme modunda `cv build` ve `cv check`, ayrıca `--max` sayısı (hazırladıklarını sen say)
 
 Bir ilandaki sorun çalıştırmayı durdurmaz: kaydet, sonraki ilana geç. Her 5 ilanda bir tek satır ilerleme yaz.
