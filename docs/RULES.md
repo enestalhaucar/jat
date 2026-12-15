@@ -109,13 +109,15 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 
 | Site | Varsayılan | Not |
 |---|---|---|
-| LinkedIn | kapalı (profil sahibi açar) | Kullanım şartları otomasyonu yasaklar, hesap riski sıfır değildir. Açılırsa düşük günlük limit uygulanır |
+| LinkedIn | kapalı (profil sahibi açar) | **Yalnızca arama.** "Easy Apply" ilanlarına başvurulmaz: formuna uyarlanmış CV yüklenemiyor (2026-12-15'te denendi) ve kullanım şartları otomasyonu yasaklıyor. Şirketin kendi sitesine giden ilanlarda başvuru o sitede yapılır. Aramada da hesap riski sıfır değildir |
 | Indeed | açık | CAPTCHA ve Cloudflare çıkarsa o gün için site bırakılır |
 | Glassdoor | açık | Indeed ile aynı kural |
 | Kariyer.net | kapalı | El kitabı yok (Enes, 2026-12-15: şimdilik kullanılmıyor). İsteyen el kitabı yazıp açabilir |
 | Şirket ATS sayfaları (Greenhouse, Lever, Workday, Ashby, SmartRecruiters, şirketin kendi kariyer sayfası) | açık | İş sitesindeki ilan şirket sayfasına yönlendirirse başvuru orada yapılır |
 
-Her site profilde ayrı ayrı açılıp kapatılır.
+Her site profilde ayrı ayrı açılıp kapatılır. Her sitenin tarifi `docs/sites/` altındadır; tarifi olmayan sitede başvuru yapılmaz.
+
+Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres iş e-postasıyla (§12) aynı değilse başvuru gönderilmez.
 
 **Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda uyarlanmış CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
 
