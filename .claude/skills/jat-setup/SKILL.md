@@ -38,10 +38,10 @@ cp -R profiles/example profiles/<profil>
 ## 3. CV
 
 1. Profil sahibinden kendi İngilizce, tek sayfalık LaTeX CV'sini `profiles/<profil>/cv/main.tex` olarak koymasını iste (Jake's Resume önerilir). Bu dosyayı sen değiştirmezsin. Tek dosya olmalı, `\input` kullanılamaz.
-2. Örnek CV'nin kalmadığını doğrula. Çıkış 0 ise dosyalar aynıdır, CV gelmeden ilerleme:
+2. CV'nin geldiğini doğrula; CV gelmeden ilerleme. `problems` içinde `CV_IS_EXAMPLE` varsa dosya hâlâ örnek CV'dir, diğer `CV_…` kodları CV'nin kendi sorunudur. Henüz sorulmamış alanlar burada normal olarak kırmızıdır (Bash `timeout` 180000):
 
 ```bash
-cmp -s profiles/example/cv/main.tex profiles/<profil>/cv/main.tex
+pnpm -s jat preflight <profil>
 ```
 
 3. CV'yi oku ve öner, her birinin nereden geldiğini göster:

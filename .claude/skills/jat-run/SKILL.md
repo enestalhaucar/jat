@@ -33,15 +33,9 @@ pnpm -s jat preflight <profil>
 
 Bash `timeout` 180000. Çıkış 2 ise **dur**: hiçbir siteye gitme. `problems` içindeki `message_tr`'leri listele, `/jat-setup <profil>` veya `/jat-answer <profil>` öner. `--skip` kullanma; `run start` atlanmış kontrolü kabul etmez.
 
-Yeşilse iki şeye daha bak:
+Ön kontrol zorunlu alanları, şablonda kalmış değerleri ve örnek CV'yi (`CV_IS_EXAMPLE`), CV derlemesini ve posta bağlantısını kapsar; bunları ayrıca kontrol etme.
 
-1. Örnek CV kalmış mı? Aşağıdaki komut çıkış 0 verirse dosyalar aynıdır: **dur**, profil sahibi kendi CV'sini koymalı.
-
-```bash
-cmp -s profiles/example/cv/main.tex profiles/<profil>/cv/main.tex
-```
-
-2. `pnpm -s jat profile show <profil>` çıktısını oku ve aklında tut. `answers.custom` içinde `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` yoksa şimdi bir kez sor ve cevabı `answers add` ile kaydet. Cevap "Hayır" ise bu onayı zorunlu tutan formlar takılır; bunu söyle.
+Yeşilse `pnpm -s jat profile show <profil>` çıktısını oku ve aklında tut. `answers.custom` içinde `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` yoksa şimdi bir kez sor ve cevabı `answers add` ile kaydet. Cevap "Hayır" ise bu onayı zorunlu tutan formlar takılır; bunu söyle.
 
 Tarayıcıyı da şimdi doğrula (`common.md` §5). Chrome bağlı değilse dur.
 

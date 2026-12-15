@@ -53,6 +53,7 @@ pnpm -s jat <komut> [argümanlar]
 | `STALE_WRITE` | eval save, run, app, blocked | Durum aynı anda başka yerden (dashboard) değişti; hiçbir şey yazılmadı, tekrar dene |
 | `PATH_NOT_ALLOWED` | cv, cover, app submitted, app dry-done | Yol `data/` veya `profiles/<isim>/` dışında; `--evidence` için başvuru klasörünün dışında (sembolik linkler çözülerek bakılır) |
 | `CV_MISSING` | cv build, cv check, cover check, preflight, app | CV dosyası (`cv/main.tex` veya başvurunun `cv.tex`'i) yok |
+| `CV_IS_EXAMPLE` | preflight | `cv/main.tex` hâlâ `profiles/example`'ın örnek CV'si (boşluk farkları sayılmaz) |
 | `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır |
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
 | `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
@@ -139,7 +140,7 @@ pnpm -s jat preflight example        # çıkış 2
 → {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields","cv"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
 ```
 
-`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Sorun kodları: `CV_MISSING`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_NOT_ONE_PAGE` (`file`: `cv/main.tex`).
+`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Dosya örnek CV ile aynıysa derlemeden `CV_IS_EXAMPLE` verir (`example` profilinin kendisi hariç). Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_NOT_ONE_PAGE` (`file`: `cv/main.tex`).
 
 Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 

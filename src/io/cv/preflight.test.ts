@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, readdirSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runPreflight } from "@/cli/commands/preflight";
@@ -63,6 +63,39 @@ describe('preflight check "cv" without compiling', () => {
     rmSync(path.join(cvDir(), "main.tex"));
     const r = await makeCvPreflightCheck()(ctx);
     expect(r.problems.map((p) => p.code)).toEqual(["CV_MISSING"]);
+  });
+
+  describe("a new profile that still has the example CV", () => {
+    // A compiler that cannot run: whatever gets past the example check ends as a build failure.
+    const check = makeCvPreflightCheck({ tectonic: "/nonexistent/tectonic" });
+    const codes = async (profile: string) => (await check({ ...ctx, profile })).problems.map((p) => p.code);
+    const cvOf = (profile: string) => path.join(tmp.dir(profile), "cv", "main.tex");
+    beforeEach(() => {
+      tmp.cleanup();
+      tmp = useTempProfiles(["example", "enes"]);
+    });
+
+    it("is CV_IS_EXAMPLE, with the owner's next step in Turkish", async () => {
+      expect((await check({ ...ctx, profile: "enes" })).problems).toEqual([
+        { code: "CV_IS_EXAMPLE", file: "cv/main.tex", path: "", message_tr: "cv/main.tex hâlâ örnek CV. Kendi İngilizce CV'ni koy." },
+      ]);
+    });
+
+    it("also when only line endings, indentation or blank lines differ", async () => {
+      writeFileSync(cvOf("enes"), `\n${readFileSync(cvOf("enes"), "utf8").replaceAll("\n", "\r\n  ")}\n\n`);
+      expect(await codes("enes")).toEqual(["CV_IS_EXAMPLE"]);
+    });
+
+    it("also when the profiles folder has no example next to it", async () => {
+      rmSync(tmp.dir("example"), { recursive: true });
+      expect(await codes("enes")).toEqual(["CV_IS_EXAMPLE"]);
+    });
+
+    it("a CV of their own is compiled, and so is the example profile's", async () => {
+      appendFileSync(cvOf("enes"), "% my own CV\n");
+      expect(await codes("enes")).toEqual(["CV_BUILD_FAILED"]);
+      expect(await codes("example")).toEqual(["CV_BUILD_FAILED"]);
+    });
   });
 
   it("a timeout points to doctor --warm", () => {
