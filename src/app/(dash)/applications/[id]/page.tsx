@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { StatusBadge } from "@/app/(dash)/applications/StatusBadge";
 import { getProfileContext } from "@/app/current-profile";
 import { resolveUncertainAction, setStatusAction } from "@/app/actions/applications";
+import { TRANSITION_NOTE_LABELS } from "@/core/status";
 import { BLOCKED_TYPE_LABELS, REMOTE_TYPE_LABELS } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
 import { BLOCKED_STATUS_HINT, UNCERTAIN_CHOICES, UNCERTAIN_CHOICE_LABELS } from "@/io/dashboard/application-actions";
@@ -280,7 +281,7 @@ export default async function ApplicationDetailPage({
           <ul className="space-y-1 text-sm text-neutral-800">
             {app.notes.map((n, i) => (
               <li key={i}>
-                <span className="text-neutral-500">{fmt(n.at)}</span> · {n.text}
+                <span className="text-neutral-500">{fmt(n.at)}</span> · {(TRANSITION_NOTE_LABELS as Record<string, string>)[n.text] ?? n.text}
               </li>
             ))}
           </ul>

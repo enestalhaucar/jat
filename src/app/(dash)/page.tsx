@@ -1,8 +1,10 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { CopyCommand } from "@/app/components/CopyCommand";
 import { getProfileContext } from "@/app/current-profile";
 import { MODE_LABELS } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
+import { countImportantRecent } from "@/io/dashboard/inbox";
 import {
   DASHBOARD_TIME_ZONE,
   loadOverview,
@@ -125,6 +127,7 @@ export default async function OverviewPage() {
   if (!current) return <SetupGuide />;
 
   const data = loadOverview(getDb(), current);
+  const importantMails = countImportantRecent(getDb(), current, new Date());
   const command = runCommandText(current, data.dailyTotal);
   const disabledReason =
     data.preflight.state === "ok"
@@ -148,6 +151,15 @@ export default async function OverviewPage() {
           <Stat label="Atlandı" value={data.today.skipped} />
         </div>
       </div>
+
+      {importantMails > 0 && (
+        <Link
+          href="/inbox?tab=onemli"
+          className="block rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-900 hover:bg-indigo-100"
+        >
+          Son 7 günde {importantMails} önemli mail (mülakat / test / teklif) →
+        </Link>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card title="Son çalıştırma">
