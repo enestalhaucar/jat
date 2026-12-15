@@ -8,13 +8,14 @@ import type { FilterResult, ReasonCode } from "@/core/rules/codes";
 import { dedupeKey, type JobKeys, jobKeys } from "@/core/rules/dedupe";
 import { canonicalUrl } from "@/core/rules/normalize";
 import type { ApplicationStatus } from "@/core/status-values";
+import { jobsWithUrl } from "@/io/applications/duplicates";
 import { getDb } from "@/io/db/client";
 import {
   type Db,
-  findJobByApplyUrl,
   findJobByCanonicalUrl,
   findJobByDedupeKey,
   getApplicationByJob,
+  getJob,
   insertApplication,
   insertJob,
   isUniqueViolation,
@@ -123,7 +124,10 @@ function canonicalOrThrow(url: string): string {
   return canonical;
 }
 
-/** Known job with this URL (as its listing URL or as its apply URL) or this dedupe key. */
+/**
+ * Known job with this URL (as its listing URL or as its apply URL, in any form the site uses for the
+ * posting) or this dedupe key.
+ */
 export function findDuplicate(
   db: Db,
   profile: string,
@@ -134,8 +138,8 @@ export function findDuplicate(
   const keep = (job: Job | undefined) => (job && job.id !== excludeJobId ? job : undefined);
   const byUrl = keep(findJobByCanonicalUrl(db, profile, canonical));
   if (byUrl) return duplicateAnswer(db, profile, byUrl, "canonical_url");
-  const byApply = keep(findJobByApplyUrl(db, profile, canonical));
-  if (byApply) return duplicateAnswer(db, profile, byApply, "apply_url");
+  const [sameUrl] = jobsWithUrl(db, profile, canonical, excludeJobId);
+  if (sameUrl !== undefined) return duplicateAnswer(db, profile, getJob(db, profile, sameUrl)!, "apply_url");
   const byKey = key === null ? undefined : keep(findJobByDedupeKey(db, profile, key));
   if (byKey) return duplicateAnswer(db, profile, byKey, "dedupe_key");
   return null;

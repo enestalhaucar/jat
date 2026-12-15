@@ -67,7 +67,7 @@ pnpm -s jat app skip <profil> --app <application_id> --reason posting_contradict
 pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
 ```
 
-- `skipped:true` → ilan atlandı (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`), sonraki ilana geç. Nedeni `run end` sayar.
+- `skipped:true` → bu ilanı bırak, sonraki ilana geç. `status:"skipped"` ise atlandı (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`), nedeni `run end` sayar. `status:"queued"` ise karar profil sahibinin: `POSSIBLE_DUPLICATE` (aynı şirkete aynı başlıkla başka bir yer için başvurulmuş), özette kuyruktakiler arasında yaz.
 - `already_prepared:true` → yarım kalmış iş. Var olan `cv.tex` ile devam et ama §4'teki derleme ve kontrolü yine yap.
 - İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
 - Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `answers` değerlerini kullan. Yolları kendin kurma.
@@ -192,6 +192,7 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
 | `SITE_…`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
 | `RUN_ENDED` | Başka bir oturum devraldı. Her şeyi durdur, profil sahibine söyle |
+| `DUPLICATE`, `POSSIBLE_DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED` | Hazırlıktan sonra değişmiş. Kayıt yapıldı (`status`), başka komut çağırma, sekmeyi göndermeden kapat, sonraki ilana geç |
 | Diğer | Bu ilanı bırak, özette yaz |
 
 `already:true` dönerse ve bu başvuru için gönder'e daha önce basılmış olabilirse (ör. konuşma yarıda kaldı) **basma**, 9c'deki "belirsiz" satırını uygula.

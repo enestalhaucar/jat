@@ -13,6 +13,7 @@
  *   applying ─stop→ blocked(UNCERTAIN_SUBMIT | AWAITING_CODE)              (the submit was pressed)
  *   applying ─stop, submitRejected→ blocked | queued                       (the site refused the form)
  *   applying ─submit_interrupted (run start)→ blocked(UNCERTAIN_SUBMIT)
+ *   scored / dry / queued ─recheck→ queued                                 (checked again: the owner must decide)
  *   scored(auto) / dry(auto) ─agent_skip→ skipped                          (the page contradicts the extraction)
  *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
@@ -50,6 +51,7 @@ import {
   type Decision,
   type MailClass,
   type Mode,
+  type RecheckReason,
   type SkipReason,
   type StatusReason,
   type StopReason,
@@ -119,6 +121,8 @@ export type TransitionEvent =
    * closed. Only for auto-decided work before the submit; what came from the queue is the owner's.
    */
   | { actor: "agent"; kind: "agent_skip"; reason: AgentSkipReason }
+  /** The row was about to be worked on, and what is known now says the owner must decide first. */
+  | { actor: "system"; kind: "recheck"; reason: RecheckReason }
   /** RULES §10 scam signals; allowed from every non-terminal status. */
   | { actor: "agent" | "user"; kind: "mark_suspicious"; reason: SuspiciousReason }
   /** Dry run (`--dry`): everything is prepared and filled; submit is NOT pressed (RULES §8). */
@@ -157,6 +161,7 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
   stop: ["agent"],
   skip: ["agent"],
   agent_skip: ["agent"],
+  recheck: ["system"],
   mark_suspicious: ["agent", "user"],
   dry_prepared: ["agent"],
   about_to_submit: ["agent"],
@@ -481,6 +486,14 @@ export function transition(
       // A dry row the owner approved came through the queue, whatever its score was.
       if (current === "queued" || (current === "dry" && ctx.queueApprovedBy === "user")) return fail("USER_DECISION_REQUIRED");
       return workGate(current, ctx) ?? move("skipped", event.reason);
+    }
+
+    case "recheck": {
+      if (isTerminal(current)) return fail("FINAL_STATUS");
+      if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
+      // Approved or waiting for another reason: recorded, so the owner sees the new one and approves again.
+      if (current === "queued" && ctx.statusReason === event.reason && ctx.queueApprovedBy !== "user") return noop();
+      return ["scored", "dry", "queued"].includes(current) ? move("queued", event.reason) : fail("ILLEGAL_TRANSITION");
     }
 
     case "mark_suspicious": {

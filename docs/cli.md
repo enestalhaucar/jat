@@ -74,6 +74,7 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_NOT_BUILT` | app applying | `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
 | `CV_BUILD_STALE` | app applying, app submitted | `cv.tex` son başarılı derlemeden (submitted'da: gönderimden) sonra değişmiş |
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
+| `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
 | `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
@@ -171,7 +172,8 @@ Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 
 Tarayıcıda bulunan bir ilanı kaydeder ve tekrar / kara liste cevabını hemen verir. Sıra:
 
-1. **Tekrar** (RULES §5, siteler arası): kanonik URL (izleme parametreleri atılmış) bu profilde bir ilanın URL'si veya `apply_url`'i ise, ya da normalize `şirket | başlık | şehir` (remote ise `remote`) anahtarı biliniyorsa → `duplicate:true`. LinkedIn'deki "Istanbul, Türkiye (Hybrid)" ile şirket sayfasındaki "İstanbul" aynı anahtardır.
+1. **Tekrar** (RULES §5, siteler arası): kanonik URL bu profilde bir ilanın URL'si veya `apply_url`'i ise, ya da normalize `şirket | başlık | şehir` (remote ise `remote`) anahtarı biliniyorsa → `duplicate:true`. LinkedIn'deki "Istanbul, Türkiye (Hybrid)" ile şirket sayfasındaki "İstanbul" aynı anahtardır.
+   Kanonik URL, ilanın sitedeki kimliğidir (`src/core/rules/job-url.ts`): Indeed `jk`/`vjk` (bütün ülke adresleri), Glassdoor `jl`, LinkedIn `/jobs/view/<id>` = `currentJobId`, Greenhouse'un iki adresi = `gh_jid`, Lever `/apply`siz, Ashby `/application`sız, Workday dilsiz ve sorgusuz. Tanınmayan sitelerde izleme parametreleri atılmış adrestir. İlanı belirtmeyen adresler (arama sayfası, bütün ilanlarda aynı olan `smartapply.indeed.com` formu) hiçbir ilanla eşleşmez.
 2. **Kara liste**: şirket (`current_employer` dahil, `CURRENT_EMPLOYER`), ilan URL'si (`JOB_BLACKLISTED`), başlıkta veya ham metinde anahtar kelime (`KEYWORD_BLACKLISTED`) → `blocked:true`. Kayıt eklenmez.
 3. Değilse ilan ve başvuru satırı (`found`, `by=agent`) eklenir.
 
@@ -197,7 +199,7 @@ pnpm -s jat job add enes --site indeed --url "https://indeed.com/viewjob?jk=9" -
 Herhangi bir URL için (ör. sonradan bulunan ATS başvuru adresi) tekrar ve kara liste kontrolü; **kayıt eklemez**. `--company` ve `--title` birlikte verilirse siteler arası anahtar da, `--company` verilirse şirket kara listesi de kontrol edilir.
 
 ```
-pnpm -s jat job check enes --url "https://boards.greenhouse.io/acme/jobs/123?gh_src=li"
+pnpm -s jat job check enes --url "https://job-boards.greenhouse.io/acme/jobs/123?gh_src=li"
 → {"duplicate":true,"blocked":false,"match":"apply_url","job_id":1,"application_id":1,"application_status":"scored"}
 
 pnpm -s jat job check enes --url "https://jobs.lever.co/beta/7"
@@ -381,7 +383,16 @@ pnpm -s jat salary enes --currency EUR --range
 
 ### `app prepare <profil> --app <id> --run <run_id> [--force]`
 
-Başvuruyu hazırlar. Önce son bir kontrol: ilan kapalı mı, aynı başvuru adresi başka bir ilanda var mı, şirket / ilan / kelime kara listede mi. Varsa başvuru `atlandı` olur ve çıkış 0 ile `skipped:true` döner. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
+Başvuruyu hazırlar. Önce son bir kontrol yapar; takılan başvuru iş listesinden çıkar ve çıkış 0 ile `skipped:true` döner. `status` nereye gittiğini söyler:
+
+| `code` | `status` | Neden |
+|---|---|---|
+| `JOB_CLOSED` | `skipped` | İlan kapalı |
+| `BLACKLISTED` | `skipped` | Şirket (çalışılan şirket dahil), ilan veya kelime kara listede |
+| `DUPLICATE` | `skipped` | Başka bir ilanla aynı adres; ya da gönderilmiş (gönderilmiş olabilecek dahil) bir başvuruyla aynı şirket, başlık ve yer |
+| `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir |
+
+Yer, ilan listesinden değil **çıkarımdan** hesaplanır. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
 
 Sonra `data/<profil>/applications/<YYYY-AA-GG>-<şirket>-<id>/` klasörünü açar, `cv/main.tex`'i `cv.tex` olarak kopyalar, `job.json`'ı yazar.
 
@@ -390,11 +401,11 @@ pnpm -s jat app prepare enes --app 7 --run 4
 → {"skipped":false,"application_id":7,"already_prepared":false,"folder":"/…/2026-12-15-acme-7","cv_tex":"/…/cv.tex","cv_pdf_target":"/…/cv.pdf","cover_path":"/…/cover.md","evidence_path":"/…/confirmation.png",
    "salary":{"TRY":{"amount":100000,"basis":"net","period":"monthly"},"USD":{"amount":60000,"basis":"gross","period":"yearly"},"EUR":{"amount":55000,"basis":"gross","period":"yearly"}},"answers":{…answers.yaml…}}
 
-→ {"skipped":true,"application_id":8,"code":"DUPLICATE","duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
-→ {"skipped":true,"application_id":9,"code":"BLACKLISTED","reason_code":"COMPANY_BLACKLISTED","detail":"Acme"}
+→ {"skipped":true,"application_id":8,"status":"skipped","code":"DUPLICATE","duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
+→ {"skipped":true,"application_id":9,"status":"skipped","code":"BLACKLISTED","reason_code":"COMPANY_BLACKLISTED","detail":"Acme"}
+→ {"skipped":true,"application_id":10,"status":"queued","code":"POSSIBLE_DUPLICATE","possible_duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
 ```
 
-- `code`: `DUPLICATE` | `BLACKLISTED` | `JOB_CLOSED`.
 - Klasör zaten varsa (yarıda kalan iş) `cv.tex` ve `job.json`'a dokunulmaz, `already_prepared:true` döner. `--force` ikisini yeniden yazar, diğer dosyalara dokunmaz. `deneme`den gerçek başvuruya geçerken CV yeniden hazırlanacağı için `--force` verilir (RULES §8).
 - Onaysız kuyruk ilanı, takılı veya sonuçlanmış başvuru hazırlanmaz: `QUEUE_NOT_APPROVED`, `ILLEGAL_TRANSITION`, `ALREADY_APPLIED`, …
 
@@ -416,7 +427,7 @@ pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: U
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 
-Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesi, CV'de uydurma yok, `--max` ve limitler aşılmıyor. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
+Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesi, CV'de uydurma yok, `--max` ve limitler aşılmıyor. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
 
 ```
 pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse

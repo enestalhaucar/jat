@@ -16,9 +16,10 @@ import {
   type ApplicationStatus,
   isApplicationStatus,
   type Mode,
+  type RecheckReason,
   type SkipReason,
 } from "@/core/status-values";
-import { findWinningDuplicate } from "@/io/applications/duplicates";
+import { type DuplicateJob, findPossibleDuplicate, findWinningDuplicate } from "@/io/applications/duplicates";
 import { fileInside, type FolderPaths, folderPaths, isFile, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
 import { checkTransition, closeBlockedItems } from "@/io/applications/transitions";
 import { sha256Hex } from "@/io/cv/build";
@@ -30,6 +31,7 @@ import {
   type Application,
   applicationsByStatus,
   type Db,
+  getJob,
   type Job,
   latestEvaluation,
   listBlockedItems,
@@ -61,6 +63,10 @@ interface SkipFinding {
   details: Record<string, unknown>;
 }
 
+function duplicateRef(d: DuplicateJob) {
+  return { job_id: d.jobId, application_id: d.applicationId, application_status: d.status };
+}
+
 /** Why this posting must not be applied to any more, with what is known now (RULES §5, §10). */
 function findSkip(db: Db, data: ProfileData, job: Job): SkipFinding | null {
   if (job.closed) return { code: "JOB_CLOSED", note: "İlan kapanmış", details: {} };
@@ -68,8 +74,8 @@ function findSkip(db: Db, data: ProfileData, job: Job): SkipFinding | null {
   if (dup) {
     return {
       code: "DUPLICATE",
-      note: `Tekrar eden ilan: ilan #${dup.jobId} ile aynı başvuru adresi`,
-      details: { duplicate_of: { job_id: dup.jobId, application_id: dup.applicationId, application_status: dup.status } },
+      note: `Tekrar eden ilan: ilan #${dup.jobId} ile aynı ${dup.match === "url" ? "başvuru adresi" : "şirket, başlık ve yer"}`,
+      details: { duplicate_of: duplicateRef(dup) },
     };
   }
   const extracted = job.extracted as { company?: string | null } | null;
@@ -85,6 +91,37 @@ function findSkip(db: Db, data: ProfileData, job: Job): SkipFinding | null {
         details: { reason_code: hit.code, detail: hit.detail ?? null },
       };
     }
+  }
+  return null;
+}
+
+/** Why the application left the work list when it was checked again, and where it went. */
+export interface RecheckStop {
+  status: ApplicationStatus;
+  code: SkipReason | RecheckReason;
+  details: Record<string, unknown>;
+}
+
+/**
+ * The last look at a posting before it is worked on or sent, with what is known now. Moves the row
+ * and says why, or returns null: go on. Call it inside the command's transaction.
+ */
+function recheck(db: Db, data: ProfileData, app: Application, job: Job, now: Date): RecheckStop | null {
+  const { profile } = app;
+  const skip = findSkip(db, data, job);
+  if (skip) {
+    const { application } = transitionOrThrow(db, app, { actor: "agent", kind: "skip", reason: skip.code }, { now });
+    appendApplicationNote(db, profile, app.id, { text: skip.note, by: "agent" }, now);
+    closeBlockedItems(db, profile, app.id, "skipped", now);
+    return { status: application.status, code: skip.code, details: skip.details };
+  }
+  const twin = findPossibleDuplicate(db, app, job);
+  if (twin) {
+    const { application } = transitionOrThrow(db, app, { actor: "system", kind: "recheck", reason: "POSSIBLE_DUPLICATE" }, { now });
+    const other = getJob(db, profile, twin.jobId)!;
+    const text = `Aynı şirket ve başlıkla başvuru #${twin.applicationId} gönderildi (${other.location ?? "yer belirtilmemiş"}). Farklı bir pozisyonsa kuyruktan onayla.`;
+    appendApplicationNote(db, profile, app.id, { text, by: "system" }, now);
+    return { status: application.status, code: "POSSIBLE_DUPLICATE", details: { possible_duplicate_of: duplicateRef(twin) } };
   }
   return null;
 }
@@ -144,7 +181,10 @@ export interface PreparedAnswer {
   answers: Answers;
 }
 
-export type PrepareAnswer = PreparedAnswer | ({ skipped: true; application_id: number; code: SkipReason } & Record<string, unknown>);
+/** `skipped`: leave this application; `status` says whether it was skipped or went to the owner's queue. */
+export type PrepareAnswer =
+  | PreparedAnswer
+  | ({ skipped: true; application_id: number; status: ApplicationStatus; code: RecheckStop["code"] } & Record<string, unknown>);
 
 export function prepareApp(
   db: Db,
@@ -166,13 +206,8 @@ export function prepareApp(
     }
     const job = jobOf(db, app);
 
-    const skip = findSkip(db, data, job);
-    if (skip) {
-      transitionOrThrow(db, app, { actor: "agent", kind: "skip", reason: skip.code }, { now });
-      appendApplicationNote(db, profile, app.id, { text: skip.note, by: "agent" }, now);
-      closeBlockedItems(db, profile, app.id, "skipped", now);
-      return { skipped: true, application_id: app.id, code: skip.code, ...skip.details };
-    }
+    const stop = recheck(db, data, app, job, now);
+    if (stop) return { skipped: true, application_id: app.id, status: stop.status, code: stop.code, ...stop.details };
 
     const masterCv = masterCvPath(profile);
     if (!isFile(masterCv)) throw new CliError("CV_MISSING", `profiles/${profile}/cv/main.tex not found`);
@@ -266,6 +301,11 @@ function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): string {
   return hash;
 }
 
+/**
+ * The last gate before the click: everything is checked again here, in one transaction, because the
+ * agent may have waited and filled the form for many minutes since `app prepare`. A refusal that
+ * moves the row (duplicate, blacklist) is stored, then reported as an error like every other one.
+ */
 export function markApplying(
   db: Db,
   profile: string,
@@ -274,7 +314,7 @@ export function markApplying(
 ) {
   const now = input.now ?? new Date();
   const site = checkSite(input.site);
-  return cliTx(db, () => {
+  const result = cliTx(db, () => {
     const run = requireOpenRun(db, profile, input.runId);
     const app = requireApp(db, profile, input.appId);
     const event: TransitionEvent = { actor: "agent", kind: "about_to_submit" };
@@ -282,6 +322,10 @@ export function markApplying(
     if (step.noop) {
       return { ok: true, already: true, application_id: app.id, status: app.status, apply_site: app.applySite };
     }
+
+    const job = jobOf(db, app);
+    const stop = recheck(db, data, app, job, now);
+    if (stop) return { stop, application_id: app.id };
 
     const { relative, absolute } = requireFolder(app);
     const hash = requireBuiltCv(db, profile, absolute);
@@ -294,7 +338,7 @@ export function markApplying(
     if (run.maxApplications !== null && runAttempts(db, run) >= run.maxApplications) {
       throw new CliError("RUN_MAX_REACHED", `run ${run.id} was started with --max ${run.maxApplications}`, { max: run.maxApplications });
     }
-    const limit = limitsFor(db, profile, { site, company: jobOf(db, app).company, limits: data.profile.limits, now });
+    const limit = limitsFor(db, profile, { site, company: job.company, limits: data.profile.limits, now });
     if (!limit.allowed) {
       throw new CliError(limit.code, `${site} does not allow another application now (${limit.code})`, { reset_at: limit.reset_at });
     }
@@ -309,6 +353,12 @@ export function markApplying(
     const { application } = transitionOrThrow(db, app, event, { mode: run.mode, now });
     return { ok: true, already: false, application_id: app.id, status: application.status, apply_site: application.applySite };
   });
+  if (result.stop) {
+    const { stop, application_id } = result;
+    const where = stop.status === "queued" ? "it is back in the queue for the owner" : "it was skipped";
+    throw new CliError(stop.code, `do not submit: ${stop.code}; ${where}`, { application_id, status: stop.status, ...stop.details });
+  }
+  return result;
 }
 
 function requireEvidence(folder: AppFolder, evidence: string): string {
