@@ -45,7 +45,7 @@ pnpm -s jat <komut> [argümanlar]
 | `INVALID_SKIP` | preflight | `--skip fields` verilemez |
 | `PREFLIGHT_FAILED` | preflight | Ön kontrol kırmızı; rapor da aynı JSON'da |
 | `INVALID_URL` | job add, job check, blocked add | URL http(s) değil |
-| `INVALID_SITE` | job add, site event, limits check, wait, app applying | Site anahtarı `^[a-z0-9][a-z0-9_.-]*$` değil |
+| `INVALID_SITE` | job add, site event, limits check, wait, app applying | Bilinmeyen site; geçerli anahtarlar `valid` alanında |
 | `INVALID_ID` | eval save, site event, run end, app, blocked | `--job` / `--run` / `--app` / `--item` / `<run_id>` pozitif tam sayı değil |
 | `FILE_NOT_FOUND` | job add, eval save, cv, cover, app submitted, app dry-done | Verilen dosya yok veya okunamadı |
 | `FILE_TOO_LARGE` | job add, eval save, app submitted | Dosya 1 MiB'dan büyük |
@@ -177,7 +177,7 @@ Tarayıcıda bulunan bir ilanı kaydeder ve tekrar / kara liste cevabını hemen
 2. **Kara liste**: şirket (`current_employer` dahil, `CURRENT_EMPLOYER`), ilan URL'si (`JOB_BLACKLISTED`), başlıkta veya ham metinde anahtar kelime (`KEYWORD_BLACKLISTED`) → `blocked:true`. Kayıt eklenmez.
 3. Değilse ilan ve başvuru satırı (`found`, `by=agent`) eklenir.
 
-`--site`: ilanın bulunduğu yer; limitler ve `site event` aynı anahtarı kullanır. Önerilen değerler: `linkedin`, `indeed`, `glassdoor`, `kariyer_net`, `company_ats` veya ATS adı (`greenhouse`, `lever`, `workday`, `ashby`). `--raw-text-file`: sayfanın düz metni; saklanır ve anahtar kelime kontrolünde kullanılır.
+`--site`: ilanın bulunduğu yer. Anahtar listesi kapalıdır: `linkedin`, `indeed`, `glassdoor`, `kariyer_net`, `company_ats`, `greenhouse`, `lever`, `workday`, `ashby`, `smartrecruiters`. Site alan **her** komut başka yazımları ve alan adlarını bu anahtara çevirir (`kariyer-net`, `kariyer.net` → `kariyer_net`; `tr.indeed.com`, `smartapply.indeed.com` → `indeed`; `boards.greenhouse.io` → `greenhouse`; `company` → `company_ats`), böylece limit, bekleme ve kapanış bölünmez. Bilinmeyen site `INVALID_SITE`'tır. Liste: `src/core/sites.ts`. `--raw-text-file`: sayfanın düz metni; saklanır ve anahtar kelime kontrolünde kullanılır.
 
 ```
 pnpm -s jat job add enes --site linkedin --url "https://www.linkedin.com/jobs/view/123/?trk=x" \

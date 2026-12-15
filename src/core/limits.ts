@@ -1,4 +1,5 @@
 import type { Profile } from "@/core/profile/schema";
+import { siteDailyLimit } from "@/core/sites";
 import type { SiteEventType } from "@/core/status-values";
 import { localDayRange } from "@/core/time";
 
@@ -97,7 +98,7 @@ export function checkLimits(input: LimitsInput): LimitsResult {
   const events = input.site_events_today.filter(
     (e) => e.created_at.getTime() >= day.start.getTime() && e.created_at.getTime() < day.end.getTime(),
   );
-  const siteLimit = limits.per_site_per_day[input.site] ?? limits.per_site_per_day.default;
+  const siteLimit = siteDailyLimit(limits, input.site);
 
   const closure = siteClosure(events);
   if (counts.today_total >= limits.daily_total) {

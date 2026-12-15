@@ -58,3 +58,21 @@ Yalnızca **Claude in Chrome** (`mcp__claude-in-chrome__*`). Yerleşik tarayıc�
 ## 6. Profil adı
 
 Komutta ad varsa onu kullan (`^[a-z0-9-]+$`). Yoksa `ls profiles` ile bak: `example` dışında tek profil varsa onu kullan ve söyle, birden çoksa sor, hiç yoksa `/jat-setup` öner. `example` ile asla arama veya başvuru yapma.
+
+## 7. Site anahtarları
+
+Limit, bekleme ve kapanış site anahtarıyla sayılır. Geçerli anahtarlar, el kitapları ve adresler:
+
+| Anahtar | El kitabı (`docs/sites/`) | Adres |
+|---|---|---|
+| `linkedin` | `linkedin.md` (yalnızca arama) | `linkedin.com` |
+| `indeed` | `indeed.md` | `*.indeed.com`, `smartapply.indeed.com` (Glassdoor "Easy Apply" formu da budur) |
+| `glassdoor` | `glassdoor.md` | `glassdoor.com` |
+| `kariyer_net` | `kariyer-net.md` (henüz yok) | `kariyer.net` |
+| `greenhouse` | `greenhouse.md` | `boards.greenhouse.io`, `job-boards.greenhouse.io` |
+| `lever` | `lever.md` | `jobs.lever.co` |
+| `ashby` | `ashby.md` | `jobs.ashbyhq.com` |
+| `workday` | `workday.md` | `*.myworkdayjobs.com` |
+| `smartrecruiters`, `company_ats` | yok | `jobs.smartrecruiters.com`, şirketin kendi sitesi |
+
+Dosya adında tire, anahtarda alt çizgi vardır. CLI `kariyer-net` veya `kariyer.net` gibi yazımları anahtara çevirir; `INVALID_SITE` dönerse `valid` listesinden seç, yeni anahtar uydurma. ATS anahtarlarının hepsi profildeki `sites.company_ats` ile açılıp kapanır.

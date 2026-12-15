@@ -7,6 +7,7 @@ import { companyFilter, jobFilter, keywordFilter } from "@/core/rules/blacklist"
 import type { FilterResult, ReasonCode } from "@/core/rules/codes";
 import { dedupeKey, type JobKeys, jobKeys } from "@/core/rules/dedupe";
 import { canonicalUrl } from "@/core/rules/normalize";
+import { ALL_SITE_KEYS, type SiteKey, siteKey } from "@/core/sites";
 import type { ApplicationStatus } from "@/core/status-values";
 import { jobsWithUrl } from "@/io/applications/duplicates";
 import { getDb } from "@/io/db/client";
@@ -33,15 +34,14 @@ import { loadProfileOrThrow } from "@/io/profile/load";
  * A duplicate or blocked answer is a normal result (exit 0), not an error.
  */
 
-/** Site keys: limits.per_site_per_day keys, SITE_KEYS or an ATS name ("greenhouse"). */
-export const SITE_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 /** Raw posting text and extraction files larger than this are refused (FILE_TOO_LARGE). */
 export const MAX_INPUT_FILE_BYTES = 1024 * 1024;
 
-export function checkSite(raw: string): string {
-  const site = raw.trim().toLowerCase();
-  if (!SITE_RE.test(site)) {
-    throw new CliError("INVALID_SITE", `invalid site ${JSON.stringify(raw)}: use a key like linkedin, indeed, greenhouse`);
+/** The one key of a site (src/core/sites.ts): limits, pauses and closures are counted by it. */
+export function checkSite(raw: string): SiteKey {
+  const site = siteKey(raw);
+  if (site === null) {
+    throw new CliError("INVALID_SITE", `unknown site ${JSON.stringify(raw)}; valid keys: ${ALL_SITE_KEYS.join(", ")}`, { valid: ALL_SITE_KEYS });
   }
   return site;
 }
@@ -284,7 +284,7 @@ export function register(program: Command): void {
         "{blocked:true, code} if blacklisted, else inserts it (status found) → {job_id, application_id}.",
     )
     .argument("<profile>", "profile name")
-    .requiredOption("--site <site>", "where it was found: linkedin, indeed, glassdoor, kariyer_net, greenhouse, …")
+    .requiredOption("--site <site>", `where it was found: ${ALL_SITE_KEYS.join(", ")}`)
     .requiredOption("--url <url>", "posting URL (http/https)")
     .requiredOption("--company <company>", "company name as shown")
     .requiredOption("--title <title>", "job title as shown")

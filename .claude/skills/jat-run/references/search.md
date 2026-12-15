@@ -13,12 +13,12 @@
 | `glassdoor` | `docs/sites/glassdoor.md` |
 | `kariyer_net` | `docs/sites/kariyer-net.md` |
 | `greenhouse`, `lever`, `workday`, `ashby` | `docs/sites/<anahtar>.md` (`sites.company_ats` açıksa) |
-| Başka ATS | ATS'in adı (`smartrecruiters`); şirketin kendi formuysa `company_ats` |
+| `smartrecruiters`, `company_ats` (şirketin kendi sitesi) | El kitabı yok: kayıt için kullanılır, başvurulmaz |
 
 - Siteye gitmeden önce `docs/sites/_common.md` (varsa) ve sitenin el kitabını oku; arama adresi, alanların yeri ve durma işaretleri oradadır.
 - **El kitabı yoksa o siteyi atla** ve özette "el kitabı yok" diye yaz. Adresleri ve akışı tahmin etme.
 - ATS'ler genelde arama yeri değil, başvuru yeridir. El kitabında arama bölümü yoksa orada arama yapma.
-- Anahtarı her komutta aynı yaz: limitler ve site olayları bu anahtarla eşleşir.
+- Anahtar listesi kapalıdır (`common.md` §7). Formun sitesi ilanın sitesinden farklı olabilir.
 
 ## 2. Arama
 
