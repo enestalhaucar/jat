@@ -260,7 +260,9 @@ export async function classifyMail(profile: string, input: ClassifyInput, opts: 
   if (input.applicationId !== null) requireApplication(db, profile, input.applicationId);
 
   const refused = () =>
-    claimed === null ? null : checkMatch({ ...email, from: email.fromAddr }, matchableApplications(db, profile), claimed);
+    claimed === null ? null : checkMatch({ ...email, from: email.fromAddr }, matchableApplications(db, profile), claimed, {
+          receipt: input.mailClass === "received",
+        });
 
   if (email.processedAt !== null) {
     if (email.class === input.mailClass) {

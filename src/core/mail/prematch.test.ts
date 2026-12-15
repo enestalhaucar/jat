@@ -162,6 +162,33 @@ describe("checkMatch: may a confident pick move the application?", () => {
     expect(checkMatch(m, apps, 2)).toBe("AMBIGUOUS");
   });
 
+  describe("a job board's receipt that names only the position", () => {
+    const sent = app(1, "Acme", "Flutter Developer", { submittedAt: "2026-12-15T12:52:58.000Z" });
+    const receipt = (at: string, over: Partial<MailForMatch> = {}) =>
+      mail({ from: "Indeed Apply <indeedapply@indeed.com>", fromDomain: "indeed.com", subject: "Indeed Application: Flutter Developer", receivedAt: at, ...over });
+
+    it("belongs to the application sent at that moment, even seconds before it was recorded", () => {
+      expect(checkMatch(receipt("2026-12-15T12:52:41.000Z"), [sent], 1, { receipt: true })).toBeNull();
+      const older = app(2, "Globex", "Flutter Developer", { submittedAt: "2026-12-10T09:00:00.000Z" });
+      expect(checkMatch(receipt("2026-12-15T12:53:10.000Z"), [sent, older], 1, { receipt: true })).toBeNull();
+      expect(checkMatch(receipt("2026-12-15T12:53:10.000Z"), [sent, older], 2, { receipt: true })).toBe("WEAK_MATCH");
+    });
+
+    it("stays weak when it is not a receipt: a rejection says nothing by its timing", () => {
+      expect(checkMatch(receipt("2026-12-15T12:53:10.000Z"), [sent], 1)).toBe("WEAK_MATCH");
+    });
+
+    it("stays weak an hour later, from another sender, or without the full title", () => {
+      expect(checkMatch(receipt("2026-12-15T13:55:00.000Z"), [sent], 1, { receipt: true })).toBe("WEAK_MATCH");
+      expect(checkMatch(receipt("2026-12-15T12:53:10.000Z", { from: "x@other.test", fromDomain: "other.test" }), [sent], 1, { receipt: true })).toBe("WEAK_MATCH");
+    });
+
+    it("two same-title applications within minutes are ambiguous", () => {
+      const twin = app(3, "Initech", "Flutter Developer", { submittedAt: "2026-12-15T12:50:00.000Z" });
+      expect(checkMatch(receipt("2026-12-15T12:53:10.000Z"), [sent, twin], 1, { receipt: true })).toBe("AMBIGUOUS");
+    });
+  });
+
   it("looks past the candidates that are shown", () => {
     const apps = [1, 2, 3, 4].map((n) => app(n, "Acme", "Backend Engineer", { submittedAt: `2026-12-0${n}T09:00:00.000Z` }));
     expect(checkMatch(acmeMail("Hello"), apps, 1)).toBe("AMBIGUOUS");
