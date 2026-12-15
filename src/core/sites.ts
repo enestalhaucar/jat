@@ -64,11 +64,22 @@ export function formSite(site: SiteKey): SiteKey {
   return site === "glassdoor" ? "indeed" : site;
 }
 
-/** RULES §4: LinkedIn is for finding jobs; its form cannot take a tailored CV. */
-export const SEARCH_ONLY_SITES: readonly SiteKey[] = ["linkedin"];
+export type SearchOnlyReason = "EASY_APPLY_OFF" | "CV_NOT_AS_IS";
 
-export function isSearchOnly(site: string): boolean {
-  return (SEARCH_ONLY_SITES as readonly string[]).includes(site);
+/**
+ * Why a site is only for finding jobs; null when applications may be sent there. RULES §4: LinkedIn's
+ * own form is used only after the owner switched it on, and never for a tailored CV, because it
+ * takes no file.
+ */
+export function searchOnlyReason(site: string, settings: Pick<Profile, "cv" | "linkedin_easy_apply">): SearchOnlyReason | null {
+  if (site !== "linkedin") return null;
+  if (!settings.linkedin_easy_apply.enabled) return "EASY_APPLY_OFF";
+  return settings.cv.mode === "as_is" ? null : "CV_NOT_AS_IS";
+}
+
+/** [min, max] minutes between two applications at a site (RULES §9); LinkedIn has its own, longer range (§4). */
+export function siteDelayMinutes(settings: Pick<Profile, "limits" | "linkedin_easy_apply">, site: string): [number, number] {
+  return site === "linkedin" ? settings.linkedin_easy_apply.delay_minutes : settings.limits.same_site_delay_minutes;
 }
 
 /** The owner's switch for the site (profile.yaml > sites); ATS sites share `company_ats`. */

@@ -32,7 +32,7 @@ Sitede sorun çıkarsa:
 | Durum | Komut | Sonra |
 |---|---|---|
 | CAPTCHA, "insan mısın" ekranı | `site event --type captcha` | O siteyi bırak, profil sahibine söyle (`/jat-run` §5 "Site kapanınca") |
-| Engel / "access denied" / Cloudflare duvarı | `site event --type block` | O siteyi bugün bırak |
+| Engel / "access denied" / Cloudflare duvarı; LinkedIn'de CAPTCHA dahil her güvenlik uyarısı | `site event --type block` | O siteyi bugün bırak |
 | Hata sayfası, yüklenmeyen sayfa | `site event --type error` | Bir kez daha dene; kod 3 ardışık hatada siteyi kapatır |
 | Giriş istiyor | — | Siteyi bu çalıştırmada bırak, profil sahibine hangi siteye giriş yapacağını söyle |
 

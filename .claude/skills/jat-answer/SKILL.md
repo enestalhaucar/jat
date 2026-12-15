@@ -55,9 +55,10 @@ Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 | `captcha` | Siteye girip CAPTCHA'yı kendisi çözer | Aşağıya bak |
 | `assessment` | Testi linkten kendisi yapar | Başvuruyu da kendisi bitirdiyse dashboard'da "Kendim başvurdum" |
 | `salary` | Başvuruyu kendisi yapar veya vazgeçer | Dashboard: "Kendim başvurdum" veya "Reddet" |
-| `other` | Metinde yazanı yapar | Engel kalktıysa `--to retry` (`status_reason` gönderim belirsizi göstermiyorsa). Metin "elle başvur" diyorsa (LinkedIn Easy Apply) aşağıya bak |
+| `other` | Metinde yazanı yapar | Engel kalktıysa `--to retry` (`status_reason` gönderim belirsizi göstermiyorsa). Metin "elle başvur" veya "LinkedIn Easy Apply" diyorsa aşağıya bak |
 
 - **Profil sahibi bir ilana kendisi başvurduysa** (ya da başvuracaksa), nedeni ne olursa olsun: başvurduktan sonra dashboard'da Takılanlar'da, Kuyruk'ta veya başvurunun sayfasında **"Kendim başvurdum"** düğmesine basar. Böylece aynı ilan başka bir siteden gönderilmez, gelen mailler eşleşir, günlük limitten düşmez. Bunu yapan bir komut yoktur; kaydı `--to retry` veya `--to queued` ile **çözme**, ilan yeniden denenir. Elle de başvurmayacaksa `--to skipped`.
+- **LinkedIn "Easy Apply" kayıtları:** profil sahibi elle başvurduysa yukarıdaki madde. Başvurmadıysa ve Easy Apply'ı artık açtıysa (ya da listede olmayan CV'yi yükleyip dashboard'da "LinkedIn'e yükledim" dediyse) önce `pnpm -s jat limits check <profil> --site linkedin` çağır: `SITE_SEARCH_ONLY` ve `LINKEDIN_CV_UNCONFIRMED` dışındaki cevaplarda `--to retry`. Ayarı açmayı sen önerme; isterse risk metniyle birlikte [jat-setup](../jat-setup/SKILL.md) §4.
 - **`captcha`, `assessment`, `salary`** kayıtlarında ilan zaten kuyruktadır (`status:"queued"`). `--to retry` yalnızca kaydı kapatır; ilanın gönderilmesi için profil sahibinin onu **dashboard'dan onaylaması** gerekir. Sen onaylayamazsın. Vazgeçmek de dashboard'dandır (`NOT_BLOCKED` döner).
 - **Önce `status_reason`'a bak, sonra `type`'a.** `UNCERTAIN_SUBMIT` veya `AWAITING_CODE` ise gönder'e basılmıştır; `type` ne olursa olsun (`login`, `captcha`, `question`…) `blocked resolve` çağırma (`USER_DECISION_REQUIRED` döner), `answers add` dışında hiçbir şey yapma:
   - `UNCERTAIN_SUBMIT`: profil sahibi siteden veya mailden başvurunun gidip gitmediğine bakar, dashboard > Takılanlar'da "Başvuruldu say", "Tekrar kuyruğa al" veya "Atla" der.

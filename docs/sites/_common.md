@@ -15,6 +15,7 @@ Limit, bekleme ve site olaylarında **formun açıldığı** sitenin anahtarı k
 | `jobs.lever.co`, `jobs.eu.lever.co` | `lever` | lever.md |
 | `jobs.ashbyhq.com` | `ashby` | ashby.md |
 | `*.myworkdayjobs.com` | `workday` | workday.md |
+| `www.linkedin.com` ("Easy Apply" penceresi) | `linkedin` | linkedin.md. Kapalı gelir, yalnızca profil sahibi açtıysa |
 | Başka bir adres | — | El kitabı yok: başvurma, `OTHER_STOP` |
 
 Şirketin kendi sitesinde gömülü form da olabilir. Formun `iframe` adresi yukarıdakilerden biriyse o adresi doğrudan aç.
@@ -25,7 +26,7 @@ Limit, bekleme ve site olaylarında **formun açıldığı** sitenin anahtarı k
 2. `file_upload` ile o ref'e `cv_pdf_target` yolunu ver.
 3. **Düğmeye tıklama.** Yerel dosya seçici açılır, sen kapatamazsın ve tarayıcı kilitlenir.
 4. Yüklemeden sonra sayfada dosya adının göründüğünü doğrula. Görünmüyorsa gönderme.
-5. Sayfada dosya alanı yoksa CV yüklenemez. Kayıtlı eski bir CV'yi seçip gönderme: `OTHER_STOP`.
+5. Sayfada dosya alanı yoksa CV yüklenemez. Kayıtlı eski bir CV'yi seçip gönderme: `OTHER_STOP`. Tek istisna LinkedIn "Easy Apply"dır: orada yalnızca `easy_apply.resume` adlı kayıt seçilir (linkedin.md).
 
 ## "Devam" mı "Gönder" mi?
 

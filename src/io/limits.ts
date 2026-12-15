@@ -1,5 +1,6 @@
 import { DEFAULT_TIME_ZONE, type LimitsInput } from "@/core/limits";
 import type { Profile } from "@/core/profile/schema";
+import { siteDelayMinutes } from "@/core/sites";
 import { localDayRange } from "@/core/time";
 import { countApplicationsToday, listSiteEvents, type Db } from "@/io/db/repo";
 import { loadProfileOrThrow } from "@/io/profile/load";
@@ -15,8 +16,8 @@ import { loadProfileOrThrow } from "@/io/profile/load";
 export interface LimitsInputOptions {
   /** IANA zone of the local day; default DEFAULT_TIME_ZONE (Europe/Istanbul), as checkLimits. */
   tz?: string;
-  /** The profile's limits when the caller already loaded the profile; read from disk otherwise. */
-  limits?: Profile["limits"];
+  /** The profile when the caller already loaded it; read from disk otherwise. */
+  settings?: Profile;
   random?: () => number;
 }
 
@@ -56,7 +57,7 @@ export function limitsInputFor(
   opts: LimitsInputOptions = {},
 ): LimitsInput {
   const tz = opts.tz ?? DEFAULT_TIME_ZONE;
-  const limits = opts.limits ?? loadProfileOrThrow(profile).profile.limits;
+  const settings = opts.settings ?? loadProfileOrThrow(profile).profile;
   const day = localDayRange(now, tz);
   const count = (extra: { site?: string; companyNorm?: string }) =>
     countApplicationsToday(db, { profile, now, timeZone: tz, ...extra });
@@ -65,7 +66,8 @@ export function limitsInputFor(
     tz,
     site,
     company_norm,
-    limits,
+    limits: settings.limits,
+    delay_minutes: siteDelayMinutes(settings, site),
     counts: {
       today_total: count({}),
       today_site: count({ site }),

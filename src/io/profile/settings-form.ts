@@ -10,7 +10,7 @@ import {
   type RawFile,
   type RawProfileFiles,
 } from "@/core/profile/preflight";
-import { APPLY_LANGUAGES, REMOTE_MODES, SITE_KEYS, isEmailAddress, type Answers, type Profile } from "@/core/profile/schema";
+import { APPLY_LANGUAGES, PROFILE_SCHEMAS, REMOTE_MODES, SITE_KEYS, isEmailAddress, type Answers, type Profile } from "@/core/profile/schema";
 import { getDb } from "@/io/db/client";
 import { kvDelete, kvGet, kvSet, type Db } from "@/io/db/repo";
 import { addJob, addToStringList, foldText, parsePath, removeFromStringList, removeJob, setAtPath } from "@/io/profile/edit";
@@ -71,6 +71,9 @@ export const PROFILE_FIELDS: readonly FieldSpec[] = [
   { name: "salary.EUR.net", kind: "money", label: "EUR net (yıllık)" },
   { name: "salary.EUR.gross", kind: "money", label: "EUR brüt (yıllık)" },
   ...SITE_KEYS.map((key): FieldSpec => ({ name: `sites.${key}`, kind: "bool", label: key })),
+  { name: "linkedin_easy_apply.enabled", kind: "bool", label: "LinkedIn Easy Apply" },
+  { name: "linkedin_easy_apply.delay_minutes.0", kind: "number", label: "LinkedIn'de bekleme en az (dk)" },
+  { name: "linkedin_easy_apply.delay_minutes.1", kind: "number", label: "LinkedIn'de bekleme en fazla (dk)" },
   { name: "thresholds.auto_apply", kind: "int", label: "Otomatik başvuru eşiği", max: 100 },
   { name: "thresholds.review", kind: "int", label: "Kuyruk eşiği", max: 100 },
   { name: "limits.daily_total", kind: "int", label: "Günlük toplam" },
@@ -303,13 +306,19 @@ export function toFormValues(profile: Profile, answers: Answers): FormValues {
 // ---------------------------------------------------------------------------------------------
 // Saving
 
-function applyUpdates(doc: Document, updates: Update[]): void {
+function applyUpdates(doc: Document, kind: "profile" | "answers", updates: Update[]): void {
   const current = doc.toJS() as unknown;
+  // Keys an older file does not have count with their default, which the page showed.
+  const parsed = PROFILE_SCHEMAS[kind].safeParse(current);
+  const effective: unknown = parsed.success ? parsed.data : current;
   for (const { path, value } of updates) {
-    const now = getAt(current, path);
+    const now = getAt(current, path) ?? getAt(effective, path);
     if (isDeepStrictEqual(now, value)) continue;
     const empty = value === "" || (Array.isArray(value) && value.length === 0);
     if (empty && (now === null || now === undefined)) continue; // an empty optional stays as it is
+    const [, list] = /^(.+)\.\d+$/.exec(path) ?? [];
+    // One entry of a pair that is only there as a default: the pair is written first.
+    if (list && !doc.hasIn(parsePath(list))) setAtPath(doc, parsePath(list), getAt(effective, list));
     setAtPath(doc, parsePath(path), value);
   }
 }
@@ -357,8 +366,8 @@ function issueErrors(err: ProfileError, prefix: string): Record<string, string> 
 export async function saveSettings(name: string, fd: FormData, opts: { db?: Db; now?: Date } = {}): Promise<SettingsState> {
   const parsed = parseSettingsForm(fd);
   try {
-    await updateProfileFile(name, "profile", (doc) => applyUpdates(doc, parsed.profile));
-    await updateProfileFile(name, "answers", (doc) => applyUpdates(doc, parsed.answers));
+    await updateProfileFile(name, "profile", (doc) => applyUpdates(doc, "profile", parsed.profile));
+    await updateProfileFile(name, "answers", (doc) => applyUpdates(doc, "answers", parsed.answers));
   } catch (err) {
     if (err instanceof ProfileError) {
       const errors = err.code === "VALIDATION_FAILED" ? issueErrors(err, err.details?.file === "answers.yaml" ? ANSWERS_PREFIX : "") : {};

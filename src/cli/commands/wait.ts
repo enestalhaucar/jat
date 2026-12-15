@@ -45,8 +45,8 @@ export function register(program: Command): void {
         if (profile === undefined || opts.site === undefined || opts.seconds !== undefined) {
           throw new CliError("USAGE", "use either: wait --seconds <n>, or: wait <profile> --site <site>");
         }
-        const { limits } = loadProfileOrThrow(profile).profile;
-        const r = limitsFor(getDb(), profile, { site: opts.site, limits });
+        const { profile: settings } = loadProfileOrThrow(profile);
+        const r = limitsFor(getDb(), profile, { site: opts.site, settings });
         // A closed site or a used-up quota does not open by waiting a few minutes.
         printJson(r.allowed ? await waitSeconds(r.wait_seconds) : { waited_seconds: 0, ...r });
       }),

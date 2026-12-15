@@ -19,7 +19,8 @@ pnpm -s jat limits check <profil> --site <form sitesi> --company '<şirket>'
 - `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`). Cevapta `site_closed` varsa site de kapalıdır, özette yaz.
 - `SITE_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` → bu siteyi bugün bırak.
 - `COMPANY_DAILY_REACHED` → bu ilanı bugün bırak.
-- `SITE_SEARCH_ONLY` (LinkedIn) → bu sitede başvurulmaz. İlan "Easy Apply" ise `OTHER_STOP` (metin: `docs/sites/linkedin.md`); şirket sitesine gidiyorsa oranın anahtarıyla devam et.
+- `SITE_SEARCH_ONLY` (LinkedIn) → orada başvurulmaz. İlan "Easy Apply" ise `OTHER_STOP` (metin: `docs/sites/linkedin.md`), özette "elle başvurabileceklerin"; şirket sitesine gidiyorsa oranın anahtarıyla devam et.
+- `LINKEDIN_CV_UNCONFIRMED` → profil sahibi CV'sini LinkedIn'e yüklediğini henüz onaylamadı (ya da CV sonra değişti). Kayıt yapma, bu çalıştırmada LinkedIn'de başvurma, ne yapacağını söyle (`docs/sites/linkedin.md`).
 
 Site ve şirket limitinde kayıt yapma: ilan `scored` kalır, sonraki çalıştırmanın `resume` listesinde gelir.
 
@@ -28,7 +29,7 @@ Deneme modunda günlük limit sayılmaz; yalnızca `run status` içindeki `sites
 ## 2. İlan ve form adresi
 
 1. İlan sayfasını aç. Kapanmışsa `JOB_CLOSED` (§10).
-2. Başvuru bağlantısını izle, formun gerçek adresini gör. Henüz doldurma.
+2. Başvuru bağlantısını izle, formun gerçek adresini gör. Henüz doldurma. LinkedIn "Easy Apply" ise form sitesi `linkedin`'dir: pencereyi §7'deki beklemeden önce açma, sırası `docs/sites/linkedin.md`'de.
 3. Form sitesi profilde kapalıysa (ATS ve şirket sayfaları için `sites.company_ats`) veya el kitabı yoksa → `OTHER_STOP`, metne hangisi olduğunu yaz.
 4. Adres yeni öğrenildiyse:
 
@@ -72,6 +73,7 @@ pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
 - `already_prepared:true` → yarım kalmış iş. §4'ü yine uygula.
 - İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
 - Çıkış 2 ve `code` "CV_" ile başlıyor (`CV_MISSING`, `CV_TOO_MANY_PAGES`, `CV_TEXT_UNREADABLE`, …) → sorun bu ilanda değil, profil sahibinin CV'sinde: hiçbir başvuru yapılamaz. İlana kayıt yazma, çalıştırmayı bitir (`error`) ve mesajı ilet.
+- `easy_apply` doluysa form LinkedIn'in kendisidir. `allowed:false` ise formu açma, `code`'a göre §1 (deneme modunda da). `allowed:true` ise `resume`, LinkedIn'de seçilecek kayıtlı CV'nin tam adıdır.
 - Cevaptaki `folder`, `cv_mode`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `email`, `email_aliases`, `answers`, `visa` değerlerini kullan. Yolları kendin kurma.
 
 ## 4. CV
@@ -168,7 +170,7 @@ pnpm -s jat wait <profil> --site <form sitesi>
 - `allowed:false` → §1'deki gibi davran.
 - Uzun beklemede başka bir **sitedeki** ilanı hazırlayabilirsin. Aynı sitede paralel başvuru yok.
 
-Doldur: CV'yi `file_upload` ile `cv_pdf_target` yolundan yükle. Site CV'yi ayrıştırıp alanları kendisi doldurduysa her alanı kontrol edip düzelt. Sitede kayıtlı eski bir CV varsa yeni yükleneni seç. "Şirketi takip et" gibi ek kutuları kaldır.
+Doldur: CV'yi `file_upload` ile `cv_pdf_target` yolundan yükle. Site CV'yi ayrıştırıp alanları kendisi doldurduysa her alanı kontrol edip düzelt. Sitede kayıtlı eski bir CV varsa yeni yükleneni seç (LinkedIn'de yükleme yoktur, `easy_apply.resume` adlı kayıt seçilir). "Şirketi takip et" gibi ek kutuları kaldır.
 
 Verdiğin bütün cevapları `<folder>/answers.json` dosyasına yaz (gönderimden **önce**): `[{"question":"…","answer":"…"}, …]`.
 
@@ -199,6 +201,8 @@ pnpm -s jat app dry-done <profil> --app <application_id> --run <run_id> --eviden
 pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <form sitesi>
 ```
 
+LinkedIn "Easy Apply"da komuta `--resume '<seçtiğin kaydın ekrandaki adı>'` ekle.
+
 **Çıkış 0 değilse GÖNDER'E BASMA.**
 
 | `code` | Ne yap |
@@ -210,7 +214,8 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
 | `PACING` | Formu yerinde bırak. §7'deki `wait <profil> --site <form sitesi>` komutunu, cevapta `remaining_seconds` oldukça tekrarla; `allowed:false` gelirse §1. Sonra `app applying`'i tekrarla. `wait --seconds` kullanma: tek çağrı en fazla 540 saniyedir, `wait_seconds` daha uzun olabilir |
 | `SITE_DISABLED` | Profil sahibi siteyi kapatmış: `OTHER_STOP`, metne siteyi yaz |
-| `SITE_SEARCH_ONLY`, `SITE_CLOSED_…`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
+| `LINKEDIN_RESUME_MISMATCH` | Formda yanlış kayıt seçili. `resume` alanındaki adı seç, komutu o adla tekrarla. Ekranda olmayan bir adı yazma; öyle bir kayıt yoksa `docs/sites/linkedin.md`, "CV seçimi" |
+| `SITE_SEARCH_ONLY`, `LINKEDIN_CV_UNCONFIRMED`, `SITE_CLOSED_…`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
 | `RUN_ENDED` | Başka bir oturum devraldı. Her şeyi durdur, profil sahibine söyle |
 | `DUPLICATE`, `POSSIBLE_DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `CRITERIA_CHANGED` | Hazırlıktan sonra değişmiş. Kayıt yapıldı (`status`), başka komut çağırma, sekmeyi göndermeden kapat, sonraki ilana geç |
 | Diğer | Bu ilanı bırak, özette yaz |
@@ -258,7 +263,7 @@ Gönder'e **basıldıktan sonra** ve form hatalı alanı açıkça yazıyorsa ay
 | Giriş istiyor | `LOGIN_REQUIRED` | Hangi site | Aynı sitenin diğer ilanlarını `scored` bırak |
 | Hesap açmak gerekiyor | `ACCOUNT_REQUIRED` | Hangi site | Hesap açma, profil sahibine sorulur (`/jat-answer`) |
 | CAPTCHA | `CAPTCHA` | Nerede çıktı | `site event --type captcha`, siteyi bırak |
-| Engel sayfası | `OTHER_STOP` | Ne yazıyor | `site event --type block`, siteyi bırak |
+| Engel sayfası; LinkedIn'de her türlü güvenlik uyarısı, doğrulama veya CAPTCHA | `OTHER_STOP` | Ne yazıyor | `site event --type block`, siteyi bırak |
 | Test, kodlama sınavı, video mülakat | `ASSESSMENT` | Ne isteniyor | `--url` test linki |
 | Gönder'den sonra e-postadaki kodu istiyor | `AWAITING_CODE` | `Site e-postaya gelen kodu istiyor` | Kodu kullanma, sekmeyi açık bırak, profil sahibine söyle |
 | TRY / USD / EUR dışı maaş | `SALARY_CURRENCY` | Para birimi | |

@@ -96,7 +96,7 @@ Bir ilandaki sorun çalıştırmayı durdurmaz: kaydet, sonraki ilana geç. Her 
 **Site kapanınca** (RULES §9):
 
 - Neden CAPTCHA ise profil sahibine hemen yaz, cevabını bekleme, diğer sitelerle devam et: "Indeed CAPTCHA yüzünden kapandı. İstersen CAPTCHA'yı Chrome'da kendin çöz, sonra dashboard > Genel bakış'ta 'CAPTCHA'yı çözdüm, siteyi yeniden aç' düğmesine bas. Çalıştırma bitmeden açarsan o siteye dönerim."
-- Neden engel sayfası veya art arda hata ise site yarına kadar kapalıdır; yalnızca bildir.
+- Neden engel sayfası veya art arda hata ise site yarına kadar kapalıdır; yalnızca bildir. LinkedIn'de her güvenlik uyarısı böyledir: arama dahil o gün dönme, uyarının metnini profil sahibine hemen yaz.
 - `no_jobs` ile bitirmeden önce bugün kapanan her site için **bir kez** `limits check` çağır. `allowed:true` dönen siteyi profil sahibi açmıştır: orada §5.2'den devam et. Sohbetteki "çözdüm" sözü siteyi açmaz; düğmeye basmasını iste.
 - CAPTCHA'ya takılan ilanın kendisi kuyruktadır, site açılsa da profil sahibi onaylamadan gönderilmez.
 
@@ -144,6 +144,7 @@ Başvurulan: 9   Kuyrukta: 4   Takılan: 2   Atlanan: 14   Şüpheli: 1
 Senden beklenenler
 - Takılan: Acme, Backend Developer: "Do you have a driving license?" → /jat-answer <profil>
 - Giriş gerekli: Glassdoor
+- LinkedIn: CV'ni LinkedIn'e yükleyip Ayarlar > CV kartında "LinkedIn'e yükledim" de (3 ilan bekliyor)
 - CAPTCHA: Indeed kapandı. Çözüp dashboard'dan yeniden açabilirsin
 - Gönderimi belirsiz: Beta, Java Developer → dashboard'dan karar ver
 - Onayladığın ama bu komutun kapsamadığı: 2 ilan (adları)
@@ -161,7 +162,7 @@ Diğer adresle yapılan: Epsilon (Indeed, ayse@example.com). Cevaplar o adrese g
 ```
 
 - Boş bölümü yazma. Deneme modunda "Başvurulan" yerine "Denenen (gönderilmedi)" yaz (`counts.dry`).
-- "Elle başvurabileceklerin": formu uygun olduğu hâlde senin gönderemediğin ilanlar (`docs/sites/linkedin.md`'deki "Easy Apply"), ilan adresiyle. Bu ilanları "Takılan" satırlarında tekrarlama. "Kendim başvurdum"a yalnızca profil sahibi basar, komutu yoktur.
+- "Elle başvurabileceklerin": formu uygun olduğu hâlde senin gönderemediğin ilanlar (LinkedIn "Easy Apply" kapalıyken oradaki ilanlar, `docs/sites/linkedin.md`), ilan adresiyle. Easy Apply açıksa bu ilanlara `apply.md` ile başvurulur, form sitesi `linkedin`'dir. Bu ilanları "Takılan" satırlarında tekrarlama. "Kendim başvurdum"a yalnızca profil sahibi basar, komutu yoktur.
 - "Başvurulan" yalnızca `app submitted` çıkış 0 verenlerdir. Belirsiz gönderimi başvuru diye sayma.
 - Atlanma nedenleri: `skip_reasons` içindeki kodları çoktan aza, kodun adını değil kısa Türkçe karşılığını yaz. Bir ilan birden çok nedene sayılabilir; toplamı "Atlanan" sayısına eşitlemeye çalışma. `CLOSED` ile `JOB_CLOSED` aynı şeydir, topla. Kaydedilmeden elenenler (`job check` / `job add`'de tekrar veya kara liste) burada yoktur; onlar için sayı yazma.
 - Oturum yarıda kaldıysa veya özetlendiyse aynı alanlar `run status`'ta da vardır.

@@ -180,6 +180,8 @@ describe("checkProfileFields: rules", () => {
   it("delay min above max → DELAY_ORDER; equal is fine", () => {
     const bad = filledWith("profile", (d) => setAt(d, "limits.same_site_delay_minutes", [8, 3]));
     expect(keys(checkProfileFields(bad).problems)).toEqual(["DELAY_ORDER profile.yaml limits.same_site_delay_minutes"]);
+    const linkedin = filledWith("profile", (d) => (d.linkedin_easy_apply = { delay_minutes: [12, 5] }));
+    expect(keys(checkProfileFields(linkedin).problems)).toEqual(["DELAY_ORDER profile.yaml linkedin_easy_apply.delay_minutes"]);
     expect(checkProfileFields(filledWith("profile", (d) => setAt(d, "limits.same_site_delay_minutes", [4, 4]))).ok).toBe(true);
   });
 

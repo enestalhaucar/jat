@@ -87,9 +87,11 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_BUILD_STALE` | app applying, app submitted | `cv.tex` son başarılı derlemeden (submitted'da: gönderimden) sonra değişmiş |
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
 | `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
-| `SITE_SEARCH_ONLY` | app applying | Site yalnızca arama içindir (`linkedin`, RULES §4); burada hiç başvurulmaz. `limits check` ve `wait`'te hata değil, cevaptır |
+| `SITE_SEARCH_ONLY` | app applying | LinkedIn bu ayarlarla yalnızca arama içindir (RULES §4). `reason`: `EASY_APPLY_OFF` (`linkedin_easy_apply.enabled` kapalı) \| `CV_NOT_AS_IS` (`cv.mode` `tailored`; LinkedIn'in formu dosya almaz). `limits check` ve `wait`'te hata değil, cevaptır |
+| `LINKEDIN_CV_UNCONFIRMED` | app applying | Profil sahibi, gönderilecek CV'nin LinkedIn'de yüklü olduğunu onaylamadı. `reason`: `CV_NEVER_CONFIRMED` \| `CV_CHANGED` (onaydan sonra CV veya dosya adı değişti). Onay yalnızca dashboard'dadır (Ayarlar > CV), komutu yoktur. `limits check` ve `wait`'te cevaptır |
+| `LINKEDIN_RESUME_MISMATCH` | app applying | `--resume` verilmedi ya da seçilen kaydın adı hazırlanan CV'nin adı değil; doğru ad `resume` alanında |
 | `SITE_DISABLED` | app applying | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
-| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın alt sınırı kadar geçmedi; `wait <profil> --site <site>` ile bekle (`remaining_seconds` geldikçe tekrarla), sonra aynı komutu tekrarla. `wait_seconds` 540'ı geçebilir, `wait --seconds` onu kabul etmez |
+| `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın (LinkedIn'de `linkedin_easy_apply.delay_minutes`'ın) alt sınırı kadar geçmedi; `wait <profil> --site <site>` ile bekle (`remaining_seconds` geldikçe tekrarla), sonra aynı komutu tekrarla. `wait_seconds` 540'ı geçebilir, `wait --seconds` onu kabul etmez |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
 | `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
@@ -382,7 +384,7 @@ pnpm -s jat run start enes --mode real --max 15
 ```
 
 - `today_total`: bugün (Europe/Istanbul) gerçek modda gönder'e basılan başvurular; sonucu belirsiz olanlar dahil, deneme hariç. Günlük limit de bunu sayar.
-- `remaining.total`: günlük kalan hak ile `--max`'ın küçüğü. `per_site`: açık siteler; `default`: listede olmayan site anahtarları (ATS adları). Kesin cevap her zaman `limits check`'tir. Deneme modunda günlük sayı düşülmez.
+- `remaining.total`: günlük kalan hak ile `--max`'ın küçüğü. `per_site`: açık siteler (bugün kapalıysa veya LinkedIn'de başvurulamıyorsa 0); `default`: listede olmayan site anahtarları (ATS adları). Kesin cevap her zaman `limits check`'tir. Deneme modunda günlük sayı düşülmez.
 - `resume`: önceki çalıştırmalardan kalan, kararı `auto`, ilanı açık işler (puana göre). Gerçek modda `deneme` durumundakiler de gelir; deneme modunda gelmez.
 - `approved_queue`: profil sahibinin dashboard'dan onayladığı kuyruk ilanları. **Yalnızca başlatma komutu bunları açıkça kapsıyorsa** işlenir (RULES §8); kapsamıyorsa özette listelenir. Onay **tek bir gönderim** içindir: başvuru `başvuruluyor` olunca, CAPTCHA, test veya başka bir nedenle durunca ya da kuyruğa geri dönünce silinir, profil sahibi yeniden onaylar. Yalnızca deneme çalıştırması onayı korur.
 - `sites_closed`: bugün kapalı siteler (RULES §9). `reopenable:true` ise kapanma nedeni CAPTCHA'dır: profil sahibi CAPTCHA'yı Chrome'da kendisi çözüp dashboard'dan (Genel bakış > "Bugün kapanan siteler") siteyi yeniden açabilir. Engel sayfası veya art arda 3 hata yüzünden kapanan site yarına kadar kapalı kalır.
@@ -418,10 +420,12 @@ pnpm -s jat limits check enes --site greenhouse --company "Acme"
 → {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"},"today_total":15}
 
 pnpm -s jat limits check enes --site linkedin
-→ {"allowed":false,"code":"SITE_SEARCH_ONLY","today_total":3}
+→ {"allowed":false,"code":"SITE_SEARCH_ONLY","reason":"EASY_APPLY_OFF","today_total":3}
+→ {"allowed":false,"code":"LINKEDIN_CV_UNCONFIRMED","reason":"CV_CHANGED","today_total":3}
+→ {"allowed":true,"wait_seconds":410,"delay_seconds":583,"today_total":4}
 ```
 
-`SITE_SEARCH_ONLY`: LinkedIn'de yalnızca arama yapılır, başvuru gönderilmez (RULES §4). Site bugün kapalıysa onun yerine `SITE_CLOSED_…` döner: o zaman arama da yapılmaz.
+LinkedIn'de başvurmak için `linkedin_easy_apply.enabled` açık, `cv.mode` `as_is` ve CV'nin LinkedIn'e yüklendiği onaylanmış olmalıdır (RULES §4); değilse `reset_at` yerine `reason` gelir. Bu iki cevap aramayı engellemez. Site bugün kapalıysa onların yerine `SITE_CLOSED_…` döner: o zaman arama da yapılmaz. Bekleme `linkedin_easy_apply.delay_minutes`'tan (varsayılan 5-12 dakika) hesaplanır, günlük sınır `limits.per_site_per_day.linkedin`'dir.
 
 `code`: `DAILY_TOTAL_REACHED` | `SITE_CLOSED_CAPTCHA` | `SITE_CLOSED_ERRORS` | `SITE_DAILY_REACHED` | `COMPANY_DAILY_REACHED`. Günlük toplam doluyken site de kapalıysa `code` `DAILY_TOTAL_REACHED` kalır, sitenin durumu `site_closed`'da gelir.
 
@@ -472,11 +476,13 @@ Sonra `data/<profil>/applications/<YYYY-AA-GG>-<şirket>-<id>/` klasörünü aç
 
 CV kullanılamıyorsa ön kontroldeki kodla (`CV_TOO_MANY_PAGES`, `CV_TEXT_UNREADABLE`, …) çıkış 2 verir ve klasör açmaz; bu her ilan için geçerlidir.
 
+`easy_apply`: form LinkedIn'in kendisiyse (ilan LinkedIn'de ve başka bir `apply_url` bilinmiyor) dolu, değilse `null`. `{"allowed":true,"resume":"Ayse-Kaya-CV.pdf"}`: LinkedIn'de seçilecek kayıtlı CV'nin tam adı. `{"allowed":false,"code":…,"reason":…}`: `limits check --site linkedin`'in kodları; form açılmaz. Hazırlık yine de yapılmıştır.
+
 `visa`: sponsorluk sorusunun bu ilan için cevabı (RULES §7). `requires_sponsorship`: ilanın ülkesi `work_authorization`'daysa `false`, değilse profildeki `requires_visa_sponsorship`, ülke belli değilse (yazmıyor, "Remote, DE" gibi iki anlama geliyor ya da cevabı farklı iki ülke var) `null`: bilinmeyen soru. `country` tek bir ülke anlaşıldıysa koddur.
 
 ```
 pnpm -s jat app prepare enes --app 7 --run 4
-→ {"skipped":false,"application_id":7,"already_prepared":false,"folder":"/…/2026-12-15-acme-7","cv_mode":"as_is","cv_source":"pdf","cv_pages":2,"cv_tex":null,"cv_pdf_target":"/…/Ayse-Kaya-CV.pdf","cover_path":"/…/cover.md","evidence_path":"/…/confirmation.png",
+→ {"skipped":false,"application_id":7,"already_prepared":false,"folder":"/…/2026-12-15-acme-7","cv_mode":"as_is","cv_source":"pdf","cv_pages":2,"cv_tex":null,"cv_pdf_target":"/…/Ayse-Kaya-CV.pdf","easy_apply":null,"cover_path":"/…/cover.md","evidence_path":"/…/confirmation.png",
    "salary":{"TRY":{"amount":100000,"basis":"net","period":"monthly"},"USD":{"amount":60000,"basis":"gross","period":"yearly"},"EUR":{"amount":55000,"basis":"gross","period":"yearly"}},"email":"enes@example.com","email_aliases":[],"answers":{…answers.yaml…},"visa":{"country":"TR","requires_sponsorship":false}}
 
 → {"skipped":true,"application_id":8,"status":"skipped","code":"DUPLICATE","duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
@@ -503,13 +509,18 @@ pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: U
 → {"ok":true,"already":false,"application_id":7,"status":"skipped","status_reason":"POSTING_CONTRADICTS"}
 ```
 
-### `app applying <profil> --app <id> --run <run_id> --site <site>`
+### `app applying <profil> --app <id> --run <run_id> --site <site> [--resume <ad>]`
 
 Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, CV doğru (`as_is`: hazırlanan PDF profil sahibinin **şu anki** CV'siyle bayt bayt aynı, LaTeX ve `cv check` gerekmez; `tailored`: `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi ve CV'de uydurma yok), klasörde `cover.md` veya `cover.txt` varsa `cover check`'ten geçiyor (ilanın şirket adı ve başlığına izin verilir), `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
+
+`--site linkedin` ek olarak şunları ister: `linkedin_easy_apply.enabled` açık ve `cv.mode` `as_is` (`SITE_SEARCH_ONLY`), hazırlanan PDF profil sahibinin LinkedIn'e yüklediğini onayladığı dosyayla bayt bayt aynı ve aynı adda (`LINKEDIN_CV_UNCONFIRMED`), `--resume` formda seçilen kaydın adı ve hazırlanan PDF'in adıyla aynı (`LINKEDIN_RESUME_MISMATCH`). Seçilen ad başvurunun notlarına yazılır. JAT LinkedIn'deki dosyanın içeriğini göremez. Diğer sitelerde `--resume` kullanılmaz.
 
 ```
 pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse
 → {"ok":true,"already":false,"application_id":7,"status":"applying","apply_site":"greenhouse"}
+
+pnpm -s jat app applying enes --app 8 --run 4 --site linkedin --resume "Ayse-Kaya-CV.pdf"
+→ {"ok":true,"already":false,"application_id":8,"status":"applying","apply_site":"linkedin"}
 ```
 
 Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra takılırsa `blocked add` bu durumdan da çalışır, ama sonucu farklıdır (aşağıda "Gönder'e basıldıktan sonra").

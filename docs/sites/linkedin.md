@@ -1,19 +1,81 @@
 # LinkedIn
 
-Anahtar: `linkedin`. Doğrulama: 2026-12-15. "Easy Apply" 5 sayfalık formun 2. sayfasına kadar açıldı ve silindi, gönderilmedi.
+Anahtar: `linkedin`. Doğrulama: 2026-12-15. "Easy Apply" formunun ilk 2 sayfası gerçekten görüldü, hiçbir başvuru gönderilmedi.
 
-## Bu sitede başvuru gönderilmez
+## Burada başvurulur mu?
 
-**LinkedIn yalnızca arama için kullanılır.** Başvuru, şirketin kendi sitesine giden ilanlarda o sitede yapılır.
+| İlandaki düğme | Ne yap |
+|---|---|
+| Şirketin sitesine gidiyor | Başvuru orada yapılır, o sitenin anahtarıyla |
+| "Easy Apply" | Yalnızca profil sahibi açtıysa (RULES §4). Cevabı kod verir: `limits check <profil> --site linkedin` ve `app prepare` cevabındaki `easy_apply` |
 
-"Easy Apply" ilanlarına başvurma, nedeni:
+LinkedIn otomasyonu yasaklıyor; hesap kısıtlanabilir veya kapatılabilir. Bu yüzden kapalı gelir. Açmayı sen önerme, çalıştırma sırasında ayarı sen değiştirme.
 
-- Formda dosya alanı yok. "Upload resume" düğmesi yalnızca yerel dosya seçiciyi açıyor, `file_upload` kullanılamıyor. Geriye LinkedIn'de kayıtlı eski bir CV'yi seçmek kalıyor; onun profil sahibinin şu anki CV'si olduğu doğrulanamaz (RULES §6.0).
-- LinkedIn otomasyonu yasaklıyor; hesabın kısıtlanma riski en çok burada.
+| `code` | `reason` | Ne yap |
+|---|---|---|
+| `SITE_SEARCH_ONLY` | `EASY_APPLY_OFF`, `CV_NOT_AS_IS` | `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply kapalı: elle başvur'` (`CV_NOT_AS_IS` ise `'LinkedIn Easy Apply uyarlanmış CV ile çalışmaz: elle başvur'`). Özette ilan adresiyle "elle başvurabileceklerin" altında yaz |
+| `LINKEDIN_CV_UNCONFIRMED` | `CV_NEVER_CONFIRMED`, `CV_CHANGED` | Formu açma, **kayıt yapma**: ilan `scored` kalır, sonraki çalıştırmada gelir. Bu çalıştırmada LinkedIn'de başvurma. Profil sahibine bir kez söyle: "Ayarlar > CV kartındaki LinkedIn adımını yap: CV'ni indir, LinkedIn'e yükle, 'LinkedIn'e yükledim' düğmesine bas" (http://127.0.0.1:4317/settings#linkedin-cv). O düğmenin komutu yoktur |
 
-Uygun bir "Easy Apply" ilanı `auto` çıkarsa: `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply: CV yüklenemiyor, elle başvur'`. Özette ilan adresiyle "elle başvurabileceklerin" altında yaz.
+Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya başvurunun sayfası) **"Kendim başvurdum"** düğmesine basar. Basmazsa aynı ilan şirketin kendi sitesinde bulunduğunda JAT ikinci kez başvurabilir ve gelen mailler eşleşmez. Bu düğmenin komutu yoktur: "başvurdum" derse dashboard'a yönlendir, `--to retry` ile çözme.
 
-Profil sahibi elle başvurduktan sonra dashboard'da (Takılanlar, Kuyruk veya başvurunun sayfası) **"Kendim başvurdum"** düğmesine basar. Basmazsa aynı ilan şirketin kendi sitesinde bulunduğunda JAT ikinci kez başvurabilir ve gelen mailler eşleşmez. Bu düğmenin komutu yoktur: "başvurdum" derse dashboard'a yönlendir, `--to retry` ile çözme.
+## "Easy Apply" ile başvuru
+
+`apply.md`'nin sırası geçerlidir, form sitesi `linkedin`'dir. Farkları:
+
+1. **Önce bekle, sonra formu aç.** `limits check` → `app prepare` (`easy_apply.allowed` `true` olmalı, `resume` seçilecek kaydın adıdır) → `wait <profil> --site linkedin` → "Easy Apply". Beklemeyi kod bu site için ayrı hesaplar (varsayılan 5-12 dakika). Formu yalnızca incelemek için açıp kapatma. Aynı anda tek form. Deneme modunda kod bekletmez: iki form arasında `wait --seconds 300` çağır.
+2. Dosya yüklenmez, kayıtlı CV seçilir (sayfa 2).
+3. `app applying`'e `--resume` ile seçtiğin kaydın ekranda yazan adını ver.
+
+### Görülen sayfalar (2026-12-15)
+
+`/jobs/view/<kimlik>/` sayfasındaki "Easy Apply" bir pencere açar. Üstte ilerleme yazar ("1/5 pages"; sayfa sayısı ilana göre değişir).
+
+| Sayfa | İçerik | Ne yap |
+|---|---|---|
+| 1, "Contact info" | E-posta listesi, telefon ülke kodu, telefon. Düğme: "Next" | E-postada `profile.email`'i seç. Listede yoksa `_common.md`, "E-posta adresi". Telefon `profile.phone` ile aynı olmalı |
+| 2, "Resume" | Kayıtlı PDF'ler: ad ve tarih, yuvarlak seçim düğmesi. "Upload resume", "Back", "Next" | Aşağıdaki kural |
+
+**CV seçimi:**
+
+- Yalnızca adı `easy_apply.resume` ile **harfi harfine aynı** olan kaydı seç. Aynı adda birkaç tane varsa tarihi en yeni olanı. Önceden seçili gelen kayda güvenme, seçimden sonra hangisinin işaretli olduğunu yeniden oku.
+- "Upload resume" düğmesine **tıklama**: yerel dosya seçici açılır, tarayıcı kilitlenir.
+- Öyle bir kayıt yoksa benzer adlısını seçme. Pencereyi "Discard" ile kapat, `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply: kayıtlı CV listesinde "<resume>" yok. Ayarlar > CV kartındaki LinkedIn adımını yeniden yap, sonra tekrar dene'`. Bu çalıştırmada LinkedIn'de başka Easy Apply deneme, sonrakiler de aynı yerde durur.
+- `answers.json`'a ekle: `{"question":"Resume","answer":"<seçilen ad>, LinkedIn'deki tarihi <tarih>"}`.
+
+### Henüz görülmeyenler (doğrulanmadı)
+
+| Yer | Beklenen | Kural |
+|---|---|---|
+| Soru sayfaları | 3. sayfadan itibaren | Her sayfayı doldurmadan önce tamamen oku, `apply.md` §5. LinkedIn eski cevapları kendisi doldurabilir: her birini kontrol et. Bilinmeyen zorunlu soru: "Discard", `QUESTION_NOT_IN_BANK` |
+| Ön yazı alanı | Olabilir | Alanı görünce yaz ve `cover check`'ten geçir. Alan yoksa ön yazı dosyası bırakma |
+| Son kontrol sayfası | "Review" düğmesinden sonra | Şirket, e-posta, CV adı ve cevapları oku. "Follow <şirket>" kutusunun işaretini kaldır |
+| Gönder düğmesi | **"Submit application"** | Adı tam olarak bu değilse basma: `OTHER_STOP`, metne düğmenin adını yaz. `app applying` çıkış 0 vermeden basma |
+| Onay ekranı | "Your application was sent" benzeri | Açık bir onay yazısı görmüyorsan `apply.md` §9c, "belirsiz" |
+
+- Sayfalar arasında yalnızca "Next", "Review" ve "Back" düğmelerini kullan.
+- **Bu tablodan bir şeyi ilk kez gören çalıştırma onu kaydeder:** düğmenin, sayfanın ve onay yazısının tam metnini özette "LinkedIn el kitabına eklenecek" başlığıyla, tarihle yaz. Profil sahibi isterse bu dosyaya işle ve satırı "görülen" tablosuna taşı.
+- Hiç denenmemiş bir hesapta önce `/jat-run <profil> --dry` öner: gönder düğmesine kadar bütün sayfalar görülür.
+
+### Pencereyi kapatma
+
+Çarpı "Save this application?" diye sorar. Her zaman **"Discard"**. "Save" LinkedIn'de yarım taslak bırakır.
+
+### Uyarı görürsen: o gün LinkedIn biter
+
+Aramada da başvuruda da geçerlidir. Biri bile yeter, emin olmasan da dur:
+
+- "unusual activity", "suspicious activity", "automated", "security check", "security verification", "verify your identity", "verify you're human", bulmaca veya CAPTCHA
+- "restricted", "temporarily limited", "you've reached the … limit", "try again later", "too many requests"
+- Beklenmedik giriş veya çıkış, kimlik ya da telefon doğrulama isteği, boş veya hata veren sayfaların peş peşe gelmesi
+- Aynı anlama gelen Türkçe metin ("olağandışı etkinlik", "güvenlik doğrulaması", "kısıtlandı")
+
+```bash
+pnpm -s jat site event <profil> --site linkedin --type block --detail '<ekranda yazan>' --run <run_id>
+```
+
+- LinkedIn'de CAPTCHA ve doğrulama için de `block` yaz, `captcha` değil: `block` o gün hiç kimse tarafından yeniden açılamaz (RULES §4).
+- Elindeki ilan: gönder'e basılmadıysa `OTHER_STOP`, basıldıysa `apply.md` §9c. `--submit-rejected` verme.
+- LinkedIn sekmelerini kapat. Arama dahil o gün LinkedIn'e dönme. Uyarının metnini profil sahibine hemen yaz ve hesabına kendisinin bakmasını söyle. Uyarıyı kapatıp devam etme, aşmaya çalışma.
 
 ## Arama
 
@@ -52,6 +114,4 @@ https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r6
 | Düğme | Nereye |
 |---|---|
 | "Apply" ve yanında dışarı ok (bağlantı, adı "Apply on company website") | Şirketin sitesi. Açılan adrese göre `_common.md` tablosu |
-| "Easy Apply" | Yukarıdaki kural: başvurma |
-
-Yanlışlıkla "Easy Apply" açılırsa: çarpı → "Discard". "Save" taslak bırakır, "Submit application" gönderir.
+| "Easy Apply" | "Burada başvurulur mu?" tablosu. Yanlışlıkla açılırsa: çarpı → "Discard" |

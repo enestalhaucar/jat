@@ -27,6 +27,8 @@ export interface LimitsInput {
   site: string;
   company_norm: string;
   limits: Profile["limits"];
+  /** [min, max] minutes between two applications at this site: core/sites.ts siteDelayMinutes(). */
+  delay_minutes: readonly [number, number];
   counts: { today_total: number; today_site: number; today_company: number };
   site_events_today: SiteEventInput[];
   last_submit_at_site: Date | null;
@@ -109,7 +111,7 @@ export function checkLimits(input: LimitsInput): LimitsResult {
   if (counts.today_site >= siteLimit) return deny("SITE_DAILY_REACHED");
   if (counts.today_company >= limits.per_company_per_day) return deny("COMPANY_DAILY_REACHED");
 
-  const [minMinutes, maxMinutes] = limits.same_site_delay_minutes;
+  const [minMinutes, maxMinutes] = input.delay_minutes;
   const random = input.random ?? Math.random;
   const delayMinutes = minMinutes + random() * (maxMinutes - minMinutes);
   const delay_seconds = Math.round(delayMinutes * 60);

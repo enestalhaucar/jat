@@ -38,6 +38,17 @@ export const CvSettings = z.strictObject({
 export type CvSettings = z.output<typeof CvSettings>;
 export const DEFAULT_CV_SETTINGS: CvSettings = { mode: "as_is", max_pages: 2 };
 
+/**
+ * LinkedIn "Easy Apply" (RULES §4): off until the owner has read the risk and switches it on. Not
+ * under `linkedin`, which is the address of the owner's LinkedIn page.
+ */
+export const LinkedinEasyApply = z.strictObject({
+  enabled: z.boolean().default(false),
+  /** [min, max] minutes between two applications on LinkedIn, instead of limits.same_site_delay_minutes. */
+  delay_minutes: z.tuple([amount, amount]).default([5, 12]),
+});
+export type LinkedinEasyApply = z.output<typeof LinkedinEasyApply>;
+
 /** Net and gross for one currency. TRY is monthly, USD and EUR yearly (RULES §7). */
 export const SalaryAmount = z.strictObject({ net: amount, gross: amount });
 
@@ -94,6 +105,8 @@ export const Profile = z.strictObject({
     kariyer_net: z.boolean(),
     company_ats: z.boolean(),
   }),
+  /** Profiles from before this key existed: off. */
+  linkedin_easy_apply: LinkedinEasyApply.default({ enabled: false, delay_minutes: [5, 12] }),
   thresholds: z.strictObject({
     auto_apply: z.number().int().min(0).max(100),
     review: z.number().int().min(0).max(100),

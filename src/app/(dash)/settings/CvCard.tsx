@@ -1,12 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { fmtDate } from "@/app/(dash)/queue/shared";
 import { CvSettingsForm } from "@/app/(dash)/settings/CvSettingsForm";
+import { LinkedinCvForm } from "@/app/(dash)/settings/LinkedinCvForm";
 import { CvUploadForm } from "@/app/(dash)/settings/CvUploadForm";
 import { rebuildCvAction } from "@/app/actions/cv";
 import { CopyCommand } from "@/app/components/CopyCommand";
 import { PendingButton } from "@/app/components/PendingButton";
 import { type CvView, loadCvView } from "@/io/cv/view";
 import { convertHint, setupCommand } from "@/io/dashboard/cv-actions";
+import { type LinkedinCvView, loadLinkedinCvView } from "@/io/dashboard/linkedin-cv";
 import { getDb } from "@/io/db/client";
 import { TEMPLATE_PROFILE } from "@/io/profile/create";
 
@@ -142,13 +145,59 @@ export function CvStatus({ view, profile }: { view: CvView; profile: string }) {
   );
 }
 
+/** The step that only the owner can do (RULES §4): LinkedIn's form takes no file. */
+export function LinkedinStep({ profile, view }: { profile: string; view: LinkedinCvView }) {
+  return (
+    <section id="linkedin-cv" className="scroll-mt-4 space-y-3 border-t border-neutral-100 pt-4 text-sm text-neutral-800">
+      <h3 className="font-medium text-neutral-900">LinkedIn &quot;Easy Apply&quot; için CV</h3>
+      {view.state === "tailored" && (
+        <p>
+          <Badge look="amber">Çalışmıyor</Badge> Easy Apply yalnızca CV&apos;n olduğu gibi gönderilirken çalışır. Aşağıdan &quot;CV&apos;m olduğu gibi
+          gönderilsin&quot;i seç ya da Easy Apply&apos;ı kapat.
+        </p>
+      )}
+      {view.state === "no_cv" && <p>Önce CV&apos;ni yükle. Gönderilebilir duruma gelince LinkedIn&apos;e yükleme adımı burada görünür.</p>}
+      {view.cv && (
+        <>
+          {view.state === "confirmed" && view.confirmedAt && <Badge look="green">LinkedIn&apos;e yüklendi · {fmtDate(view.confirmedAt)}</Badge>}
+          {view.state === "never" && <Badge look="amber">LinkedIn&apos;e yüklenmesi gerekiyor</Badge>}
+          {view.state === "changed" && <Badge look="red">CV değişti, LinkedIn&apos;e yeniden yükle</Badge>}
+          <p>
+            LinkedIn&apos;in formu dosya kabul etmiyor, orada kayıtlı CV&apos;lerden biri seçiliyor. Bu yüzden CV&apos;ni LinkedIn&apos;e bir kere sen
+            yüklersin. Bu adım bitmeden Easy Apply başvurusu gönderilmez.
+          </p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>
+              <a href="/api/cv?file=linkedin" download={view.cv.name} className="text-indigo-700 hover:underline">
+                {view.cv.name} dosyasını indir
+              </a>
+              . Adını değiştirme: JAT LinkedIn&apos;de tam bu adı arar.
+            </li>
+            <li>LinkedIn&apos;de bir &quot;Easy Apply&quot; formunun &quot;Resume&quot; adımında &quot;Upload resume&quot; ile yükle, listede göründüğünü kontrol et, sonra formu göndermeden kapat.</li>
+            <li>Aşağıdaki düğmeye bas. CV&apos;ni değiştirirsen bu adımları tekrarla.</li>
+          </ol>
+        </>
+      )}
+      {view.cv && <LinkedinCvForm key={`${view.cv.name}-${view.cv.hash}`} profile={profile} name={view.cv.name} hash={view.cv.hash} confirmed={view.state === "confirmed"} />}
+    </section>
+  );
+}
+
+export interface CvCardView {
+  cv: CvView;
+  /** null: Easy Apply is off. */
+  linkedin: LinkedinCvView | null;
+}
+
 /** null for the template profile, which takes no CV. */
-export async function loadCvCard(profile: string): Promise<CvView | null> {
-  return profile === TEMPLATE_PROFILE ? null : loadCvView(getDb(), profile);
+export async function loadCvCard(profile: string): Promise<CvCardView | null> {
+  if (profile === TEMPLATE_PROFILE) return null;
+  const cv = await loadCvView(getDb(), profile);
+  return { cv, linkedin: loadLinkedinCvView(getDb(), profile, cv) };
 }
 
 /** The owner's CV: state, upload and which CV is sent. Used in the settings and on the overview while the CV is missing. */
-export function CvCard({ profile, view }: { profile: string; view: CvView | null }) {
+export function CvCard({ profile, view }: { profile: string; view: CvCardView | null }) {
   return (
     <section id="cv" className="scroll-mt-4 rounded-lg border border-neutral-200 bg-white p-4">
       <h2 className="mb-3 text-sm font-semibold text-neutral-700">CV</h2>
@@ -161,9 +210,10 @@ export function CvCard({ profile, view }: { profile: string; view: CvView | null
         </p>
       ) : (
         <div className="space-y-4">
-          <CvStatus view={view} profile={profile} />
+          <CvStatus view={view.cv} profile={profile} />
           <CvUploadForm profile={profile} />
-          <CvSettingsForm key={profile} profile={profile} mode={view.mode} maxPages={view.maxPages} />
+          {view.linkedin && <LinkedinStep profile={profile} view={view.linkedin} />}
+          <CvSettingsForm key={profile} profile={profile} mode={view.cv.mode} maxPages={view.cv.maxPages} />
         </div>
       )}
     </section>

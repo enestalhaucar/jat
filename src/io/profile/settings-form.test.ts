@@ -209,6 +209,29 @@ describe("saveSettings", () => {
     expect(loadProfileOrThrow("example").profile.email_aliases).toEqual(["other@x.test"]);
   });
 
+  it("LinkedIn Easy Apply: off by default, switched on and off again, also in a profile from before it", async () => {
+    const file = path.join(tp.dir(), "profile.yaml");
+    const old = read("profile.yaml").replace(/^linkedin_easy_apply:.*\n(?: {2}.*\n)+\n/m, "");
+    expect(old).not.toContain("easy_apply");
+    writeFileSync(file, old);
+    const stored = () => loadProfileOrThrow("example").profile.linkedin_easy_apply;
+    const save = async (over: Parameters<typeof formFor>[0] = {}) =>
+      expect((await saveSettings("example", formFor(over), { db: tdb.db })).status).toBe("saved");
+
+    await save();
+    expect(read("profile.yaml")).toBe(old);
+    expect(stored()).toEqual({ enabled: false, delay_minutes: [5, 12] });
+    await save({ "linkedin_easy_apply.delay_minutes.1": "20" });
+    expect(stored()).toEqual({ enabled: false, delay_minutes: [5, 20] });
+    await save({ "linkedin_easy_apply.enabled": "on" });
+    expect(stored()).toEqual({ enabled: true, delay_minutes: [5, 20] });
+    await save(); // the page as it is now: still on
+    expect(stored().enabled).toBe(true);
+    await save({ "linkedin_easy_apply.enabled": null });
+    expect(stored()).toEqual({ enabled: false, delay_minutes: [5, 20] });
+    expect(loadProfileOrThrow("example").profile.linkedin).toBe("https://www.linkedin.com/in/ornek");
+  });
+
   it("saves booleans, lists and sites", async () => {
     await saveSettings(
       "example",

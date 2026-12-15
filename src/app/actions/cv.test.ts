@@ -2,14 +2,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { saveCvSettingsAction, uploadCvAction } from "@/app/actions/cv";
+import { confirmLinkedinCvAction, saveCvSettingsAction, uploadCvAction } from "@/app/actions/cv";
+import { GET as getCv } from "@/app/api/cv/route";
 import { mailCardAction } from "@/app/actions/mail";
 import { saveSettingsAction } from "@/app/actions/settings";
 import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
 import { makePdf } from "@/io/cv/testing";
+import { confirmedLinkedinCv } from "@/io/cv/linkedin";
+import { loadCvView } from "@/io/cv/view";
+import { loadLinkedinCvView } from "@/io/dashboard/linkedin-cv";
 import { kvGet } from "@/io/db/repo";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
 import { loadProfileOrThrow } from "@/io/profile/load";
+import { updateProfileFile } from "@/io/profile/save";
 import { EXAMPLE_DIR, type TempProfiles, useTempProfiles } from "@/io/profile/testing";
 
 const cookie = vi.hoisted(() => ({ value: "ayse" }));
@@ -127,6 +132,34 @@ describe("saveCvSettingsAction", () => {
     expect(await choose("ayse", "as_is", "9")).toMatchObject({ tone: "error" });
     expect(await choose("deniz", "tailored", "2")).toMatchObject({ tone: "error", text: expect.stringContaining("değişmiş") });
     expect(cv()).toEqual(before);
+  });
+});
+
+describe("the CV for LinkedIn Easy Apply", () => {
+  const download = () => getCv(new Request("http://127.0.0.1/api/cv?file=linkedin"));
+  const confirm = (profile: string, cv: { name: string; hash: string }) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ profile, ...cv })) fd.set(k, v);
+    return confirmLinkedinCvAction(null, fd);
+  };
+
+  it("downloads under the sending name and is confirmed by the owner, for the selected profile only", async () => {
+    await updateProfileFile("ayse", "profile", (doc) => {
+      doc.set("name", "Ayşe Kaya");
+      doc.setIn(["linkedin_easy_apply", "enabled"], true);
+    });
+    expect((await download()).status).toBe(404);
+    await upload("ayse", pdf());
+    const response = await download();
+    expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="Ayse-Kaya-CV.pdf"');
+    expect(Buffer.from(await response.arrayBuffer()).equals(readFileSync(source("ayse")))).toBe(true);
+
+    const { cv } = loadLinkedinCvView(tdb.db, "ayse", await loadCvView(tdb.db, "ayse"))!;
+    expect(await confirm("deniz", cv!)).toMatchObject({ tone: "error", text: expect.stringContaining("değişmiş") });
+    expect(await confirm("ayse", { ...cv!, hash: "0" })).toMatchObject({ tone: "error" });
+    expect(confirmedLinkedinCv(tdb.db, "ayse")).toBeNull();
+    expect(await confirm("ayse", cv!)).toMatchObject({ tone: "ok", text: expect.stringContaining("Ayse-Kaya-CV.pdf") });
+    expect(confirmedLinkedinCv(tdb.db, "ayse")).toMatchObject({ hash: cv!.hash, file_name: "Ayse-Kaya-CV.pdf" });
   });
 });
 
