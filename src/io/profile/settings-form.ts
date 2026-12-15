@@ -12,7 +12,7 @@ import {
 } from "@/core/profile/preflight";
 import { APPLY_LANGUAGES, REMOTE_MODES, SITE_KEYS, type Answers, type Profile } from "@/core/profile/schema";
 import { getDb } from "@/io/db/client";
-import { kvGet, kvSet, type Db } from "@/io/db/repo";
+import { kvDelete, kvGet, kvSet, type Db } from "@/io/db/repo";
 import { addJob, addToStringList, foldText, parsePath, removeFromStringList, removeJob, setAtPath } from "@/io/profile/edit";
 import { ProfileError } from "@/io/profile/errors";
 import { PROFILE_FILE_KINDS, parseYaml, readProfileText } from "@/io/profile/load";
@@ -314,19 +314,34 @@ export function readRawFiles(name: string): RawProfileFiles {
 
 const FIELD_FILES = new Set(Object.values(PROFILE_FILE_NAMES));
 
-export type RefreshedReport = PreflightReport & { fields_refreshed?: true };
+export type RefreshedReport = PreflightReport & {
+  fields_refreshed?: true;
+  /** When the form last re-ran the field checks; `checked_at` stays the time of the real preflight. */
+  fields_checked_at?: string;
+};
+
+/** A report this form made up on its own: no real preflight (cv, mail) is behind it. */
+function isFormOnly(report: RefreshedReport): boolean {
+  return report.fields_refreshed === true && report.skipped.length === 0 && report.checks.every((c) => c === FIELDS_CHECK);
+}
 
 /**
  * Recomputes the FIELD checks only and updates the cached preflight report. Problems of other
- * checks (cv, mail) and the `checks` / `skipped` lists of the last report are kept. Without a
- * cached report a green result is NOT cached: it would say "ready" without cv/mail ever running.
+ * checks (cv, mail), the `checks` / `skipped` lists and `checked_at` of the last real preflight are
+ * kept: saving a form checks neither the CV nor the mailbox, so it must not make them look fresh to
+ * `run start`. Without a real preflight a green result is NOT cached: it would say "ready" without
+ * cv/mail ever running.
  */
 export function refreshFieldChecks(name: string, opts: { db?: Db; now?: Date } = {}): RefreshedReport | undefined {
   const now = opts.now ?? new Date();
   const db = opts.db ?? getDb();
   const fields = checkProfileFields(readRawFiles(name));
-  const previous = kvGet<RefreshedReport>(db, name, PREFLIGHT_KV_KEY)?.value;
-  if (!previous && fields.ok) return undefined;
+  const cached = kvGet<RefreshedReport>(db, name, PREFLIGHT_KV_KEY)?.value;
+  const previous = cached && !isFormOnly(cached) ? cached : undefined;
+  if (!previous && fields.ok) {
+    if (cached) kvDelete(db, name, PREFLIGHT_KV_KEY);
+    return undefined;
+  }
 
   const keepProblems: PreflightIssue[] = (previous?.problems ?? []).filter((p) => !FIELD_FILES.has(p.file));
   const keepWarnings: PreflightIssue[] = (previous?.warnings ?? []).filter((p) => !FIELD_FILES.has(p.file));
@@ -336,7 +351,8 @@ export function refreshFieldChecks(name: string, opts: { db?: Db; now?: Date } =
     profile: name,
     problems,
     warnings: [...fields.warnings, ...keepWarnings],
-    checked_at: now.toISOString(),
+    checked_at: previous?.checked_at ?? now.toISOString(),
+    fields_checked_at: now.toISOString(),
     checks: previous?.checks ?? [FIELDS_CHECK],
     skipped: previous?.skipped ?? [],
     fields_refreshed: true,
