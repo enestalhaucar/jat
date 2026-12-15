@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { Command } from "commander";
 import { CliError, printJson } from "@/cli/output";
 import { profileAction } from "@/cli/commands/profile";
@@ -43,12 +44,16 @@ export async function cvBuild(
 ): Promise<CvBuildOk> {
   const tex = resolveCvPath(opts.tex, profile, { extensions: [".tex"], mustExist: true, option: "--tex" });
   const out = resolveCvPath(opts.out, profile, { extensions: [".pdf"], mustExist: false, option: "--out" });
+  // Another application's cv.tex must not be able to write this one's cv.pdf.
+  if (path.dirname(out) !== path.dirname(tex)) {
+    throw new CliError("PATH_NOT_ALLOWED", `--out must be in the folder of --tex: ${opts.out}`, { path: opts.out, folder: path.dirname(tex) });
+  }
   const r = await buildCv(tex, { out, timeoutMs: deps.timeoutMs });
   if (!r.ok) {
     const { ok, code, message, ...details } = r;
     throw new CliError(code, message, { ok, ...details });
   }
-  recordCvBuild(deps.db ?? getDb(), profile, { tex, hash: r.hash, pages: r.pages, pdf: r.pdf }, deps.now);
+  recordCvBuild(deps.db ?? getDb(), profile, { tex, hash: r.hash, pages: r.pages, pdf: r.pdf, pdf_hash: r.pdf_hash }, deps.now);
   return r;
 }
 
@@ -81,11 +86,11 @@ export function register(program: Command): void {
   cv.command("build")
     .description(
       "Compile a .tex with tectonic in a temp dir, require one page, copy the PDF to --out and record the build hash. " +
-        "→ {ok, pages, hash, pdf}; exit 2 with CV_BUILD_FAILED | CV_BUILD_TIMEOUT | CV_NOT_ONE_PAGE | CV_MISSING.",
+        "→ {ok, pages, hash, pdf, pdf_hash}; exit 2 with CV_BUILD_FAILED | CV_BUILD_TIMEOUT | CV_NOT_ONE_PAGE | CV_MISSING.",
     )
     .argument("<profile>", "profile name")
     .requiredOption("--tex <path>", "tailored CV (.tex) inside the data dir or the profile folder")
-    .requiredOption("--out <path>", "destination PDF inside the data dir or the profile folder")
+    .requiredOption("--out <path>", "destination PDF, in the same folder as --tex")
     .action((profile: string, opts: { tex: string; out: string }) =>
       cvAction(async () => {
         printJson(await cvBuild(profile, opts));

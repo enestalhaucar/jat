@@ -72,6 +72,7 @@ pnpm -s jat <komut> [argümanlar]
 | `PREFLIGHT_REQUIRED` | run start | Son 24 saatte tam ve yeşil ön kontrol yok. `state`: `missing` \| `red` \| `incomplete` (`--skip` kullanılmış) \| `stale` |
 | `NOT_PREPARED` | app applying, dry-done | Başvuru klasörü yok; önce `app prepare` |
 | `CV_NOT_BUILT` | app applying | `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
+| `CV_PDF_STALE` | app applying, app submitted | Klasördeki `cv.pdf`, `cv.tex`'in son derlemesinin yazdığı dosya değil (submitted'da: kontrolden geçen dosya değil). applying'de yeniden derle ve **yeni** dosyayı forma yükle |
 | `CV_BUILD_STALE` | app applying, app submitted | `cv.tex` son başarılı derlemeden (submitted'da: gönderimden) sonra değişmiş |
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
 | `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
@@ -257,11 +258,11 @@ pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare ch
 
 ### `cv build <profil> --tex <yol> --out <pdf yolu>`
 
-Uyarlanmış CV'yi tectonic ile geçici klasörde derler, tek sayfa olduğunu doğrular, PDF'i `--out`'a kopyalar. `hash`, derlenen `.tex` içeriğinin sha256'sıdır; son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
+Uyarlanmış CV'yi tectonic ile geçici klasörde derler, tek sayfa olduğunu doğrular, PDF'i `--out`'a yazar. `--out`, `--tex` ile **aynı klasörde** olmalıdır (`PATH_NOT_ALLOWED`): bir başvurunun CV'si başka başvurunun klasörüne yazılamaz. `hash` derlenen `.tex`'in, `pdf_hash` PDF'in sha256'sıdır; `app applying` ve `app submitted` diskteki dosyaları bunlarla karşılaştırır. Son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
 
 ```
 pnpm -s jat cv build enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex --out data/enes/applications/2026-12-14-acme-1/cv.pdf
-→ {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf"}
+→ {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf","pdf_hash":"51d0…"}
 
 # iki sayfa (çıkış 2)
 → {"error":"the CV is 2 pages; it must fit on 1 page","code":"CV_NOT_ONE_PAGE","ok":false,"hash":"…","pages":2}
@@ -438,7 +439,7 @@ pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: U
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 
-Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesi, CV'de uydurma yok, `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
+Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi, CV'de uydurma yok, `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
 
 ```
 pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse

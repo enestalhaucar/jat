@@ -161,7 +161,8 @@ export function cliFixture(): CliFixture {
       // cv build records the resolved path (macOS temp dirs are symlinks).
       writeFileSync(prepared.cv_pdf_target, "%PDF-1.5 stub");
       const hash = sha256Hex(readFileSync(prepared.cv_tex));
-      recordCvBuild(tdb.db, P, { tex: prepared.cv_tex, hash, pages: 1, pdf: realpathSync(prepared.cv_pdf_target) });
+      const pdf_hash = sha256Hex(readFileSync(prepared.cv_pdf_target));
+      recordCvBuild(tdb.db, P, { tex: prepared.cv_tex, hash, pages: 1, pdf: realpathSync(prepared.cv_pdf_target), pdf_hash });
       return hash;
     },
     ready(appId, runId, now) {

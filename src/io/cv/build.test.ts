@@ -39,7 +39,7 @@ describe.skipIf(!HAS_TECTONIC)("buildCv with tectonic", () => {
     async () => {
       const out = path.join(tmp, "app", "cv.pdf");
       const r = await buildCv(EXAMPLE_CV, { out });
-      expect(r).toEqual({ ok: true, pages: 1, hash: sha256Hex(readFileSync(EXAMPLE_CV)), pdf: out });
+      expect(r).toEqual({ ok: true, pages: 1, hash: sha256Hex(readFileSync(EXAMPLE_CV)), pdf: out, pdf_hash: sha256Hex(readFileSync(out)) });
       expect(readFileSync(out).subarray(0, 5).toString()).toBe("%PDF-");
       expect(countPdfPages(readFileSync(out))).toBe(1);
       expect(pdfsIn(EXAMPLE_CV_DIR)).toEqual([]);

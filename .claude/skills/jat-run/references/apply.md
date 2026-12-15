@@ -189,7 +189,7 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 
 | `code` | Ne yap |
 |---|---|
-| `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
+| `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_PDF_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
 | `PACING` | `pnpm -s jat wait --seconds <wait_seconds>`, formu yerinde bırak, komutu tekrarla |
 | `SITE_DISABLED` | Profil sahibi siteyi kapatmış: `OTHER_STOP`, metne siteyi yaz |
@@ -200,7 +200,7 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 
 `already:true` dönerse ve bu başvuru için gönder'e daha önce basılmış olabilirse (ör. konuşma yarıda kaldı) **basma**, 9c'deki "belirsiz" satırını uygula.
 
-**9b. Gönder'e bir kez bas.** `app applying`'den sonra `cv.tex`'e dokunma.
+**9b. Gönder'e bir kez bas.** `app applying`'den sonra `cv.tex` ve `cv.pdf`'e dokunma.
 
 **9c. Sonuca bak:**
 

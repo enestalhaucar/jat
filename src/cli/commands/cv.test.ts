@@ -48,9 +48,9 @@ describe.skipIf(!HAS_TECTONIC)("jat cv build", () => {
     const r = jat("cv", "build", "example", "--tex", tex, "--out", out);
     const hash = sha256Hex(readFileSync(tex));
     expect(r.status).toBe(0);
-    expect(r.json).toEqual({ ok: true, pages: 1, hash, pdf: expect.stringMatching(/acme-1\/cv\.pdf$/) });
+    expect(r.json).toEqual({ ok: true, pages: 1, hash, pdf: expect.stringMatching(/acme-1\/cv\.pdf$/), pdf_hash: sha256Hex(readFileSync(out)) });
     expect(existsSync(out)).toBe(true);
-    expect(lastCvBuild(tdb.db, "example", tex)).toMatchObject({ hash, pages: 1 });
+    expect(lastCvBuild(tdb.db, "example", tex)).toMatchObject({ hash, pages: 1, pdf_hash: sha256Hex(readFileSync(out)) });
   }, SLOW);
 
   it("two pages: exit 2, no PDF, nothing recorded", () => {

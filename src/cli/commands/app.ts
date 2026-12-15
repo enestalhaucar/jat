@@ -285,8 +285,12 @@ function cvTexHash(paths: FolderPaths): string {
   return sha256Hex(readFileSync(paths.cvTex));
 }
 
-/** The folder's cv.pdf must be the last passing build of the folder's current cv.tex. */
-function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): string {
+function cvPdfHash(paths: FolderPaths): string | null {
+  return isFile(paths.cvPdf) ? sha256Hex(readFileSync(paths.cvPdf)) : null;
+}
+
+/** The folder's cv.pdf must be, byte for byte, the last passing build of the folder's current cv.tex. */
+function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): { hash: string; pdfHash: string } {
   const hash = cvTexHash(paths);
   const build = lastCvBuild(db, profile, paths.cvTex);
   if (!build) throw new CliError("CV_NOT_BUILT", "cv.tex has no passing build; run cv build");
@@ -296,7 +300,11 @@ function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): string {
   if (!isFile(paths.cvPdf) || build.pdf !== realpathSync(paths.cvPdf)) {
     throw new CliError("CV_NOT_BUILT", `the last build did not write ${paths.cvPdf}; run cv build with that --out`);
   }
-  return hash;
+  const pdfHash = cvPdfHash(paths)!;
+  if (build.pdf_hash !== pdfHash) {
+    throw new CliError("CV_PDF_STALE", `${paths.cvPdf} is not the PDF the last build of cv.tex wrote; run cv build again and upload the new file`);
+  }
+  return { hash, pdfHash };
 }
 
 /**
@@ -332,7 +340,7 @@ export function markApplying(
     if (stop) return { stop, application_id: app.id };
 
     const { relative, absolute } = requireFolder(app);
-    const hash = requireBuiltCv(db, profile, absolute);
+    const { hash, pdfHash } = requireBuiltCv(db, profile, absolute);
     const fabricated = cvCheck(profile, { tex: absolute.cvTex });
     if (!fabricated.ok) {
       throw new CliError("CV_FABRICATION", "the tailored CV adds facts the master CV does not contain", { errors: fabricated.errors });
@@ -357,7 +365,7 @@ export function markApplying(
       db,
       profile,
       app.id,
-      { mode: "real", applySite: site, cvTexPath: relative.cvTex, cvPdfPath: relative.cvPdf, cvBuildHash: hash },
+      { mode: "real", applySite: site, cvTexPath: relative.cvTex, cvPdfPath: relative.cvPdf, cvBuildHash: hash, cvPdfHash: pdfHash },
       now,
     );
     const { application } = transitionOrThrow(db, app, event, { mode: run.mode, now });
@@ -456,6 +464,12 @@ export function markSubmitted(
         "cv.tex is not the CV that was sent: it changed after app applying; undo that edit and run app submitted again",
         { application_id: app.id, sent_hash: app.cvBuildHash },
       );
+    }
+    if (app.cvPdfHash !== null && cvPdfHash(folder.absolute) !== app.cvPdfHash) {
+      throw new CliError("CV_PDF_STALE", "cv.pdf is not the file that was checked before the submit; put it back and run app submitted again", {
+        application_id: app.id,
+        sent_hash: app.cvPdfHash,
+      });
     }
 
     writeFileSync(folder.absolute.answers, `${JSON.stringify(answers, null, 2)}\n`);

@@ -3,8 +3,9 @@ import path from "node:path";
 import { type Db, kvGet, kvSet } from "@/io/db/repo";
 
 /**
- * The last passing `jat cv build` per .tex file, kept in kv (per profile). `app submitted` (P9b)
- * compares its hash with the current cv.tex so a CV edited after its build is never sent.
+ * The last passing `jat cv build` per .tex file, kept in kv (per profile). `app applying` compares
+ * both hashes with the files on disk, so neither a CV edited after its build nor a PDF from another
+ * .tex is ever sent.
  */
 
 export const CV_BUILD_KV_PREFIX = "cv_build:";
@@ -16,6 +17,8 @@ export interface CvBuildRecord {
   hash: string;
   pages: number;
   pdf: string | null;
+  /** sha256 (hex) of the PDF. Missing in records of older versions: build again. */
+  pdf_hash?: string;
   built_at: string;
 }
 
@@ -34,7 +37,7 @@ export function cvBuildKey(texPath: string): string {
 export function recordCvBuild(
   db: Db,
   profile: string,
-  build: { tex: string; hash: string; pages: number; pdf: string | null },
+  build: { tex: string; hash: string; pages: number; pdf: string | null; pdf_hash: string },
   now: Date = new Date(),
 ): CvBuildRecord {
   const record: CvBuildRecord = { ...build, tex: realOrResolved(build.tex), built_at: now.toISOString() };

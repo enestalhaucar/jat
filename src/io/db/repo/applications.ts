@@ -40,6 +40,8 @@ export interface Application {
   cvTexPath: string | null;
   cvPdfPath: string | null;
   cvBuildHash: string | null;
+  /** sha256 of the cv.pdf that `app applying` accepted for upload. */
+  cvPdfHash: string | null;
   coverPath: string | null;
   answers: unknown;
   evidencePath: string | null;
@@ -72,6 +74,7 @@ export interface ApplicationPatch {
   cvTexPath?: string | null;
   cvPdfPath?: string | null;
   cvBuildHash?: string | null;
+  cvPdfHash?: string | null;
   coverPath?: string | null;
   answers?: unknown;
   evidencePath?: string | null;
@@ -119,6 +122,7 @@ function toApplication(row: Row): Application {
     cvTexPath: strOrNull(row, "cv_tex_path"),
     cvPdfPath: strOrNull(row, "cv_pdf_path"),
     cvBuildHash: strOrNull(row, "cv_build_hash"),
+    cvPdfHash: strOrNull(row, "cv_pdf_hash"),
     coverPath: strOrNull(row, "cover_path"),
     answers: fromJsonOrNull(row.answers_json),
     evidencePath: strOrNull(row, "evidence_path"),
@@ -238,6 +242,7 @@ export function updateApplication(
     cv_tex_path: patch.cvTexPath,
     cv_pdf_path: patch.cvPdfPath,
     cv_build_hash: patch.cvBuildHash,
+    cv_pdf_hash: patch.cvPdfHash,
     cover_path: patch.coverPath,
     answers_json: patch.answers === undefined ? undefined : toJsonOrNull(patch.answers),
     evidence_path: patch.evidencePath,

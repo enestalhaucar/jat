@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PdfParseError, countPdfPages } from "@/io/cv/pdf";
@@ -27,6 +27,8 @@ export interface CvBuildOk {
   hash: string;
   /** Absolute path of the copied PDF, or null when no destination was asked for. */
   pdf: string | null;
+  /** sha256 (hex) of the PDF that was built and checked. */
+  pdf_hash: string;
 }
 
 export interface CvBuildFailure {
@@ -184,9 +186,9 @@ export async function buildCv(texPath: string, opts: BuildCvOptions = {}): Promi
     if (opts.out) {
       out = path.resolve(opts.out);
       mkdirSync(path.dirname(out), { recursive: true });
-      copyFileSync(pdfPath, out);
+      writeFileSync(out, pdf); // the bytes that were counted and hashed
     }
-    return { ok: true, pages, hash, pdf: out };
+    return { ok: true, pages, hash, pdf: out, pdf_hash: sha256Hex(pdf) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
