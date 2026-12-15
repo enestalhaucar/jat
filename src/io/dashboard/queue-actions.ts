@@ -15,14 +15,14 @@ const NOT_QUEUED = "Bu başvuru kuyrukta değil, onay değiştirilemedi.";
 
 function queuedApp(db: Db, profile: string, appId: number) {
   const app = getApplication(db, profile, appId);
-  if (!app) return { error: "Başvuru bulunamadı." } as const;
-  if (app.status !== "queued") return { error: NOT_QUEUED } as const;
-  return { app } as const;
+  if (!app) return { ok: false, error: "Başvuru bulunamadı." } as const;
+  if (app.status !== "queued") return { ok: false, error: NOT_QUEUED } as const;
+  return { ok: true, app } as const;
 }
 
 export function approveQueued(db: Db, profile: string, appId: number, opts: { now?: Date } = {}): ActionOutcome {
   const found = queuedApp(db, profile, appId);
-  if ("error" in found) return { ok: false, error: found.error };
+  if (!found.ok) return found;
   const now = opts.now ?? new Date();
   updateApplication(db, profile, appId, { queueApproval: { at: now, by: "user" } }, now);
   return { ok: true, message: APPROVED_MESSAGE };
@@ -30,7 +30,7 @@ export function approveQueued(db: Db, profile: string, appId: number, opts: { no
 
 export function unapproveQueued(db: Db, profile: string, appId: number, opts: { now?: Date } = {}): ActionOutcome {
   const found = queuedApp(db, profile, appId);
-  if ("error" in found) return { ok: false, error: found.error };
+  if (!found.ok) return found;
   updateApplication(db, profile, appId, { queueApproval: null }, opts.now);
   return { ok: true, message: "Onay geri alındı." };
 }
@@ -38,7 +38,7 @@ export function unapproveQueued(db: Db, profile: string, appId: number, opts: { 
 /** "Reddet": skipped by the owner (status reason USER_SKIPPED) with a note. Final for the agent. */
 export async function rejectQueued(db: Db, profile: string, appId: number, opts: { now?: Date } = {}): Promise<ActionOutcome> {
   const found = queuedApp(db, profile, appId);
-  if ("error" in found) return { ok: false, error: found.error };
+  if (!found.ok) return found;
   const out = await setStatus(db, profile, appId, "skipped", opts);
   if (!out.ok) return out;
   tx(db, () => {
