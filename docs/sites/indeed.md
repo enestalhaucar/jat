@@ -1,0 +1,47 @@
+# Indeed
+
+Anahtar: `indeed`. Doğrulama: 2026-12-15, `tr.indeed.com`. Form "gözden geçir" sayfasına kadar yürütüldü, gönderilmedi.
+
+## Arama
+
+```
+https://tr.indeed.com/jobs?q=<sorgu>&l=<yer>&sort=date&fromage=<gün>&start=<0, 10, 20>
+```
+
+- `l`: `Türkiye` veya şehir (`İstanbul`). `Uzaktan` yazmak sonuçları uzaktan işlere **daraltmadı**; uzaktan olup olmadığını ilan metninden oku.
+- `fromage`: 1, 3, 7, 14.
+- "Keşfettiğin iş ilanlarına benzer" başlığının altındakiler aramanın sonucu değildir (staj, ilgisiz roller çıktı). Almasan da olur.
+- "Bu aramayı ilk gören sen ol" penceresi çıkarsa çarpıyla kapat, e-posta alarmını açma.
+
+| Bilgi | Yeri |
+|---|---|
+| İlan kimliği | Kart başlığı `a[data-jk]`, veya adresteki `vjk` |
+| Şirket, yer | `[data-testid="company-name"]`, `[data-testid="text-location"]` |
+| İlan adresi (kaydedilecek) | `https://tr.indeed.com/viewjob?jk=<kimlik>` |
+| Kolay başvuru | Kartta "Kolayca başvur" |
+
+`/rc/clk` ve `/pagead/clk` adreslerini kaydetme, yukarıdaki adresi kur.
+
+## Başvuru düğmesi
+
+| Düğme | Nereye |
+|---|---|
+| "Indeed ile Başvur" | Aynı sekmede `smartapply.indeed.com`. Bu dosyadaki form |
+| "Şirket Sitesinden Başvur" | `/applystart` üzerinden şirketin sitesi. Açılan adrese göre `_common.md` tablosu |
+
+## Form (`smartapply.indeed.com`)
+
+Adımlar ilana göre değişir. Üstte yüzde gösterir.
+
+1. **CV** (`…/resume-selection`): Indeed'de kayıtlı eski CV seçili gelir. Dosya alanı gizlidir: `data-testid="resume-selection-file-resume-radio-card-file-input"` (PDF, DOC, DOCX). `file_upload` ile bu ilanın PDF'ini yükle, yeni dosyanın adının seçili göründüğünü doğrula. "CV seçenekleri" ve "Farklı bir dosya yükle"ye tıklama. Sonra "Devam et" (sayfanın altında, kaydırman gerekir).
+2. **İşverenin soruları** (`…/questions/1`, `/2`…): zorunlular `*` ile işaretli. "Devam".
+3. Bazı ilanlarda iş deneyimi veya ön yazı adımı da olabilir (görülmedi). Ön yazı isteğe bağlıysa ekle.
+4. **Başvurunu gözden geçir** (`…/review-module`): son sayfa.
+   - İletişim e-postası **Indeed hesabının** adresidir. `profile.email` değilse gönderme: `OTHER_STOP`, "Indeed hesap e-postasını iş e-postasıyla değiştir".
+   - "… ilanları hakkında bilgilendirme e-mail'i al" kutusu işaretli gelir, kaldır.
+
+**Gönder düğmesi:** "Başvurunu gönder" (`data-testid="submit-application-button"`). "Devam et", "Devam" ve "Kaydet ve kapat" göndermez.
+
+Sayfadan çıkarken "Leave site?" uyarısı çıkabilir; gönderilmemiş formda `navigate` ile `force: true` kullan.
+
+**Onay ekranı:** görülmedi (başvuru gönderilmedi). İlk gerçek başvuruda metnini ve adresini buraya ekle.

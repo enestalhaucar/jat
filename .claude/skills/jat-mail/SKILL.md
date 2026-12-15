@@ -56,6 +56,7 @@ pnpm -s jat mail classify <profil> --email <email_id> --class <sınıf> --app <a
 pnpm -s jat mail classify <profil> --email <email_id> --class <sınıf> --confidence low
 ```
 
+- `match_refused` gelirse CLI eşleşmeyi maildeki işaretlerle doğrulayamadı (aday değil, mail başvurudan eski, işaret zayıf, başka başvuruya da uyuyor). Mail eşleşmeyenlere düştü, durum değişmedi. Tekrar deneme, `mail link` ile zorlama; özette eşleşmeyenler arasında göster.
 - `note` (`MAIL_BACKWARD_IGNORED` gibi) hata değildir: durum bilerek değişmedi.
 - `ALREADY_CLASSIFIED`: sınıf değiştirilemez, geç ve özette yaz.
 - Bir mail 3 denemede sınıflanamıyorsa geç, listeyi sonsuz döndürme.
@@ -67,6 +68,8 @@ Eşleşmeyen maili profil sahibine göster (gönderen, konu, tarih, adaylar). Ha
 ```bash
 pnpm -s jat mail link <profil> --email <email_id> --app <application_id>
 ```
+
+Profil sahibi "bu mail yanlış başvuruya bağlanmış" derse aynı komutla doğru başvuruya taşı (dashboard > Gelen kutusu'nda da yapılır). İlk başvuruya not düşer ama durumu **geri alınmaz** (`moved_from`): yanlış `red` gibi bir durumu dashboard'daki başvuru sayfasından kendisinin düzeltmesini söyle.
 
 `/jat-run` içindeyken sorma, özette listele.
 

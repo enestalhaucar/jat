@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PREFLIGHT_MAX_AGE_MS, requirePreflight } from "@/cli/commands/run";
 import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
 import { kvGet, kvSet } from "@/io/db/repo";
 import { openTempDb, type TempDb } from "@/io/db/repo/test-db";
@@ -10,6 +11,7 @@ import {
   parseList,
   parseNumberField,
   parseSettingsForm,
+  type RefreshedReport,
   saveSettings,
   toFormValues,
 } from "@/io/profile/settings-form";
@@ -43,6 +45,23 @@ function formFor(overrides: Record<string, string | string[] | null> = {}): Form
   }
   return fd;
 }
+
+/** Every field the template leaves open: the field checks pass with these. */
+const COMPLETE = {
+  name: "Ayşe Yılmaz",
+  email: "ayse.jobs@gmail.com",
+  phone: "+90 532 111 22 33",
+  current_employer: "none",
+  "salary.TRY.net": "80000",
+  "salary.TRY.gross": "100000",
+  "salary.USD.net": "40000",
+  "salary.USD.gross": "50000",
+  "salary.EUR.net": "38000",
+  "salary.EUR.gross": "48000",
+  "answers.notice_period": "1 ay",
+  linkedin: "",
+  github: "",
+};
 
 describe("parsers", () => {
   it("splits lists on commas and lines, trims and dedupes", () => {
@@ -191,8 +210,9 @@ describe("saveSettings", () => {
 
     // example template: salaries are 0 → ZERO_SALARY problems; set them all so field checks pass except placeholders
     await saveSettings("example", formFor({ "salary.TRY.net": "80000" }), { db: tdb.db, now });
-    const report = kvGet<PreflightReport & { fields_refreshed?: boolean }>(tdb.db, "example", PREFLIGHT_KV_KEY)!.value;
-    expect(report.checked_at).toBe(now.toISOString());
+    const report = kvGet<RefreshedReport>(tdb.db, "example", PREFLIGHT_KV_KEY)!.value;
+    expect(report.checked_at).toBe(prev.checked_at);
+    expect(report.fields_checked_at).toBe(now.toISOString());
     expect(report.fields_refreshed).toBe(true);
     expect(report.checks).toEqual(["fields", "cv", "mail"]);
     expect(report.problems.some((p) => p.message_tr === "eski alan sorunu")).toBe(false);
@@ -203,24 +223,46 @@ describe("saveSettings", () => {
   });
 
   it("does not cache a green result when no report existed (cv/mail never ran)", async () => {
-    const fd = formFor({
-      name: "Ayşe Yılmaz",
-      email: "ayse.jobs@gmail.com",
-      phone: "+90 532 111 22 33",
-      current_employer: "none",
-      "salary.TRY.net": "80000",
-      "salary.TRY.gross": "100000",
-      "salary.USD.net": "40000",
-      "salary.USD.gross": "50000",
-      "salary.EUR.net": "38000",
-      "salary.EUR.gross": "48000",
-      "answers.notice_period": "1 ay",
-      linkedin: "",
-      github: "",
-    });
+    const fd = formFor(COMPLETE);
     const state = await saveSettings("example", fd, { db: tdb.db });
     expect(state.status).toBe("saved");
     expect(kvGet(tdb.db, "example", PREFLIGHT_KV_KEY)).toBeUndefined();
+  });
+});
+
+describe("a settings save and the age of the preflight", () => {
+  const CHECKED = new Date("2026-12-10T10:00:00.000Z");
+  const green: PreflightReport = {
+    ok: true,
+    profile: "example",
+    problems: [],
+    warnings: [],
+    checked_at: CHECKED.toISOString(),
+    checks: ["fields", "cv", "mail"],
+    skipped: [],
+  };
+
+  it("does not make an old CV and mailbox check fresh: run start still refuses", async () => {
+    kvSet(tdb.db, "example", PREFLIGHT_KV_KEY, green, CHECKED);
+    const now = new Date(CHECKED.getTime() + PREFLIGHT_MAX_AGE_MS + 60_000);
+    expect((await saveSettings("example", formFor(COMPLETE), { db: tdb.db, now })).status).toBe("saved");
+    expect(kvGet<PreflightReport>(tdb.db, "example", PREFLIGHT_KV_KEY)!.value.ok).toBe(true);
+    expect(() => requirePreflight(tdb.db, "example", now)).toThrow(expect.objectContaining({ details: expect.objectContaining({ state: "stale" }) }));
+  });
+
+  it("keeps a check of the last 24 hours usable", async () => {
+    kvSet(tdb.db, "example", PREFLIGHT_KV_KEY, green, CHECKED);
+    const now = new Date(CHECKED.getTime() + 60_000);
+    await saveSettings("example", formFor(COMPLETE), { db: tdb.db, now });
+    expect(() => requirePreflight(tdb.db, "example", now)).not.toThrow();
+  });
+
+  it("red then fixed from the form, without any real preflight: still no preflight", async () => {
+    const now = new Date(CHECKED.getTime());
+    await saveSettings("example", formFor({ "salary.TRY.net": "80000" }), { db: tdb.db, now });
+    expect(kvGet<PreflightReport>(tdb.db, "example", PREFLIGHT_KV_KEY)!.value.ok).toBe(false);
+    await saveSettings("example", formFor(COMPLETE), { db: tdb.db, now });
+    expect(() => requirePreflight(tdb.db, "example", now)).toThrow(expect.objectContaining({ details: expect.objectContaining({ state: "missing" }) }));
   });
 });
 

@@ -1,3 +1,4 @@
+import { isSubmitUnsettled, type MailTarget } from "@/core/mail/prematch";
 import { transition, type TransitionMove, type TransitionNote } from "@/core/status";
 import type { ApplicationStatus, MailClass } from "@/core/status-values";
 
@@ -23,11 +24,13 @@ export interface MailPlan {
   blacklistJob: boolean;
 }
 
-export function planMail(
-  app: { status: ApplicationStatus; statusReason: string | null },
-  mailClass: MailClass,
-): MailPlan {
-  const r = transition(app.status, { actor: "mail", kind: "mail", mailClass }, { statusReason: app.statusReason });
+/**
+ * A row whose submit was pressed is judged as `applying`, wherever a later stop left it: the answer
+ * proves the application arrived (RULES §8), so it moves exactly like an interrupted submit.
+ */
+export function planMail(app: MailTarget, mailClass: MailClass): MailPlan {
+  const status = isSubmitUnsettled(app) ? "applying" : app.status;
+  const r = transition(status, { actor: "mail", kind: "mail", mailClass }, { statusReason: app.statusReason });
   // The machine answers every mail with a move or a no-op; a refusal would be a bug there.
   if (!r.ok) throw new Error(`mail event refused: ${r.code}`);
   return {

@@ -1,26 +1,50 @@
 import { normalizeCompany, normalizeTitle } from "@/core/rules/normalize";
-import { UNCERTAIN_SUBMIT, type ApplicationStatus } from "@/core/status-values";
+import { STATUS_REASONS, UNCERTAIN_SUBMIT, type ApplicationStatus } from "@/core/status-values";
 import { matchKey } from "@/core/text";
 
 /**
  * Which applications a mail may belong to (RULES §12.3: sender domain, company name, position).
- * A hint for the agent, never a decision: the agent reads the mail, picks one or none, and
- * only a confident pick moves an application.
+ * matchMail is a hint for the agent, which reads the mail and picks one or none. checkMatch is the
+ * other half: a confident pick moves an application only if these facts support it too, so a
+ * misread (or a mail written to mislead) cannot reject an unrelated application.
  */
 
 export const MAX_CANDIDATES = 3;
 
-/**
- * Applications that can still get an answer. `applying` is here because mail is read before
- * `run start` turns an interrupted submit into blocked(UNCERTAIN_SUBMIT) (RULES §8).
- */
-export function acceptsMail(app: { status: ApplicationStatus; statusReason: string | null }): boolean {
-  if (app.status === "blocked") return app.statusReason === UNCERTAIN_SUBMIT;
-  return MATCHABLE.includes(app.status);
+/** What mail matching needs to know about an application row. */
+export interface MailTarget {
+  status: ApplicationStatus;
+  statusReason: string | null;
+  /** The row entered `applying` at least once: submit was pressed, so the site may have taken it. */
+  submitAttempted: boolean;
 }
-const MATCHABLE: readonly ApplicationStatus[] = ["applying", "applied", "seen", "interview", "silent"];
-/** Statuses to load before filtering with acceptsMail. */
-export const MATCHABLE_STATUSES: readonly ApplicationStatus[] = [...MATCHABLE, "blocked"];
+
+/** Submitted or being submitted: an answer is expected. */
+const AWAITS_ANSWER: readonly ApplicationStatus[] = ["applying", "applied", "seen", "interview", "silent"];
+/** Where a row can be while nobody knows yet whether a pressed submit went through. */
+const UNSETTLED: readonly ApplicationStatus[] = ["found", "scored", "queued", "dry", "blocked"];
+/** Block reasons that mean "the site may already have the application", among those this build knows. */
+const SUBMIT_PENDING_REASONS: readonly string[] = [UNCERTAIN_SUBMIT, "AWAITING_CODE"].filter((r) =>
+  (STATUS_REASONS as readonly string[]).includes(r),
+);
+
+/**
+ * Submit was pressed but the outcome is not recorded (RULES §8). The reason of the stop does not
+ * matter: a CAPTCHA or a code prompt after the click says nothing about what the site stored.
+ */
+export function isSubmitUnsettled(app: MailTarget): boolean {
+  if (app.submitAttempted) return UNSETTLED.includes(app.status);
+  return app.status === "blocked" && app.statusReason !== null && SUBMIT_PENDING_REASONS.includes(app.statusReason);
+}
+
+/**
+ * Applications a mail may belong to: everything that was submitted or may have been. Finished ones
+ * (rejected, offer, skipped) that were submitted stay in, so a late mail about them is not taken
+ * for another application of the same company; the status machine keeps their status.
+ */
+export function acceptsMail(app: MailTarget): boolean {
+  return app.submitAttempted || AWAITS_ANSWER.includes(app.status) || isSubmitUnsettled(app);
+}
 
 /**
  * Shared senders: the domain names the recruiting system or job board, not the company. The company
@@ -178,7 +202,14 @@ function titleReason(mail: PreparedMail, title: string): MatchReason | null {
   return hits > 0 && hits * 2 >= words.length ? "title_partly_in_subject" : null;
 }
 
-function scoreOne(mail: PreparedMail, app: ApplicationForMatch): MailCandidate | null {
+interface Scored {
+  candidate: MailCandidate;
+  /** Uncapped sum: near 100 the cap would hide the distance between two candidates. */
+  points: number;
+  at: string;
+}
+
+function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
   const companyKey = matchKey(normalizeCompany(app.company));
   const why: MatchReason[] = [];
   const sender = senderReason(mail, app, squash(companyKey), companyKey.split(" ")[0] ?? "");
@@ -196,19 +227,64 @@ function scoreOne(mail: PreparedMail, app: ApplicationForMatch): MailCandidate |
   const since = Date.parse(app.submittedAt ?? app.createdAt);
   if (mail.receivedAt < since - CLOCK_SKEW_MS) why.push("older_than_application");
 
-  const score = Math.min(100, Math.max(0, why.reduce((sum, w) => sum + POINTS[w], 0)));
-  return score === 0 ? null : { applicationId: app.applicationId, company: app.company, title: app.title, score, why };
+  const points = why.reduce((sum, w) => sum + POINTS[w], 0);
+  if (points <= 0) return null;
+  const { applicationId, company } = app;
+  const candidate = { applicationId, company, title: app.title, score: Math.min(100, points), why };
+  return { candidate, points, at: app.submittedAt ?? app.createdAt };
 }
 
-/** Best first, at most MAX_CANDIDATES; equal scores: the most recent application first. */
-export function matchMail(mail: MailForMatch, apps: readonly ApplicationForMatch[]): MailCandidate[] {
+/** Best first; equal scores: the most recent application first. */
+function rank(mail: MailForMatch, apps: readonly ApplicationForMatch[]): Scored[] {
   const prepared = prepare(mail);
   return apps
-    .flatMap((app) => {
-      const c = scoreOne(prepared, app);
-      return c ? [{ c, at: app.submittedAt ?? app.createdAt }] : [];
-    })
-    .sort((a, b) => b.c.score - a.c.score || b.at.localeCompare(a.at) || b.c.applicationId - a.c.applicationId)
+    .flatMap((app) => scoreOne(prepared, app) ?? [])
+    .sort(
+      (a, b) =>
+        b.candidate.score - a.candidate.score ||
+        b.at.localeCompare(a.at) ||
+        b.candidate.applicationId - a.candidate.applicationId,
+    );
+}
+
+/** The best candidates for the agent to look at, at most MAX_CANDIDATES. */
+export function matchMail(mail: MailForMatch, apps: readonly ApplicationForMatch[]): MailCandidate[] {
+  return rank(mail, apps)
     .slice(0, MAX_CANDIDATES)
-    .map(({ c }) => c);
+    .map((s) => s.candidate);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Confirming a pick
+
+/** Points the picked application must be ahead of every other one: the smallest title sign. */
+export const CLEAR_MARGIN = 10;
+
+/** Why a confident pick is stored as unmatched instead. */
+export const MATCH_REFUSALS = ["NOT_CANDIDATE", "OLDER_THAN_APPLICATION", "WEAK_MATCH", "AMBIGUOUS"] as const;
+export type MatchRefusal = (typeof MATCH_REFUSALS)[number];
+
+export const MATCH_REFUSAL_LABELS: Record<MatchRefusal, string> = {
+  NOT_CANDIDATE: "mailde bu başvuruya işaret eden bir şey yok",
+  OLDER_THAN_APPLICATION: "mail başvurudan eski",
+  WEAK_MATCH: "mailde yalnızca zayıf işaretler var",
+  AMBIGUOUS: "mail başka bir başvuruya da ait olabilir",
+};
+
+const TITLE_SIGNS: readonly MatchReason[] = ["title_in_subject", "title_partly_in_subject", "title_in_text"];
+
+/** Signs an unrelated mail also shows: a newsletter names companies, domains look alike, titles repeat. */
+function isWeak(why: readonly MatchReason[]): boolean {
+  const only = (...signs: MatchReason[]) => why.every((w) => signs.includes(w));
+  return only(...TITLE_SIGNS) || only("company_in_text", "title_partly_in_subject") || only("sender_domain_similar");
+}
+
+/** null: the mail's own facts single out this application. */
+export function checkMatch(mail: MailForMatch, apps: readonly ApplicationForMatch[], applicationId: number): MatchRefusal | null {
+  const ranked = rank(mail, apps);
+  const picked = ranked.find((s) => s.candidate.applicationId === applicationId);
+  if (!picked) return "NOT_CANDIDATE";
+  if (picked.candidate.why.includes("older_than_application")) return "OLDER_THAN_APPLICATION";
+  if (isWeak(picked.candidate.why)) return "WEAK_MATCH";
+  return ranked.every((s) => s === picked || picked.points - s.points >= CLEAR_MARGIN) ? null : "AMBIGUOUS";
 }

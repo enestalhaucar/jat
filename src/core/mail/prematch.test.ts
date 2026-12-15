@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptsMail, type ApplicationForMatch, type MailForMatch, matchMail, splitDomain } from "@/core/mail/prematch";
+import { acceptsMail, type ApplicationForMatch, checkMatch, CLEAR_MARGIN, type MailForMatch, matchMail, splitDomain } from "@/core/mail/prematch";
 import { APPLICATION_STATUSES } from "@/core/status-values";
 
 const app = (applicationId: number, company: string, title = "Backend Engineer", extra: Partial<ApplicationForMatch> = {}) => ({
@@ -19,11 +19,17 @@ const mail = (m: Partial<MailForMatch>): MailForMatch => ({
 });
 
 describe("acceptsMail", () => {
-  it("covers submitted applications and uncertain submits only", () => {
-    const open = APPLICATION_STATUSES.filter((status) => acceptsMail({ status, statusReason: null }));
-    expect(open).toEqual(["applying", "applied", "seen", "interview", "silent"]);
-    expect(acceptsMail({ status: "blocked", statusReason: "UNCERTAIN_SUBMIT" })).toBe(true);
-    expect(acceptsMail({ status: "blocked", statusReason: "LOGIN_REQUIRED" })).toBe(false);
+  const accepted = (submitAttempted: boolean) =>
+    APPLICATION_STATUSES.filter((status) => acceptsMail({ status, statusReason: null, submitAttempted }));
+
+  it("covers submitted applications and uncertain submits", () => {
+    expect(accepted(false)).toEqual(["applying", "applied", "seen", "interview", "silent"]);
+    expect(acceptsMail({ status: "blocked", statusReason: "UNCERTAIN_SUBMIT", submitAttempted: false })).toBe(true);
+    expect(acceptsMail({ status: "blocked", statusReason: "LOGIN_REQUIRED", submitAttempted: false })).toBe(false);
+  });
+
+  it("covers every application whose submit was pressed, whatever happened to it since", () => {
+    expect(accepted(true)).toEqual(APPLICATION_STATUSES);
   });
 });
 
@@ -96,5 +102,68 @@ describe("matchMail", () => {
   it("nothing known → no candidate", () => {
     expect(matchMail(mail({ from: "news@shop.test", fromDomain: "shop.test", subject: "Sale", text: "Buy" }), [app(1, "Acme")])).toEqual([]);
     expect(matchMail(mail({}), [app(1, "Acme")])).toEqual([]);
+  });
+});
+
+describe("checkMatch: may a confident pick move the application?", () => {
+  const acmeMail = (subject: string, text = "") => mail({ from: "hr@acme.com", fromDomain: "acme.com", subject, text });
+
+  it("one clear candidate", () => {
+    expect(checkMatch(acmeMail("Your application"), [app(1, "Acme"), app(2, "Globex")], 1)).toBeNull();
+  });
+
+  it("not a candidate: nothing in the mail points at the application", () => {
+    const m = mail({ from: "hr@unrelated.test", fromDomain: "unrelated.test", subject: "Update", text: "We decided not to move forward." });
+    expect(checkMatch(m, [app(1, "Acme")], 1)).toBe("NOT_CANDIDATE");
+    expect(checkMatch(acmeMail("Your application"), [app(1, "Acme"), app(2, "Globex")], 2)).toBe("NOT_CANDIDATE");
+    expect(checkMatch(acmeMail("Your application"), [app(1, "Acme")], 99)).toBe("NOT_CANDIDATE");
+  });
+
+  it("the mail is older than the application", () => {
+    const late = app(1, "Acme", "Backend Engineer", { submittedAt: "2026-12-12T09:00:00.000Z" });
+    expect(checkMatch(acmeMail("Acme: Backend Engineer"), [late], 1)).toBe("OLDER_THAN_APPLICATION");
+  });
+
+  it.each([
+    ["only the title", { from: "x@other.test", fromDomain: "other.test", subject: "Backend Engineer" }],
+    ["the name in the text", { from: "x@other.test", fromDomain: "other.test", text: "Acme and 40 others are hiring" }],
+    ["the name in the text and half the title", { from: "x@other.test", fromDomain: "other.test", subject: "Backend news", text: "Acme is hiring" }],
+    ["a similar domain", { from: "x@acmeville.test", fromDomain: "acmeville.test", subject: "Hello" }],
+  ])("weak: %s", (_label, m) => {
+    expect(matchMail(mail(m), [app(1, "Acme")])).toHaveLength(1);
+    expect(checkMatch(mail(m), [app(1, "Acme")], 1)).toBe("WEAK_MATCH");
+  });
+
+  it("an ATS mail that names company and title in its text is enough", () => {
+    const m = mail({ from: "no-reply@greenhouse.io", fromDomain: "greenhouse.io", subject: "Thank you", text: "Acme received your application for Backend Engineer." });
+    expect(checkMatch(m, [app(1, "Acme")], 1)).toBeNull();
+  });
+
+  it("two openings of one company: the title must tell them apart by CLEAR_MARGIN", () => {
+    const apps = [app(1, "Acme", "Backend Engineer"), app(2, "Acme", "Data Analyst")];
+    expect(checkMatch(acmeMail("Your application"), apps, 1)).toBe("AMBIGUOUS");
+    expect(checkMatch(acmeMail("Your application"), apps, 2)).toBe("AMBIGUOUS");
+    // the smallest title sign is worth exactly the margin
+    expect(CLEAR_MARGIN).toBe(10);
+    const named = acmeMail("Your application", "about the Backend Engineer role");
+    expect(checkMatch(named, apps, 1)).toBeNull();
+    expect(checkMatch(named, apps, 2)).toBe("AMBIGUOUS");
+  });
+
+  it("a gap below the margin is not clear: domain by name (50) against domain by apply URL (45)", () => {
+    const apps = [app(1, "Acme"), app(2, "Initech", "Backend Engineer", { applyUrl: "https://jobs.acme.com/2" })];
+    expect(checkMatch(acmeMail("Hello"), apps, 1)).toBe("AMBIGUOUS");
+  });
+
+  it("the cap at 100 does not hide a margin", () => {
+    const apps = [app(1, "Acme", "Backend Developer"), app(2, "Acme", "Backend Engineer")];
+    const m = acmeMail("Acme: Backend Developer");
+    expect(checkMatch(m, apps, 1)).toBeNull();
+    expect(checkMatch(m, apps, 2)).toBe("AMBIGUOUS");
+  });
+
+  it("looks past the candidates that are shown", () => {
+    const apps = [1, 2, 3, 4].map((n) => app(n, "Acme", "Backend Engineer", { submittedAt: `2026-12-0${n}T09:00:00.000Z` }));
+    expect(checkMatch(acmeMail("Hello"), apps, 1)).toBe("AMBIGUOUS");
   });
 });
