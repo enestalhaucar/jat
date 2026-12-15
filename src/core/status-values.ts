@@ -180,6 +180,13 @@ export const SKIP_REASONS = ["JOB_CLOSED", "DUPLICATE", "BLACKLISTED"] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 /**
+ * Why the agent gives up a posting the rules engine had accepted, before submitting (`app skip`):
+ * the application page contradicts what was extracted ("US citizens only"), or the job is closed.
+ */
+export const AGENT_SKIP_REASONS = ["POSTING_CONTRADICTS", "JOB_CLOSED"] as const;
+export type AgentSkipReason = (typeof AGENT_SKIP_REASONS)[number];
+
+/**
  * Every value src/core/status.ts writes to `applications.status_reason`. The dashboard shows
  * STATUS_REASON_LABELS; the column itself is free TEXT, so this list is the contract.
  */
@@ -188,6 +195,7 @@ export const STATUS_REASONS = [
   UNCERTAIN_SUBMIT,
   ...SUSPICIOUS_REASONS,
   ...SKIP_REASONS,
+  "POSTING_CONTRADICTS",
   "SCORE_SKIP",
   "USER_SKIPPED",
   "NO_RESPONSE_30_DAYS",
@@ -212,6 +220,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   JOB_CLOSED: "ilan kapanmış",
   DUPLICATE: "tekrar eden ilan",
   BLACKLISTED: "kara listede",
+  POSTING_CONTRADICTS: "başvuru sayfasındaki şart kriterlere uymuyor",
   SCORE_SKIP: "kriterlere veya puana uymadı",
   USER_SKIPPED: "profil sahibi atladı",
   NO_RESPONSE_30_DAYS: "30 gündür yanıt yok",

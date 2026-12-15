@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listApps, markDryDone, prepareApp, showApp } from "@/cli/commands/app";
+import { listApps, markDryDone, prepareApp, showApp, skipApp } from "@/cli/commands/app";
 import { limitsFor } from "@/cli/commands/limits";
 import { queueList } from "@/cli/commands/queue";
 import { finishRun, PREFLIGHT_MAX_AGE_MS, runStatus } from "@/cli/commands/run";
@@ -10,6 +10,7 @@ import { recordSiteEvent } from "@/cli/commands/site";
 import { type CliFixture, cliFixture, minutes, NOW, P } from "@/cli/testing";
 import { makeJob } from "@/core/rules/testing";
 import { applyTransition } from "@/io/applications/transitions";
+import { listSkipped } from "@/io/dashboard/queue";
 import { classifyEmail, countApplicationsToday, getRun, insertEmail, kvDelete, listBlockedItems, listStatusEvents, updateApplication } from "@/io/db/repo";
 
 const HAS_TECTONIC = spawnSync("tectonic", ["--version"], { encoding: "utf8" }).status === 0;
@@ -322,6 +323,68 @@ describe("app prepare", () => {
     expect(() => fx.prepare(999, run.run_id)).toThrow(code("APPLICATION_NOT_FOUND"));
     expect(() => fx.prepare(listed, 999)).toThrow(code("RUN_NOT_FOUND"));
   });
+});
+
+describe("app skip", () => {
+  const skip = (appId: number, over: Partial<Parameters<typeof skipApp>[2]> = {}) =>
+    skipApp(fx.db, P, { appId, reason: "posting_contradicts", note: "Formda: US citizens only", now: minutes(3), ...over });
+
+  it("skips a prepared auto job with a note; repeating changes nothing; the dashboard shows the reason", () => {
+    const run = fx.start("real");
+    const appId = fx.posting();
+    fx.prepare(appId, run.run_id);
+    expect(skip(appId)).toEqual({ ok: true, already: false, application_id: appId, status: "skipped", status_reason: "POSTING_CONTRADICTS" });
+    expect(skip(appId, { reason: "job_closed" })).toMatchObject({ already: true, status_reason: "POSTING_CONTRADICTS" });
+    expect(fx.app(appId).notes.map((n) => n.text)).toEqual(["Formda: US citizens only"]);
+    expect(listStatusEvents(fx.db, P, appId).at(-1)).toMatchObject({ fromStatus: "scored", toStatus: "skipped", reason: "POSTING_CONTRADICTS", by: "agent" });
+    expect(listSkipped(fx.db, P).rows[0]!.reasons).toEqual([
+      { code: "POSTING_CONTRADICTS", label: "başvuru sayfasındaki şart kriterlere uymuyor" },
+    ]);
+    expect(() => fx.applying(appId, run.run_id)).toThrow(code("FINAL_STATUS"));
+    expect(today()).toBe(0);
+  });
+
+  it("needs a short note for a contradiction, not for a closed job", () => {
+    const appId = fx.posting();
+    expect(() => skip(appId, { note: "  " })).toThrow(code("INVALID_VALUE"));
+    expect(() => skip(appId, { note: "x".repeat(501) })).toThrow(code("INVALID_VALUE"));
+    expect(fx.app(appId).status).toBe("scored");
+    expect(skip(appId, { reason: "job_closed", note: null })).toMatchObject({ status_reason: "JOB_CLOSED" });
+    expect(fx.app(appId).notes.map((n) => n.text)).toEqual(["İlan kapanmış"]);
+  });
+
+  it("works after a dry run of an auto job, not on queue items, approved or tried dry", () => {
+    const dry = fx.start("dry");
+    const [auto, approved, waiting] = [fx.posting(), fx.posting({ score: 60 }), fx.posting({ score: 60 })];
+    approve(approved);
+    for (const id of [auto, approved]) {
+      ready(id, dry.run_id);
+      if (id === approved) expect(() => skip(id)).toThrow(code("USER_DECISION_REQUIRED"));
+      markDryDone(fx.db, P, { appId: id, runId: dry.run_id, now: minutes(2) });
+    }
+    expect(skip(auto)).toMatchObject({ status: "skipped" });
+    for (const id of [approved, waiting]) expect(() => skip(id)).toThrow(code("USER_DECISION_REQUIRED"));
+    expect(fx.app(approved)).toMatchObject({ status: "dry", queueApprovedBy: "user" });
+  });
+
+  it("is refused once the submit was pressed, and after it", () => {
+    const run = fx.start("real");
+    const appId = fx.posting();
+    const p = ready(appId, run.run_id);
+    fx.applying(appId, run.run_id);
+    expect(() => skip(appId)).toThrow(code("ILLEGAL_TRANSITION"));
+    expect(fx.app(appId).status).toBe("applying");
+    fx.submitted(appId, p);
+    expect(() => skip(appId)).toThrow(code("ALREADY_APPLIED"));
+  });
+
+  it("through the CLI", () => {
+    const appId = String(fx.posting());
+    const run = (...args: string[]) => fx.jat("app", "skip", P, "--app", appId, ...args);
+    expect(run("--reason", "other", "--note", "x")).toMatchObject({ status: 2, json: { code: "USAGE" } });
+    expect(run("--reason", "posting_contradicts")).toMatchObject({ status: 2, json: { code: "INVALID_VALUE" } });
+    expect(run("--reason", "posting_contradicts", "--note", "US only")).toMatchObject({ status: 0, json: { status: "skipped", already: false } });
+  }, SLOW);
 });
 
 describe("app applying", () => {

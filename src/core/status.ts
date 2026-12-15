@@ -11,6 +11,7 @@
  *                                              ─dry_prepared→ dry          (dry runs only)
  *   scored / queued(approved) / dry / applying ─stop→ blocked | queued     (RULES §10 decides which)
  *   applying ─submit_interrupted (run start)→ blocked(UNCERTAIN_SUBMIT)
+ *   scored(auto) / dry(auto) ─agent_skip→ skipped                          (the page contradicts the extraction)
  *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
  *   any non-terminal ─mark_suspicious→ suspicious
@@ -36,6 +37,7 @@ import {
   APPLICATION_STATUSES,
   UNCERTAIN_SUBMIT,
   type Actor,
+  type AgentSkipReason,
   type ApplicationStatus,
   type Decision,
   type MailClass,
@@ -95,6 +97,11 @@ export type TransitionEvent =
   | { actor: "agent"; kind: "stop"; reason: StopReason }
   /** The posting is closed, a duplicate, or now blacklisted. */
   | { actor: "agent"; kind: "skip"; reason: SkipReason }
+  /**
+   * The agent's own judgement on the application page: it contradicts the extraction, or the job is
+   * closed. Only for auto-decided work before the submit; what came from the queue is the owner's.
+   */
+  | { actor: "agent"; kind: "agent_skip"; reason: AgentSkipReason }
   /** RULES §10 scam signals; allowed from every non-terminal status. */
   | { actor: "agent" | "user"; kind: "mark_suspicious"; reason: SuspiciousReason }
   /** Dry run (`--dry`): everything is prepared and filled; submit is NOT pressed (RULES §8). */
@@ -131,6 +138,7 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
   scored: ["agent", "system"],
   stop: ["agent"],
   skip: ["agent"],
+  agent_skip: ["agent"],
   mark_suspicious: ["agent", "user"],
   dry_prepared: ["agent"],
   about_to_submit: ["agent"],
@@ -405,6 +413,13 @@ export function transition(
       if (current === "blocked" && ctx.statusReason === UNCERTAIN_SUBMIT) return fail("USER_DECISION_REQUIRED");
       if (PRE_SUBMIT.includes(current) || current === "blocked") return move("skipped", event.reason);
       return fail("ILLEGAL_TRANSITION"); // applying: submit is being pressed
+    }
+
+    case "agent_skip": {
+      if (current === "skipped") return noop();
+      // A dry row the owner approved came through the queue, whatever its score was.
+      if (current === "queued" || (current === "dry" && ctx.queueApprovedBy === "user")) return fail("USER_DECISION_REQUIRED");
+      return workGate(current, ctx) ?? move("skipped", event.reason);
     }
 
     case "mark_suspicious": {

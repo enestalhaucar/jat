@@ -35,7 +35,7 @@ pnpm -s jat <komut> [argümanlar]
 | `YAML_PARSE_ERROR` | profile set, answers, blacklist | YAML ayrıştırılamadı |
 | `VALIDATION_FAILED` | profile set, answers, blacklist | Yazılacak değer şemaya uymuyor; dosya değişmedi |
 | `INVALID_PATH` | profile set, cv, cover | `--path` geçersiz; cv/cover'da dosya uzantısı yanlış (`.tex`, `.pdf`, `.md`/`.txt`) |
-| `INVALID_VALUE` | profile set, blacklist, job add, eval save, site event, run start (`--max`), wait, app list, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
+| `INVALID_VALUE` | profile set, blacklist, job add, eval save, site event, run start (`--max`), wait, app list, app skip, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
 | `PROFILE_LOCKED` | profil yazan komutlar | Kilit alınamadı (başka yazma sürüyor); tekrar dene |
 | `LOCK_LOST` | profil yazan komutlar | Yazma sırasında kilit kaybedildi; dosya değişmedi, tekrar dene |
 | `INVALID_SKIP` | preflight | `--skip fields` verilemez |
@@ -72,7 +72,7 @@ pnpm -s jat <komut> [argümanlar]
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
-| `USER_DECISION_REQUIRED` | blocked resolve | Gönderim belirsiz; kararı yalnızca profil sahibi dashboard'dan verir |
+| `USER_DECISION_REQUIRED` | blocked resolve, app skip | Gönderim belirsiz veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
 | `ALREADY_SCORED`, `FINAL_STATUS`, … | durum değiştiren komutlar | Durum makinesi geçişi reddetti (`src/core/status.ts` `TRANSITION_ERROR_CODES`); `status` alanı mevcut durumu verir. Hiçbir şey yazılmaz |
 
 Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REGION_UNKNOWN`, …) hata değildir; başarılı cevabın `codes` / `code` alanında gelir. Listesi ve Türkçe karşılıkları: `src/core/rules/codes.ts`.
@@ -270,6 +270,7 @@ run start → limits check (gerekirse wait) → app prepare → cv.tex'i düzenl
   gerçek:  app applying → GÖNDER → app submitted
   deneme:  app dry-done (gönder'e basılmaz)
   takıldı: blocked add
+  sayfa ilanla çelişiyor: app skip
 → run end
 ```
 
@@ -370,6 +371,22 @@ pnpm -s jat app prepare enes --app 7 --run 4
 - `code`: `DUPLICATE` | `BLACKLISTED` | `JOB_CLOSED`.
 - Klasör zaten varsa (yarıda kalan iş) `cv.tex` ve `job.json`'a dokunulmaz, `already_prepared:true` döner. `--force` ikisini yeniden yazar, diğer dosyalara dokunmaz. `deneme`den gerçek başvuruya geçerken CV yeniden hazırlanacağı için `--force` verilir (RULES §8).
 - Onaysız kuyruk ilanı, takılı veya sonuçlanmış başvuru hazırlanmaz: `QUEUE_NOT_APPROVED`, `ILLEGAL_TRANSITION`, `ALREADY_APPLIED`, …
+
+### `app skip <profil> --app <id> --reason posting_contradicts|job_closed [--note "<metin>"]`
+
+Kuralların kabul ettiği (`auto`) bir ilanın başvuru sayfası çıkarımla açıkça çelişiyorsa (ör. "US citizens only") veya ilan kapanmışsa ajan onu gönderimden **önce** atlar → `atlandı`. Geçerli durumlar: `puanlandı` ve otomatik kararlı `deneme`.
+
+- `posting_contradicts` (`POSTING_CONTRADICTS`): `--note` zorunlu, en fazla 500 karakter; sayfada ne yazdığı. Başvurunun notlarında görünür.
+- `job_closed` (`JOB_CLOSED`): `--note` isteğe bağlı.
+- Kuyruktan gelen ilanda (onaylı, onaysız veya denenmiş) `USER_DECISION_REQUIRED`: karar profil sahibinindir, `blocked add --reason OTHER_STOP` kullanılır. `başvuruluyor`da `ILLEGAL_TRANSITION`, gönderilmişte `ALREADY_APPLIED`.
+- İkinci çağrı no-op'tur (`already:true`, `status_reason` ilk nedendir).
+
+Yeni bilgi çıkarımı değiştiriyorsa önce `eval save` tekrarlanır: kararı kod verir. `app skip` yalnızca `eval save` `ALREADY_SCORED` + `outcome:"skip"` döndüğünde veya bu durumda çağrılamadığında (`deneme`) gerekir.
+
+```
+pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: US citizens only"
+→ {"ok":true,"already":false,"application_id":7,"status":"skipped","status_reason":"POSTING_CONTRADICTS"}
+```
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 
