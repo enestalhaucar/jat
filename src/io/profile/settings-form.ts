@@ -15,7 +15,7 @@ import { getDb } from "@/io/db/client";
 import { kvDelete, kvGet, kvSet, type Db } from "@/io/db/repo";
 import { addJob, addToStringList, foldText, parsePath, removeFromStringList, removeJob, setAtPath } from "@/io/profile/edit";
 import { ProfileError } from "@/io/profile/errors";
-import { PROFILE_FILE_KINDS, parseYaml, readProfileText } from "@/io/profile/load";
+import { PROFILE_FILE_KINDS, loadProfile, parseYaml, readProfileText } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
 import { updateProfileFile } from "@/io/profile/save";
 
@@ -28,7 +28,7 @@ import { updateProfileFile } from "@/io/profile/save";
 
 export type FormValues = Record<string, string[]>;
 
-type Kind = "text" | "optional" | "list" | "emails" | "countries" | "number" | "int" | "bool" | "enum" | "multi";
+type Kind = "text" | "optional" | "list" | "emails" | "countries" | "number" | "int" | "money" | "bool" | "enum" | "multi";
 
 interface FieldSpec {
   name: string;
@@ -64,12 +64,12 @@ export const PROFILE_FIELDS: readonly FieldSpec[] = [
   { name: "location.timezone_max_offset", kind: "number", label: "Saat dilimi farkı (saat)", max: 24 },
   { name: "work_authorization", kind: "countries", label: "Çalışma izni olan ülkeler" },
   { name: "languages.apply_in", kind: "multi", label: "Başvuru dilleri", options: APPLY_LANGUAGES },
-  { name: "salary.TRY.net", kind: "number", label: "TRY net (aylık)" },
-  { name: "salary.TRY.gross", kind: "number", label: "TRY brüt (aylık)" },
-  { name: "salary.USD.net", kind: "number", label: "USD net (yıllık)" },
-  { name: "salary.USD.gross", kind: "number", label: "USD brüt (yıllık)" },
-  { name: "salary.EUR.net", kind: "number", label: "EUR net (yıllık)" },
-  { name: "salary.EUR.gross", kind: "number", label: "EUR brüt (yıllık)" },
+  { name: "salary.TRY.net", kind: "money", label: "TRY net (aylık)" },
+  { name: "salary.TRY.gross", kind: "money", label: "TRY brüt (aylık)" },
+  { name: "salary.USD.net", kind: "money", label: "USD net (yıllık)" },
+  { name: "salary.USD.gross", kind: "money", label: "USD brüt (yıllık)" },
+  { name: "salary.EUR.net", kind: "money", label: "EUR net (yıllık)" },
+  { name: "salary.EUR.gross", kind: "money", label: "EUR brüt (yıllık)" },
   ...SITE_KEYS.map((key): FieldSpec => ({ name: `sites.${key}`, kind: "bool", label: key })),
   { name: "thresholds.auto_apply", kind: "int", label: "Otomatik başvuru eşiği", max: 100 },
   { name: "thresholds.review", kind: "int", label: "Kuyruk eşiği", max: 100 },
@@ -109,8 +109,11 @@ export function parseList(raw: string): string[] {
   return out;
 }
 
+/** "4 saat", "2+", "3 yıl" → the number people mean. */
+const UNIT_SUFFIX = /\s*(?:\+|saat|sa|yıl|yil|sene|dakika|dk|gün|gun|adet|puan)$/iu;
+
 export function parseNumberField(raw: string, spec: { int?: boolean; max?: number }): { value: number } | { error: string } {
-  const s = raw.trim().replace(",", ".");
+  const s = raw.trim().replace(UNIT_SUFFIX, "").replace(UNIT_SUFFIX, "").replace(",", ".");
   if (s === "") return { error: "Sayı gerekli" };
   if (s.startsWith("-") && /^-\d/.test(s)) return { error: "Negatif olamaz" };
   if (!/^\d+(\.\d+)?$/.test(s)) return { error: "Geçerli bir sayı değil" };
@@ -119,6 +122,22 @@ export function parseNumberField(raw: string, spec: { int?: boolean; max?: numbe
   if (spec.int && !Number.isInteger(n)) return { error: "Tam sayı olmalı" };
   if (spec.max !== undefined && n > spec.max) return { error: `En fazla ${spec.max} olabilir` };
   return { value: n };
+}
+
+const CURRENCY_MARK = /₺|\$|€|\b(?:tl|try|usd|eur|euro|dolar)\b/giu;
+
+/**
+ * A salary. Dots and commas between groups of three digits are thousands separators ("150.000" is
+ * 150 thousand, never 150): a misread here would be sent to employers.
+ */
+export function parseMoneyField(raw: string): { value: number } | { error: string } {
+  const s = raw.replace(CURRENCY_MARK, "").replace(/[\s\u00a0']/g, "");
+  if (s === "") return { error: "Sayı gerekli" };
+  if (s.startsWith("-")) return { error: "Negatif olamaz" };
+  if (/^\d+$/.test(s)) return { value: Number(s) };
+  const grouped = /^(\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.exec(s) ?? /^(\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.exec(s);
+  if (grouped?.[1]) return { value: Number(grouped[1].replace(/[.,]/g, "")) };
+  return { error: "Rakamla yaz, örn. 150000 veya 150.000" };
 }
 
 export interface Update {
@@ -135,7 +154,31 @@ export interface ParsedSettings {
   errors: Record<string, string>;
 }
 
+/** Hidden input: the values the page was rendered with, as JSON. */
+export const INITIAL_INPUT = "__initial";
+
+const normalized = (v: readonly string[]) => v.map((s) => s.replace(/\r\n?/g, "\n").trim());
+
+/**
+ * Fields the owner did not touch are not written: /jat-setup or the CLI may have filled them while
+ * this page was open, and an old page must not blank them again.
+ */
+function untouched(fd: FormData): (name: string, raw: string[]) => boolean {
+  const json = fd.get(INITIAL_INPUT);
+  let initial: FormValues = {};
+  try {
+    if (typeof json === "string") initial = JSON.parse(json) as FormValues;
+  } catch {
+    initial = {};
+  }
+  return (name, raw) => {
+    const before = initial[name];
+    return Array.isArray(before) && isDeepStrictEqual(normalized(before), normalized(raw));
+  };
+}
+
 export function parseSettingsForm(fd: FormData): ParsedSettings {
+  const same = untouched(fd);
   const values: FormValues = {};
   const profile: Update[] = [];
   const answers: Update[] = [];
@@ -144,6 +187,7 @@ export function parseSettingsForm(fd: FormData): ParsedSettings {
   for (const spec of ALL_FIELDS) {
     const raw = fd.getAll(spec.name).filter((v): v is string => typeof v === "string");
     values[spec.name] = raw;
+    if (same(spec.name, raw)) continue;
     const first = raw[0] ?? "";
     const isAnswer = spec.name.startsWith(ANSWERS_PREFIX);
     const path = isAnswer ? spec.name.slice(ANSWERS_PREFIX.length) : spec.name;
@@ -180,8 +224,11 @@ export function parseSettingsForm(fd: FormData): ParsedSettings {
         break;
       }
       case "number":
-      case "int": {
-        const r = parseNumberField(first, { int: spec.kind === "int", max: spec.max });
+      case "int":
+      case "money": {
+        // Left blank: the stored value stays. One empty box must not block the rest of the page.
+        if (first.trim() === "") continue;
+        const r = spec.kind === "money" ? parseMoneyField(first) : parseNumberField(first, { int: spec.kind === "int", max: spec.max });
         if ("error" in r) {
           errors[spec.name] = r.error;
           continue;
@@ -267,12 +314,37 @@ function applyUpdates(doc: Document, updates: Update[]): void {
   }
 }
 
+/** Turkish label of a form field, for messages that name it. */
+export function fieldLabel(name: string): string {
+  return ALL_FIELDS.find((f) => f.name === name)?.label ?? name;
+}
+
 export interface SettingsState {
-  status: "idle" | "saved" | "error";
+  /** `partial`: the valid fields were written, the ones in `errors` were not. */
+  status: "idle" | "saved" | "partial" | "error";
   errors: Record<string, string>;
+  /** The fields in `errors` with their labels, in page order. */
+  failed?: { name: string; label: string; message: string }[];
   /** Form-level message (e.g. lock timeout). */
   message?: string;
   values?: FormValues;
+}
+
+function failedFields(errors: Record<string, string>): { name: string; label: string; message: string }[] {
+  const order = ALL_FIELDS.map((f) => f.name);
+  const at = (n: string) => (order.indexOf(n) === -1 ? order.length : order.indexOf(n));
+  return Object.entries(errors)
+    .sort(([a], [b]) => at(a) - at(b))
+    .map(([name, message]) => ({ name, label: fieldLabel(name), message }));
+}
+
+/** What the page shows after a save: the files' values, with rejected entries kept as typed. */
+function valuesAfterSave(name: string, typed: FormValues, errors: Record<string, string>): FormValues {
+  const loaded = loadProfile(name);
+  if (!loaded.ok) return typed;
+  const stored = toFormValues(loaded.data.profile, loaded.data.answers);
+  for (const field of Object.keys(errors)) if (typed[field]) stored[field] = typed[field];
+  return stored;
 }
 
 function issueErrors(err: ProfileError, prefix: string): Record<string, string> {
@@ -284,9 +356,6 @@ function issueErrors(err: ProfileError, prefix: string): Record<string, string> 
 
 export async function saveSettings(name: string, fd: FormData, opts: { db?: Db; now?: Date } = {}): Promise<SettingsState> {
   const parsed = parseSettingsForm(fd);
-  if (Object.keys(parsed.errors).length > 0) {
-    return { status: "error", errors: parsed.errors, values: parsed.values };
-  }
   try {
     await updateProfileFile(name, "profile", (doc) => applyUpdates(doc, parsed.profile));
     await updateProfileFile(name, "answers", (doc) => applyUpdates(doc, parsed.answers));
@@ -295,7 +364,8 @@ export async function saveSettings(name: string, fd: FormData, opts: { db?: Db; 
       const errors = err.code === "VALIDATION_FAILED" ? issueErrors(err, err.details?.file === "answers.yaml" ? ANSWERS_PREFIX : "") : {};
       return {
         status: "error",
-        errors,
+        errors: { ...parsed.errors, ...errors },
+        failed: failedFields({ ...parsed.errors, ...errors }),
         message: Object.keys(errors).length > 0 ? undefined : err.message,
         values: parsed.values,
       };
@@ -303,7 +373,11 @@ export async function saveSettings(name: string, fd: FormData, opts: { db?: Db; 
     throw err;
   }
   refreshFieldChecks(name, opts);
-  return { status: "saved", errors: {}, values: parsed.values };
+  const values = valuesAfterSave(name, parsed.values, parsed.errors);
+  if (Object.keys(parsed.errors).length > 0) {
+    return { status: "partial", errors: parsed.errors, failed: failedFields(parsed.errors), values };
+  }
+  return { status: "saved", errors: {}, values };
 }
 
 // ---------------------------------------------------------------------------------------------
