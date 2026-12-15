@@ -190,6 +190,8 @@ Ek kurallar:
 - Claude onayı yalnızca sohbetten alır. Dashboard ayarları ve profil dosyaları kriterleri tanımlar ama tek başlarına "gönder" onayı sayılmaz.
 - **Kuyruk onayı:** kuyruktaki bir ilanı yalnızca profil sahibi dashboard'dan "onaylandı" yapabilir; Claude bu işareti koyamaz. Onaylanan ilanlara, başlatma komutu bunları açıkça kapsıyorsa başvurulur (ör. "…kuyrukta onayladıklarımı da gönder"). Kapsamıyorsa Claude onları özette listeler ve göndermez.
 - Bir kuyruk onayı **tek bir gönderim** içindir. Başvuru gönderilirse ya da herhangi bir nedenle durursa onay biter; tekrar denemek için yeniden onay gerekir.
+- Bir kez kuyruğa girmiş ilan, puanı otomatik eşiği geçmiş olsa bile yalnızca yeni bir onayla gönderilir.
+- **Elle yapılan başvuru:** profil sahibi takılan veya kuyruktaki bir ilana kendisi başvurduysa dashboard'dan "Kendim başvurdum" der. Başvuru yapılmış sayılır, aynı ilanın başka sitedeki kopyasına başvurulmaz, günlük limite sayılmaz. Bu düğmeye yalnızca profil sahibi basar.
 - Daha önce otomatik başvuruya ayrılmış ilanlar, gönderilmeden önce **güncel ayarlarla** yeniden değerlendirilir. Artık uymayanlara başvurulmaz.
 - **Deneme modu (`--dry`):** her şey hazırlanır (CV, ön yazı, doldurulmuş form), yalnızca "gönder"e basılmaz. Deneme başvuruları `deneme` durumunda kalır, günlük limite sayılmaz ve "başvurulmuş" sayılmaz. Sonraki gerçek çalıştırma aynı ilana başvurabilir (CV yeniden hazırlanır).
 - **Yarıda kalan gönderim:** gönder butonuna basıldıktan sonra kayıt tamamlanamadan çalıştırma kesilirse (ör. kullanım limiti), başvuru bir sonraki çalıştırmada `takıldı (gönderim belirsiz)` olur ve **otomatik tekrar denenmez**. İş e-postasına "başvurunuz alındı" maili gelirse `başvuruldu` olur; gelmezse profil sahibi dashboard'dan karar verir.
@@ -256,7 +258,7 @@ bulundu → puanlandı → atlandı
                                                 → sessiz (30 gün yanıt yoksa)
 ```
 
-- `takıldı` sonsuz değildir: sebep çözülünce (`/jat-answer`, dashboard kararı) `kuyrukta`, `başvuruldu` veya `atlandı` olur. Otomatik başvuru eşiğini geçmiş bir ilan bilinmeyen soru yüzünden takıldıysa, cevap verilince tekrar `puanlandı (otomatik)` olur ve bir sonraki çalıştırmada onay beklemeden yeniden denenir (§7). `gönderim belirsiz`i yalnızca profil sahibi ya da "başvurunuz alındı" maili çözer.
+- `takıldı` sonsuz değildir: sebep çözülünce (`/jat-answer`, dashboard kararı) `kuyrukta`, `başvuruldu` veya `atlandı` olur. Otomatik başvuru eşiğini geçmiş ve **hiç kuyruğa girmemiş** bir ilan bilinmeyen soru yüzünden takıldıysa, cevap verilince tekrar `puanlandı (otomatik)` olur ve bir sonraki çalıştırmada onay beklemeden yeniden denenir (§7). `gönderim belirsiz`i yalnızca profil sahibi ya da "başvurunuz alındı" maili çözer.
 - `sessiz` her `/jat-run` ve mail senkronunda tarihe bakılarak otomatik verilir; sonra mail gelirse durum yine ilerler.
 - Mailden gelen ve durumu **geri** götürecek bir geçiş (ör. `mülakat` iken gelen geç bir "başvurunuz alındı") uygulanmaz, başvuruya not olarak eklenir.
 
