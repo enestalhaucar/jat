@@ -55,7 +55,7 @@ Her çalıştırmadan önce (`/jat-run`, `/jat-scan`) bir **ön kontrol** yapıl
 | | `salary.EUR.net`, `salary.EUR.gross` | Yıllık |
 | | `sites` | En az 1 site açık |
 | `answers.yaml` | `notice_period`, `military_service`, `requires_visa_sponsorship`, `earliest_start_date` | |
-| `cv/main.tex` | Dosya var, derleniyor, **tek sayfa** | Ön kontrolde derlenip kontrol edilir |
+| `cv/main.tex` | Dosya var, **örnek CV değil**, derleniyor, **tek sayfa** | Ön kontrolde derlenip kontrol edilir |
 | `.env` | İş e-postasının IMAP bilgileri, bağlantı çalışıyor | Ön kontrolde bağlantı denenir (§12) |
 
 İsteğe bağlı alanlar (`linkedin`, `github`, `onsite_cities`, `custom` cevaplar vb.) boş kalabilir.
@@ -214,7 +214,7 @@ Ek kurallar:
   - Tarayıcı parmak izi taklidi, stealth eklentileri
   - Hesap veya IP döndürmek
   - Engeli aşmaya çalışmak
-- CAPTCHA çıkarsa ilan kuyruğa alınır ve o site o gün için bırakılır. Profil sahibi isterse CAPTCHA'yı kendisi çözer, Claude kaldığı yerden devam eder.
+- CAPTCHA çıkarsa ilan kuyruğa alınır ve o site o gün için bırakılır. Profil sahibi isterse CAPTCHA'yı Chrome'da kendisi çözer ve dashboard'daki "CAPTCHA'yı çözdüm, siteyi yeniden aç" düğmesine basar; Claude o siteye aynı gün devam eder. Bu düğmeye yalnızca profil sahibi basar, Claude basmaz. Engel sayfası veya art arda 3 hata yüzünden kapanan site ertesi güne kadar kapalı kalır.
 
 ---
 
