@@ -3,14 +3,15 @@ import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import os from "node:os";
 import path from "node:path";
 import type { Command } from "commander";
-import { dataDir } from "@/io/paths";
+import { findPersonalData } from "@/core/security/personal-data";
+import { dataDir, jatRoot } from "@/io/paths";
 import { printJson } from "@/cli/output";
 
 export const MIN_NODE = "22.13.0";
 export const WARM_TIMEOUT_MS = 10 * 60 * 1000;
 
 export interface Check {
-  name: "node" | "tectonic" | "data_dir" | "tectonic_warm";
+  name: "node" | "tectonic" | "data_dir" | "personal_data" | "tectonic_warm";
   ok: boolean;
   detail: string;
 }
@@ -92,8 +93,38 @@ function warmTectonic(timeoutMs: number = WARM_TIMEOUT_MS): Check {
   }
 }
 
-export function runDoctor(opts: { warm?: boolean } = {}): DoctorReport {
-  const checks = [checkNode(), checkTectonic(), checkDataDir()];
+/**
+ * Personal data must not be tracked (git ls-files) or, with staged, about to be committed
+ * (added/copied/modified/renamed only: deleting a leaked file must stay possible).
+ * Not a git repo (or no git binary): passes with a note.
+ */
+export function checkPersonalData(root: string = jatRoot(), staged = false): Check {
+  const probe = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, encoding: "utf8" });
+  if (probe.error || probe.status !== 0 || probe.stdout.trim() !== "true") {
+    return { name: "personal_data", ok: true, detail: "not a git repository: nothing to check" };
+  }
+  const args = staged
+    ? ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "--relative", "-z"]
+    : ["ls-files", "-z"];
+  const r = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.error || r.status !== 0) {
+    return { name: "personal_data", ok: false, detail: `git ${args[0]} failed: ${(r.error?.message ?? r.stderr).trim()}` };
+  }
+  const bad = findPersonalData(r.stdout.split("\0"));
+  if (bad.length === 0) {
+    return { name: "personal_data", ok: true, detail: staged ? "no personal files staged" : "no personal files tracked" };
+  }
+  const where = staged ? "commit için stage'lenmiş" : "git'te izlenen";
+  return { name: "personal_data", ok: false, detail: `Kişisel veri dosyası ${where}: ${bad.join(", ")}` };
+}
+
+export function runDoctor(opts: { warm?: boolean; staged?: boolean } = {}): DoctorReport {
+  if (opts.staged) {
+    // Light variant for the pre-commit hook: no node/tectonic probes.
+    const check = checkPersonalData(jatRoot(), true);
+    return { ok: check.ok, checks: [check] };
+  }
+  const checks = [checkNode(), checkTectonic(), checkDataDir(), checkPersonalData()];
   if (opts.warm) {
     const tectonicOk = checks[1]!.ok;
     checks.push(tectonicOk ? warmTectonic() : { name: "tectonic_warm", ok: false, detail: "skipped: tectonic missing" });
@@ -104,10 +135,11 @@ export function runDoctor(opts: { warm?: boolean } = {}): DoctorReport {
 export function register(program: Command): void {
   program
     .command("doctor")
-    .description("Check node version, tectonic and data dir. --warm also fills the tectonic bundle cache.")
+    .description("Check node version, tectonic, data dir and tracked personal files. --warm also fills the tectonic bundle cache.")
     .option("--warm", "compile a tiny LaTeX document (10 minute timeout)")
-    .action((opts: { warm?: boolean }) => {
-      const report = runDoctor({ warm: opts.warm });
+    .option("--staged", "only check staged files for personal data (used by the pre-commit hook)")
+    .action((opts: { warm?: boolean; staged?: boolean }) => {
+      const report = runDoctor({ warm: opts.warm, staged: opts.staged });
       if (report.ok) {
         printJson(report);
         return;

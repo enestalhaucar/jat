@@ -30,10 +30,10 @@ describe("versionAtLeast", () => {
 });
 
 describe("runDoctor", () => {
-  it("returns {ok, checks[]} with node, tectonic and data_dir", () => {
+  it("returns {ok, checks[]} with node, tectonic, data_dir and personal_data", () => {
     const report = runDoctor();
     expect(typeof report.ok).toBe("boolean");
-    expect(report.checks.map((c) => c.name)).toEqual(["node", "tectonic", "data_dir"]);
+    expect(report.checks.map((c) => c.name)).toEqual(["node", "tectonic", "data_dir", "personal_data"]);
     for (const c of report.checks) {
       expect(typeof c.ok).toBe("boolean");
       expect(typeof c.detail).toBe("string");

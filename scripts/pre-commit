@@ -1,0 +1,20 @@
+#!/bin/sh
+# jat-pre-commit-hook: installed by `pnpm jat hooks install`, removed by `pnpm jat hooks uninstall`.
+# Rejects commits that stage personal data (profiles/ except example, .env, data/, *.db).
+# Light check only: no tectonic or node version probes.
+JAT_CODE_DIR="__JAT_CODE_DIR__"
+
+TOP=$(git rev-parse --show-toplevel) || exit 1
+
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "jat pre-commit: pnpm not found, cannot check for personal data (bypass: git commit --no-verify)" >&2
+  exit 1
+fi
+
+if ! OUT=$(JAT_ROOT="$TOP" pnpm -s --dir "$JAT_CODE_DIR" jat doctor --staged 2>&1); then
+  echo "jat pre-commit: commit rejected." >&2
+  echo "$OUT" >&2
+  echo "Unstage with: git restore --staged <file>" >&2
+  exit 1
+fi
+exit 0
