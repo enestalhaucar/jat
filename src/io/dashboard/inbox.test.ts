@@ -110,6 +110,17 @@ describe("linkMailByOwner", () => {
     expect(listInbox(t.db, P, { tab: "eslesmeyen" }).rows.map((r) => r.id)).not.toContain(mail.id);
   });
 
+  it("a matched mail can be moved to another application", async () => {
+    const { app, mail } = unmatched("interview");
+    const other = seedApplication(t.db, P, { company: "Otherco", title: "Engineer", status: "applied" });
+    await linkMailByOwner(P, mail.id, app.id, { db: t.db, now: NOW });
+    expect(loadInboxMail(t.db, P, mail.id)).toMatchObject({ linkable: false, relinkable: true, application: { id: app.id } });
+    const res = await linkMailByOwner(P, mail.id, other.app.id, { db: t.db, now: NOW });
+    expect(res.outcome.ok && res.outcome.message).toContain(`önceki başvurusunun (#${app.id})`);
+    expect(loadInboxMail(t.db, P, mail.id)!.application!.id).toBe(other.app.id);
+    expect(getApplication(t.db, P, app.id)!.notes).toHaveLength(1);
+  });
+
   it("class other links without moving the application", async () => {
     const { app, mail } = unmatched("other");
     const res = await linkMailByOwner(P, mail.id, app.id, { db: t.db, now: NOW });

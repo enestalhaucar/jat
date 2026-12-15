@@ -72,7 +72,7 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
               </Link>
             </p>
           )}
-          {mail.note && <p className="text-xs text-neutral-600">Not: {mail.note}</p>}
+          {mail.note && !mail.application && <p className="text-xs text-neutral-600">Not: {mail.note}</p>}
           {mail.class === "verification" && (
             <p role="note" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               Kodu siteye kendin gir. Kod hiçbir yere otomatik kopyalanmaz.
@@ -84,12 +84,12 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
           </pre>
           {mail.textTruncated && <p className="text-xs text-neutral-500">Metin kısaltıldı.</p>}
 
-          {mail.linkable && (
+          {(mail.linkable || mail.relinkable) && (
             <form action={linkMailAction} className="flex flex-wrap items-center gap-2">
               <input type="hidden" name="email" value={mail.id} />
               <input type="hidden" name="tab" value={tab} />
               <label className="text-sm text-neutral-700" htmlFor={`app-${mail.id}`}>
-                Başvuruya bağla:
+                {mail.relinkable ? "Yanlış eşleştiyse başka başvuruya taşı:" : "Başvuruya bağla:"}
               </label>
               <select
                 id={`app-${mail.id}`}
@@ -101,7 +101,7 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
                 <option value="" disabled>
                   Başvuru seç…
                 </option>
-                {choices.map((c) => (
+                {choices.filter((c) => c.id !== mail.application?.id).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label}
                   </option>
@@ -111,9 +111,18 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
                 type="submit"
                 className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-800 hover:bg-neutral-100"
               >
-                Bağla
+                {mail.relinkable ? "Taşı" : "Bağla"}
               </button>
             </form>
+          )}
+          {mail.relinkable && (
+            <p className="text-xs text-neutral-500">
+              Taşıyınca önceki başvurunun durumu geri alınmaz, ona bir not eklenir. Durumu yanlışsa{" "}
+              <Link href={`/applications/${mail.application!.id}`} className="text-indigo-700 hover:underline">
+                başvuru sayfasından
+              </Link>{" "}
+              düzelt.
+            </p>
           )}
           {mail.linkable && (mail.class === "received" || mail.class === "rejected") && (
             <p className="text-xs text-neutral-500">Bağlayınca mailin sınıfı ({mail.classLabel}) başvuruya uygulanır.</p>
@@ -132,7 +141,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const db = getDb();
   const list = listInbox(db, current, { tab, page: Number(sp.page) || 1 });
   const sync = loadMailSyncView(db, current);
-  const choices = list.rows.some((m) => m.linkable) ? recentApplicationChoices(db, current) : [];
+  const choices = list.rows.some((m) => m.linkable || m.relinkable) ? recentApplicationChoices(db, current) : [];
 
   return (
     <div className="space-y-4">

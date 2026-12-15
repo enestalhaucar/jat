@@ -564,7 +564,8 @@ pnpm -s jat mail show enes --email 12
 
 `--class`: `received` | `rejected` | `interview` | `assessment` | `offer` | `verification` | `other`.
 
-- `--confidence high` ve `--app` birlikteyse mail başvuruya bağlanır ve durum geçişi uygulanır (RULES §12.3). `other` ve `verification` durumu hiçbir zaman değiştirmez.
+- `--confidence high` ve `--app` birlikteyse **ve mailin kendi bilgileri bunu destekliyorsa** mail başvuruya bağlanır ve durum geçişi uygulanır (RULES §12.3). `other` ve `verification` durumu hiçbir zaman değiştirmez.
+- Desteklemiyorsa hiçbir başvuru değişmez, mail eşleşmeyenlere notla düşer ve cevapta `match_refused` olur: `NOT_CANDIDATE` (mailde bu başvuruya işaret eden bir şey yok), `OLDER_THAN_APPLICATION` (mail başvurudan eski), `WEAK_MATCH` (yalnızca pozisyon adı, metinde geçen şirket adı veya benzer alan adı), `AMBIGUOUS` (başka bir başvuru 10 puandan az geride). Bu kontrol bütün uygun başvurulara bakar, yalnızca gösterilen 3 adaya değil. Profil sahibi `mail link` veya dashboard ile yine bağlayabilir.
 - `low` ya da `--app` yoksa sınıf saklanır, hiçbir başvuru değişmez; mail "eşleşmeyen mailler" listesine düşer.
 - `rejected` geçişi ilanı `red` nedeniyle ilan kara listesine ekler; şirket engellenmez.
 - Gönder'e basılmış ama sonucu kaydedilmemiş bir başvuruya `received` (veya başka bir yanıt) gelirse, takılma nedeni ne olursa olsun gönderim kanıtlanmış sayılır: durum ilerler, gönderim zamanı gönder'e basılan an olur, açık takılma kayıtları kapanır. Profil sahibinin atladığı başvurunun durumu değişmez.
@@ -580,13 +581,18 @@ pnpm -s jat mail classify enes --email 13 --class received --app 8 --confidence 
 
 pnpm -s jat mail classify enes --email 14 --class interview --confidence low
 → {"email_id":14,"class":"interview","application_id":null,"status_before":null,"status_after":null}
+
+pnpm -s jat mail classify enes --email 15 --class rejected --app 7 --confidence high
+→ {"email_id":15,"class":"rejected","application_id":null,"status_before":null,"status_after":null,"match_refused":"NOT_CANDIDATE"}
 ```
 
 `note`: `RECEIPT_CONFIRMED` | `ASSESSMENT_INVITE` | `MAIL_BACKWARD_IGNORED` | `MAIL_AFTER_FINAL_IGNORED` | `MAIL_UNEXPECTED_IGNORED`.
 
 ### `mail link <profil> --email <id> --app <id>`
 
-Profil sahibinin elle eşleştirmesi (dashboard da aynı işlemi kullanır): sınıflanmış maili başvuruya bağlar ve saklanan sınıfın geçişini uygular. Cevap `mail classify` ile aynı biçimdedir. Aynı bağlantının tekrarı no-op'tur. Mail başka bir başvuruya taşınırsa ilk başvuruda yaptığı değişiklik geri alınmaz.
+Profil sahibinin elle eşleştirmesi (dashboard da aynı işlemi kullanır): sınıflanmış maili başvuruya bağlar ve saklanan sınıfın geçişini uygular. Cevap `mail classify` ile aynı biçimdedir. Aynı bağlantının tekrarı no-op'tur. `match_refused` kontrolü burada uygulanmaz: karar profil sahibinindir.
+
+Yanlış eşleşmiş bir mail aynı komutla başka başvuruya taşınır (`moved_from` eski başvuru). İlk başvuruya not eklenir ama durumu geri alınmaz; onu profil sahibi dashboard'daki başvuru sayfasından düzeltir.
 
 ```
 pnpm -s jat mail link enes --email 14 --app 9

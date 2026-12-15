@@ -4,8 +4,9 @@ import { matchKey } from "@/core/text";
 
 /**
  * Which applications a mail may belong to (RULES §12.3: sender domain, company name, position).
- * A hint for the agent, never a decision: the agent reads the mail, picks one or none, and
- * only a confident pick moves an application.
+ * matchMail is a hint for the agent, which reads the mail and picks one or none. checkMatch is the
+ * other half: a confident pick moves an application only if these facts support it too, so a
+ * misread (or a mail written to mislead) cannot reject an unrelated application.
  */
 
 export const MAX_CANDIDATES = 3;
@@ -201,7 +202,14 @@ function titleReason(mail: PreparedMail, title: string): MatchReason | null {
   return hits > 0 && hits * 2 >= words.length ? "title_partly_in_subject" : null;
 }
 
-function scoreOne(mail: PreparedMail, app: ApplicationForMatch): MailCandidate | null {
+interface Scored {
+  candidate: MailCandidate;
+  /** Uncapped sum: near 100 the cap would hide the distance between two candidates. */
+  points: number;
+  at: string;
+}
+
+function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
   const companyKey = matchKey(normalizeCompany(app.company));
   const why: MatchReason[] = [];
   const sender = senderReason(mail, app, squash(companyKey), companyKey.split(" ")[0] ?? "");
@@ -219,19 +227,64 @@ function scoreOne(mail: PreparedMail, app: ApplicationForMatch): MailCandidate |
   const since = Date.parse(app.submittedAt ?? app.createdAt);
   if (mail.receivedAt < since - CLOCK_SKEW_MS) why.push("older_than_application");
 
-  const score = Math.min(100, Math.max(0, why.reduce((sum, w) => sum + POINTS[w], 0)));
-  return score === 0 ? null : { applicationId: app.applicationId, company: app.company, title: app.title, score, why };
+  const points = why.reduce((sum, w) => sum + POINTS[w], 0);
+  if (points <= 0) return null;
+  const { applicationId, company } = app;
+  const candidate = { applicationId, company, title: app.title, score: Math.min(100, points), why };
+  return { candidate, points, at: app.submittedAt ?? app.createdAt };
 }
 
-/** Best first, at most MAX_CANDIDATES; equal scores: the most recent application first. */
-export function matchMail(mail: MailForMatch, apps: readonly ApplicationForMatch[]): MailCandidate[] {
+/** Best first; equal scores: the most recent application first. */
+function rank(mail: MailForMatch, apps: readonly ApplicationForMatch[]): Scored[] {
   const prepared = prepare(mail);
   return apps
-    .flatMap((app) => {
-      const c = scoreOne(prepared, app);
-      return c ? [{ c, at: app.submittedAt ?? app.createdAt }] : [];
-    })
-    .sort((a, b) => b.c.score - a.c.score || b.at.localeCompare(a.at) || b.c.applicationId - a.c.applicationId)
+    .flatMap((app) => scoreOne(prepared, app) ?? [])
+    .sort(
+      (a, b) =>
+        b.candidate.score - a.candidate.score ||
+        b.at.localeCompare(a.at) ||
+        b.candidate.applicationId - a.candidate.applicationId,
+    );
+}
+
+/** The best candidates for the agent to look at, at most MAX_CANDIDATES. */
+export function matchMail(mail: MailForMatch, apps: readonly ApplicationForMatch[]): MailCandidate[] {
+  return rank(mail, apps)
     .slice(0, MAX_CANDIDATES)
-    .map(({ c }) => c);
+    .map((s) => s.candidate);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Confirming a pick
+
+/** Points the picked application must be ahead of every other one: the smallest title sign. */
+export const CLEAR_MARGIN = 10;
+
+/** Why a confident pick is stored as unmatched instead. */
+export const MATCH_REFUSALS = ["NOT_CANDIDATE", "OLDER_THAN_APPLICATION", "WEAK_MATCH", "AMBIGUOUS"] as const;
+export type MatchRefusal = (typeof MATCH_REFUSALS)[number];
+
+export const MATCH_REFUSAL_LABELS: Record<MatchRefusal, string> = {
+  NOT_CANDIDATE: "mailde bu başvuruya işaret eden bir şey yok",
+  OLDER_THAN_APPLICATION: "mail başvurudan eski",
+  WEAK_MATCH: "mailde yalnızca zayıf işaretler var",
+  AMBIGUOUS: "mail başka bir başvuruya da ait olabilir",
+};
+
+const TITLE_SIGNS: readonly MatchReason[] = ["title_in_subject", "title_partly_in_subject", "title_in_text"];
+
+/** Signs an unrelated mail also shows: a newsletter names companies, domains look alike, titles repeat. */
+function isWeak(why: readonly MatchReason[]): boolean {
+  const only = (...signs: MatchReason[]) => why.every((w) => signs.includes(w));
+  return only(...TITLE_SIGNS) || only("company_in_text", "title_partly_in_subject") || only("sender_domain_similar");
+}
+
+/** null: the mail's own facts single out this application. */
+export function checkMatch(mail: MailForMatch, apps: readonly ApplicationForMatch[], applicationId: number): MatchRefusal | null {
+  const ranked = rank(mail, apps);
+  const picked = ranked.find((s) => s.candidate.applicationId === applicationId);
+  if (!picked) return "NOT_CANDIDATE";
+  if (picked.candidate.why.includes("older_than_application")) return "OLDER_THAN_APPLICATION";
+  if (isWeak(picked.candidate.why)) return "WEAK_MATCH";
+  return ranked.every((s) => s === picked || picked.points - s.points >= CLEAR_MARGIN) ? null : "AMBIGUOUS";
 }

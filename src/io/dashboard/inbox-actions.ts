@@ -51,6 +51,9 @@ export async function linkMailByOwner(profile: string, emailId: number, applicat
     else message = `Mail bağlandı. Başvurunun durumu değişmedi${after ? ` (${after})` : ""}.`;
     if (out.note) message += ` ${TRANSITION_NOTE_LABELS[out.note]}.`;
     if (out.blacklisted) message += " İlan kara listeye eklendi.";
+    if (out.moved_from !== undefined) {
+      message += ` Mailin önceki başvurusunun (#${out.moved_from}) durumu geri alınmadı; yanlışsa başvuru sayfasından düzelt.`;
+    }
     return { outcome: { ok: true, message }, before, after };
   } catch (err) {
     return { outcome: { ok: false, error: mailErrorText(err) }, before: null, after: null };

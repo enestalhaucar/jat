@@ -1,8 +1,17 @@
-import { acceptsMail, type ApplicationForMatch, type MailCandidate, type MailTarget, matchMail } from "@/core/mail/prematch";
+import {
+  acceptsMail,
+  type ApplicationForMatch,
+  checkMatch,
+  type MailCandidate,
+  type MailTarget,
+  MATCH_REFUSAL_LABELS,
+  matchMail,
+  type MatchRefusal,
+} from "@/core/mail/prematch";
 import { snippet } from "@/core/mail/text";
 import { CONFIDENCE_VALUE, type MailConfidence, type MailPlan, planMail } from "@/core/mail/transitions";
 import type { TransitionNote } from "@/core/status";
-import { APPLICATION_STATUSES, type ApplicationStatus, type MailClass } from "@/core/status-values";
+import { APPLICATION_STATUSES, type ApplicationStatus, MAIL_CLASS_LABELS, type MailClass } from "@/core/status-values";
 import { closeBlockedItems } from "@/io/applications/transitions";
 import { getDb } from "@/io/db/client";
 import {
@@ -25,7 +34,7 @@ import {
   updateApplication,
 } from "@/io/db/repo";
 import { MailError } from "@/io/mail/errors";
-import { addJob } from "@/io/profile/edit";
+import { addJob, removeJob } from "@/io/profile/edit";
 import { existingProfileDir } from "@/io/profile/names";
 import { updateProfileFile } from "@/io/profile/save";
 
@@ -139,6 +148,10 @@ export interface MailOutcome {
   note?: TransitionNote;
   /** The job is on the job blacklist because of this mail. */
   blacklisted?: true;
+  /** The agent was sure, the mail's facts do not support it: stored as unmatched for the owner. */
+  match_refused?: MatchRefusal;
+  /** The mail was linked to this application before; its status was not changed back. */
+  moved_from?: number;
   /** This call changed nothing: the mail already had this class / link. */
   already_done?: true;
 }
@@ -249,7 +262,8 @@ export interface ClassifyInput {
 }
 
 /** What the mail list shows next to a mail that did not move an application. */
-function emailNote(input: ClassifyInput): string | null {
+function emailNote(input: ClassifyInput, refused: MatchRefusal | null): string | null {
+  if (refused) return `eşleştirilmedi: ${MATCH_REFUSAL_LABELS[refused]}; önerilen başvuru: #${input.applicationId}`;
   if (input.applicationId !== null && input.confidence === "low") {
     return `eşleşme kesin değil, önerilen başvuru: #${input.applicationId}`;
   }
@@ -257,43 +271,58 @@ function emailNote(input: ClassifyInput): string | null {
 }
 
 /**
- * Stores the agent's class. Only a confident match with a known application moves it; `other` and
- * `verification` never do. Repeating the same call changes nothing; a different answer for a
- * classified mail is refused, because the first one may already have moved an application.
+ * Stores the agent's class. Only a confident match that the mail's own facts support (checkMatch)
+ * moves the application; `other` and `verification` never do. Repeating the same call changes
+ * nothing; a different answer for a classified mail is refused, because the first one may already
+ * have moved an application.
  */
 export async function classifyMail(profile: string, input: ClassifyInput, opts: MailStoreOptions = {}): Promise<MailOutcome> {
   existingProfileDir(profile);
   const db = opts.db ?? getDb();
   const now = opts.now ?? new Date();
   const email = requireEmail(db, profile, input.emailId);
-  const matched = input.confidence === "high" ? input.applicationId : null;
+  const claimed = input.confidence === "high" ? input.applicationId : null;
+  if (input.applicationId !== null) requireApplication(db, profile, input.applicationId);
+
+  const refused = () =>
+    claimed === null ? null : checkMatch({ ...email, from: email.fromAddr }, matchableApplications(db, profile), claimed);
 
   if (email.processedAt !== null) {
-    const sameMatch = matched === null || matched === email.applicationId;
-    if (email.class === input.mailClass && sameMatch) return alreadyDone(db, profile, email);
+    if (email.class === input.mailClass) {
+      if (claimed === null || claimed === email.applicationId) return alreadyDone(db, profile, email);
+      const refusal = email.applicationId === null ? refused() : null;
+      if (refusal) return { ...alreadyDone(db, profile, email), match_refused: refusal };
+    }
     throw new MailError("ALREADY_CLASSIFIED", `email ${email.id} is already classified as ${email.class}; use mail link to match it`, {
       class: email.class,
       application_id: email.applicationId,
     });
   }
-  if (input.applicationId !== null) requireApplication(db, profile, input.applicationId);
 
+  const refusal = refused();
+  const matched = refusal ? null : claimed;
   const store = () =>
     classifyEmail(db, profile, email.id, {
       class: input.mailClass,
-      confidence: CONFIDENCE_VALUE[input.confidence],
+      confidence: CONFIDENCE_VALUE[refusal ? "low" : input.confidence],
       applicationId: matched,
-      note: emailNote(input),
+      note: emailNote(input, refusal),
       now,
     });
-  if (matched === null) return outcome(store(), null);
+  if (matched === null) return { ...outcome(store(), null), ...(refusal ? { match_refused: refusal } : {}) };
   return applyToApplication(db, profile, email, matched, input.mailClass, now, store);
 }
 
+/** What the application a mail was taken away from shows; its status is the owner's to correct. */
+function movedAwayNote(email: Email, applicationId: number): string {
+  return `"${MAIL_CLASS_LABELS[email.class!]}" maili (#${email.id}) #${applicationId} numaralı başvuruya taşındı; bu başvurunun durumu yanlışsa elle düzelt`;
+}
+
 /**
- * The owner's manual match: links the mail and applies its stored class. Linking again to the same
- * application is a no-op. Moving a mail to another application does not undo what it did to the
- * first one; the owner corrects that status on the dashboard.
+ * The owner's manual match: links the mail and applies its stored class, without checkMatch (the
+ * owner knows). Linking again to the same application is a no-op. Moving a mail to another
+ * application leaves a note on the first one but does not undo what the mail did there: a status is
+ * taken back by the owner on the application page (see undoMailBlacklist).
  */
 export async function linkMail(
   profile: string,
@@ -309,7 +338,31 @@ export async function linkMail(
     throw new MailError("MAIL_NOT_CLASSIFIED", `email ${email.id} is not classified yet; classify it first`);
   }
   if (email.applicationId === input.applicationId) return alreadyDone(db, profile, email);
-  return applyToApplication(db, profile, email, input.applicationId, email.class, now, () =>
-    linkEmail(db, profile, email.id, input.applicationId),
-  );
+  const previous = email.applicationId;
+  const moved = await applyToApplication(db, profile, email, input.applicationId, email.class, now, () => {
+    if (previous !== null) {
+      appendApplicationNote(db, profile, previous, { text: movedAwayNote(email, input.applicationId), by: "user" }, now);
+    }
+    return linkEmail(db, profile, email.id, input.applicationId);
+  });
+  return previous === null ? moved : { ...moved, moved_from: previous };
+}
+
+/**
+ * After the owner took a wrong rejection back (`user_set` away from `rejected`): removes the job
+ * from the job blacklist if the mail put it there. An entry with another reason, or from a
+ * rejection the owner ever set, is the owner's and stays. Returns whether an entry was removed.
+ */
+export async function undoMailBlacklist(profile: string, applicationId: number, opts: Pick<MailStoreOptions, "db"> = {}): Promise<boolean> {
+  const db = opts.db ?? getDb();
+  const app = requireApplication(db, profile, applicationId);
+  const rejections = listStatusEvents(db, profile, applicationId).filter((e) => e.toStatus === "rejected");
+  if (app.status === "rejected" || rejections.length === 0 || rejections.some((e) => e.by !== "mail")) return false;
+  const { url } = getJob(db, profile, app.jobId)!;
+  const { result } = await updateProfileFile(profile, "blacklist", (doc) => {
+    const jobs = (doc.toJS() as { jobs?: { url?: unknown; reason?: unknown }[] | null } | null)?.jobs ?? [];
+    const byMail = jobs.some((j) => j.url === url && j.reason === REJECTED_JOB_REASON);
+    return byMail ? removeJob(doc, url) : "absent";
+  });
+  return result === "removed";
 }

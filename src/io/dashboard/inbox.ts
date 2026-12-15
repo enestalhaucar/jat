@@ -52,6 +52,8 @@ export interface InboxMail {
   important: boolean;
   /** Classified without a matched application: the owner can link it. */
   linkable: boolean;
+  /** Matched: the owner can move it to another application if the match is wrong. */
+  relinkable: boolean;
   /** The agent's note (e.g. "eşleşme kesin değil"). */
   note: string | null;
   confidence: number | null;
@@ -90,6 +92,7 @@ function toMail(r: Row): InboxMail {
     classLabel: mailClass ? MAIL_CLASS_LABELS[mailClass] : null,
     important: mailClass !== null && (IMPORTANT_CLASSES as readonly string[]).includes(mailClass),
     linkable: processed && appId === null && mailClass !== null,
+    relinkable: processed && appId !== null && mailClass !== null,
     note: strOrNull(r, "note"),
     confidence: numOrNull(r, "confidence"),
     application:
