@@ -16,9 +16,8 @@ import { PdfParseError, countPdfPages } from "@/io/cv/pdf";
 
 export const CV_BUILD_TIMEOUT_MS = 60_000;
 export const CV_LOG_LINES = 30;
-export const CV_MAX_PAGES = 1;
 
-export type CvBuildCode = "CV_MISSING" | "CV_BUILD_FAILED" | "CV_BUILD_TIMEOUT" | "CV_NOT_ONE_PAGE";
+export type CvBuildCode = "CV_MISSING" | "CV_BUILD_FAILED" | "CV_BUILD_TIMEOUT" | "CV_TOO_MANY_PAGES";
 
 export interface CvBuildOk {
   ok: true;
@@ -37,7 +36,7 @@ export interface CvBuildFailure {
   message: string;
   /** Absent only for CV_MISSING. */
   hash?: string;
-  /** CV_NOT_ONE_PAGE only. */
+  /** CV_TOO_MANY_PAGES only. */
   pages?: number;
   /** Last log lines (CV_BUILD_FAILED / CV_BUILD_TIMEOUT). */
   log?: string[];
@@ -50,8 +49,8 @@ export type CvBuildResult = CvBuildOk | CvBuildFailure;
 export interface BuildCvOptions {
   /** Destination PDF path; the PDF is copied there only when the build passes. */
   out?: string;
-  /** Default CV_MAX_PAGES (1). More pages → CV_NOT_ONE_PAGE. */
-  maxPages?: number;
+  /** profile.yaml > cv.max_pages. More pages → CV_TOO_MANY_PAGES. */
+  maxPages: number;
   /** Default CV_BUILD_TIMEOUT_MS (60 s). */
   timeoutMs?: number;
   /** tectonic binary (tests only). */
@@ -111,9 +110,9 @@ function runTectonic(bin: string, dir: string, file: string, timeoutMs: number):
  * Compiles `texPath` and checks the page count. Never throws for a CV problem: every failure is
  * a CvBuildFailure with its code. The temp dir is always removed.
  */
-export async function buildCv(texPath: string, opts: BuildCvOptions = {}): Promise<CvBuildResult> {
+export async function buildCv(texPath: string, opts: BuildCvOptions): Promise<CvBuildResult> {
   const timeoutMs = opts.timeoutMs ?? CV_BUILD_TIMEOUT_MS;
-  const maxPages = opts.maxPages ?? CV_MAX_PAGES;
+  const { maxPages } = opts;
 
   let content: Buffer;
   try {
@@ -178,7 +177,7 @@ export async function buildCv(texPath: string, opts: BuildCvOptions = {}): Promi
     if (pages > maxPages) {
       return {
         ok: false,
-        code: "CV_NOT_ONE_PAGE",
+        code: "CV_TOO_MANY_PAGES",
         message: `the CV is ${pages} pages; it must fit on ${maxPages} page${maxPages === 1 ? "" : "s"}`,
         hash,
         pages,

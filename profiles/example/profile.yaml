@@ -39,6 +39,10 @@ languages:
   cv: "en"                  # CV ve ön yazı her zaman İngilizce
   apply_in: ["tr", "en"]    # dashboard > Ayarlar'dan değiştirilir
 
+cv:
+  mode: as_is               # as_is: yüklediğin CV olduğu gibi gönderilir. tailored: cv/main.tex her ilana göre uyarlanır
+  max_pages: 2              # en fazla kaç sayfa (1-3)
+
 salary:                     # ZORUNLU: hepsi doldurulmadan sistem çalışmaz
   TRY: { net: 0, gross: 0 } # aylık
   USD: { net: 0, gross: 0 } # yıllık

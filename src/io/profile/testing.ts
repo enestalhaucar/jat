@@ -49,7 +49,7 @@ export function runJatAsync(args: string[], profilesDir: string): Promise<CliRun
 }
 
 /**
- * Copies profiles/example into a temp profiles dir and points JAT_PROFILES_DIR (and JAT_CONFIG_DIR) at it.
+ * Copies profiles/example into a temp profiles dir and points JAT_PROFILES_DIR (and JAT_CONFIG_DIR, JAT_DATA_DIR) at it.
  * Test-only helper (not a CLI command; lives here so every profile test shares it).
  */
 export function useTempProfiles(names: string[] = ["example"]): TempProfiles {
@@ -61,6 +61,9 @@ export function useTempProfiles(names: string[] = ["example"]): TempProfiles {
   const configDir = path.join(root, "config");
   const previousConfig = process.env.JAT_CONFIG_DIR;
   process.env.JAT_CONFIG_DIR = configDir;
+  // A CV build is kept in the data dir: never in the owner's own, whatever the test forgot to set.
+  const ownData = process.env.JAT_DATA_DIR === undefined ? path.join(root, "data") : undefined;
+  if (ownData) process.env.JAT_DATA_DIR = ownData;
   return {
     root,
     profilesDir,
@@ -71,6 +74,7 @@ export function useTempProfiles(names: string[] = ["example"]): TempProfiles {
       else process.env.JAT_PROFILES_DIR = previous;
       if (previousConfig === undefined) delete process.env.JAT_CONFIG_DIR;
       else process.env.JAT_CONFIG_DIR = previousConfig;
+      if (ownData && process.env.JAT_DATA_DIR === ownData) delete process.env.JAT_DATA_DIR;
       rmSync(root, { recursive: true, force: true });
     },
   };

@@ -7,7 +7,9 @@ import { limitsFor } from "@/cli/commands/limits";
 import { profileAction } from "@/cli/commands/profile";
 import { acceptedOrThrow, appSummary, cliTx, jobOf, requireApp, requireOpenRun, transitionOrThrow, workEvent } from "@/cli/lifecycle";
 import { CliError, printJson } from "@/cli/output";
-import type { Answers, Profile, ProfileData } from "@/core/profile/schema";
+import type { CvText } from "@/core/cv/cover";
+import type { CvKind } from "@/core/cv/upload";
+import type { Answers, CvSettings, Profile, ProfileData } from "@/core/profile/schema";
 import { chooseSalary } from "@/core/salary";
 import { formSite, isSearchOnly, isSiteEnabled } from "@/core/sites";
 import type { TransitionEvent } from "@/core/status";
@@ -19,13 +21,15 @@ import {
   type RecheckReason,
   type SkipReason,
 } from "@/core/status-values";
+import { type VisaAnswer, visaAnswer } from "@/core/visa";
 import { type DuplicateJob, findPossibleDuplicate, findWinningDuplicate } from "@/io/applications/duplicates";
 import { fileInside, type FolderPaths, folderPaths, isFile, newFolderPath, toAbsolute, writeFolder } from "@/io/applications/folder";
 import { redecide } from "@/io/applications/redecide";
 import { checkTransition, closeBlockedItems } from "@/io/applications/transitions";
 import { sha256Hex } from "@/io/cv/build";
-import { masterCvPath } from "@/io/cv/preflight";
-import { lastCvBuild } from "@/io/cv/record";
+import { masterCvPath } from "@/io/cv/issues";
+import { type OwnerCv, type OwnerCvCheck, checkOwnerCv, employerFileName } from "@/io/cv/owner";
+import { forgetAppCv, lastAppCv, lastCvBuild, recordAppCv } from "@/io/cv/record";
 import { getDb } from "@/io/db/client";
 import {
   appendApplicationNote,
@@ -171,7 +175,13 @@ export interface PreparedAnswer {
   /** True when the folder was already there and its cv.tex and job.json were kept. */
   already_prepared: boolean;
   folder: string;
-  cv_tex: string;
+  /** as_is: upload cv_pdf_target as it is. tailored: edit cv_tex and build cv_pdf_target. */
+  cv_mode: CvSettings["mode"];
+  /** as_is: which of the owner's files cv_pdf_target is a copy of, and its pages. */
+  cv_source: CvKind | null;
+  cv_pages: number | null;
+  /** null with as_is. */
+  cv_tex: string | null;
   cv_pdf_target: string;
   cover_path: string;
   evidence_path: string;
@@ -181,6 +191,8 @@ export interface PreparedAnswer {
   /** Addresses that are also fine when the site fills in its own account's. */
   email_aliases: string[];
   answers: Answers;
+  /** The sponsorship question for this job (RULES §7); `answers.requires_visa_sponsorship` is only its input. */
+  visa: VisaAnswer;
 }
 
 /** `skipped`: leave this application; `status` says whether it was skipped or went to the owner's queue. */
@@ -188,13 +200,38 @@ export type PrepareAnswer =
   | PreparedAnswer
   | ({ skipped: true; application_id: number; status: ApplicationStatus; code: RecheckStop["code"] } & Record<string, unknown>);
 
+/**
+ * The owner's CV for `app prepare` and `app applying`, read before their transaction because reading
+ * a PDF is asynchronous. undefined when the CV is tailored per job. `build`: compile an edited
+ * main.tex first; never done right before a submit.
+ */
+export async function ownerCvFor(db: Db, profile: string, data: ProfileData, opts: { build: boolean }): Promise<OwnerCvCheck | undefined> {
+  const { mode, max_pages: maxPages } = data.profile.cv;
+  return mode === "as_is" ? checkOwnerCv(db, profile, { maxPages, build: opts.build ? {} : null }) : undefined;
+}
+
+/** The sendable CV of a check, or its problem as an error. */
+function usableCv(check: OwnerCvCheck | undefined): OwnerCv {
+  if (!check) throw new Error("cv.mode is as_is, but the caller did not read the owner's CV");
+  if (!check.cv) throw new CliError(check.problem!.code, check.problem!.message_tr, { file: check.problem!.file });
+  return check.cv;
+}
+
+/** Visa sponsorship for this posting; the listing's own location helps when the extraction has none. */
+function visaFor(job: Job, data: ProfileData): VisaAnswer {
+  const extracted = job.extracted as { location?: string | null; remote_allowed_regions?: string[] | null } | null;
+  const place = { location: extracted?.location ?? job.location, remote_allowed_regions: extracted?.remote_allowed_regions ?? null };
+  return visaAnswer(place, data.profile, data.answers);
+}
+
 export function prepareApp(
   db: Db,
   profile: string,
   data: ProfileData,
-  input: { appId: number; runId: number; force?: boolean; now?: Date },
+  input: { appId: number; runId: number; force?: boolean; now?: Date; cv?: OwnerCvCheck },
 ): PrepareAnswer {
   const now = input.now ?? new Date();
+  const asIs = data.profile.cv.mode === "as_is";
   return cliTx(db, () => {
     const run = requireOpenRun(db, profile, input.runId);
     const app = requireApp(db, profile, input.appId);
@@ -211,28 +248,44 @@ export function prepareApp(
     const stop = recheck(db, data, app, job, now);
     if (stop) return { skipped: true, application_id: app.id, status: stop.status, code: stop.code, ...stop.details };
 
-    const masterCv = masterCvPath(profile);
-    if (!isFile(masterCv)) throw new CliError("CV_MISSING", `profiles/${profile}/cv/main.tex not found`);
+    const cv = asIs ? usableCv(input.cv) : null;
+    const masterCv = asIs ? null : masterCvPath(profile);
+    if (masterCv !== null && !isFile(masterCv)) throw new CliError("CV_MISSING", `profiles/${profile}/cv/main.tex not found`);
 
     // A folder made on an earlier day is reused: one application, one folder.
     const relative = app.folder ?? newFolderPath(profile, { id: app.id, company: job.company }, now);
     const paths = folderPaths(toAbsolute(relative));
-    const already = existsSync(paths.cvTex) && !input.force;
+    const already = existsSync(asIs ? paths.jobJson : paths.cvTex) && !input.force;
     writeFolder(paths.folder, { job: jobRecord(db, app, job, now), masterCv }, input.force ?? false);
-    updateApplication(db, profile, app.id, { folder: relative, cvTexPath: folderPaths(relative).cvTex }, now);
+    let target = paths.cvPdf;
+    if (cv) {
+      // Written again each time: the owner may have uploaded another CV since the folder was made.
+      const pdf = path.join(relative, employerFileName(data.profile.name));
+      target = toAbsolute(pdf);
+      writeFileSync(target, cv.bytes);
+      updateApplication(db, profile, app.id, { folder: relative, cvTexPath: null, cvPdfPath: pdf }, now);
+      recordAppCv(db, profile, app.id, { source: cv.source, pdf, pdf_hash: cv.hash, pages: cv.pages }, now);
+    } else {
+      updateApplication(db, profile, app.id, { folder: relative, cvTexPath: folderPaths(relative).cvTex, cvPdfPath: null }, now);
+      forgetAppCv(db, profile, app.id);
+    }
     return {
       skipped: false,
       application_id: app.id,
       already_prepared: already,
       folder: paths.folder,
-      cv_tex: paths.cvTex,
-      cv_pdf_target: paths.cvPdf,
+      cv_mode: data.profile.cv.mode,
+      cv_source: cv?.source ?? null,
+      cv_pages: cv?.pages ?? null,
+      cv_tex: asIs ? null : paths.cvTex,
+      cv_pdf_target: target,
       cover_path: paths.cover,
       evidence_path: paths.evidence,
       salary: salaryDefaults(data.profile),
       email: data.profile.email,
       email_aliases: data.profile.email_aliases,
       answers: data.answers,
+      visa: visaFor(job, data),
     };
   });
 }
@@ -291,12 +344,39 @@ function cvTexHash(paths: FolderPaths): string {
   return sha256Hex(readFileSync(paths.cvTex));
 }
 
-function cvPdfHash(paths: FolderPaths): string | null {
-  return isFile(paths.cvPdf) ? sha256Hex(readFileSync(paths.cvPdf)) : null;
+function fileHash(file: string): string | null {
+  return isFile(file) ? sha256Hex(readFileSync(file)) : null;
+}
+
+/** The CV's PDF relative to the data dir: the stored one, or cv.pdf of a tailored CV that was never stored. */
+function cvPdfOf(app: Application, folder: AppFolder): string {
+  return app.cvPdfPath ?? folder.relative.cvPdf;
+}
+
+/** What `app applying` stores about the CV that is about to be sent. */
+interface CheckedCv {
+  /** null when the owner's CV is sent as it is. */
+  tex: string | null;
+  texHash: string | null;
+  pdf: string;
+  pdfHash: string;
+}
+
+/** as_is: the prepared PDF must be, byte for byte, the owner's CV of this moment (RULES §6.0). */
+function requireOwnerCv(app: Application, folder: AppFolder, check: OwnerCvCheck | undefined): CheckedCv {
+  const pdf = cvPdfOf(app, folder);
+  const pdfHash = fileHash(toAbsolute(pdf));
+  const edited = check?.problem?.code === "CV_NOT_BUILT";
+  if (edited || usableCv(check).hash !== pdfHash) {
+    throw new CliError("CV_PDF_STALE", `${toAbsolute(pdf)} is not the owner's current CV; run app prepare again and upload the new cv_pdf_target`, {
+      application_id: app.id,
+    });
+  }
+  return { tex: null, texHash: null, pdf, pdfHash };
 }
 
 /** The folder's cv.pdf must be, byte for byte, the last passing build of the folder's current cv.tex. */
-function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): { hash: string; pdfHash: string } {
+function requireTailoredCv(db: Db, profile: string, { absolute: paths, relative }: AppFolder): CheckedCv {
   const hash = cvTexHash(paths);
   const build = lastCvBuild(db, profile, paths.cvTex);
   if (!build) throw new CliError("CV_NOT_BUILT", "cv.tex has no passing build; run cv build");
@@ -306,19 +386,23 @@ function requireBuiltCv(db: Db, profile: string, paths: FolderPaths): { hash: st
   if (!isFile(paths.cvPdf) || build.pdf !== realpathSync(paths.cvPdf)) {
     throw new CliError("CV_NOT_BUILT", `the last build did not write ${paths.cvPdf}; run cv build with that --out`);
   }
-  const pdfHash = cvPdfHash(paths)!;
+  const pdfHash = fileHash(paths.cvPdf)!;
   if (build.pdf_hash !== pdfHash) {
     throw new CliError("CV_PDF_STALE", `${paths.cvPdf} is not the PDF the last build of cv.tex wrote; run cv build again and upload the new file`);
   }
-  return { hash, pdfHash };
+  const fabricated = cvCheck(profile, { tex: paths.cvTex });
+  if (!fabricated.ok) {
+    throw new CliError("CV_FABRICATION", "the tailored CV adds facts the master CV does not contain", { errors: fabricated.errors });
+  }
+  return { tex: relative.cvTex, texHash: hash, pdf: relative.cvPdf, pdfHash };
 }
 
 /** A letter in the folder goes into the form, so it must pass the same check as `cover check` (RULES §6.2). */
-function requireCheckedCover(profile: string, paths: FolderPaths, job: Job): void {
+function requireCheckedCover(profile: string, paths: FolderPaths, job: Job, master: CvText | undefined): void {
   const extracted = job.extracted as { company?: string | null; title?: string | null } | null;
   const allow = [job.company, job.title, extracted?.company, extracted?.title].filter((v): v is string => !!v?.trim());
   for (const file of [paths.cover, paths.coverText].filter(isFile)) {
-    const result = coverCheck(profile, { file, allow });
+    const result = coverCheck(profile, { file, allow }, master);
     if (!result.ok) {
       const { code, message } = coverRefusal(result);
       const { words, errors, problems } = result;
@@ -336,7 +420,7 @@ export function markApplying(
   db: Db,
   profile: string,
   data: ProfileData,
-  input: { appId: number; runId: number; site: string; now?: Date },
+  input: { appId: number; runId: number; site: string; now?: Date; cv?: OwnerCvCheck },
 ) {
   const now = input.now ?? new Date();
   const site = formSite(checkSite(input.site));
@@ -359,14 +443,9 @@ export function markApplying(
     const stop = recheck(db, data, app, job, now);
     if (stop) return { stop, application_id: app.id };
 
-    const { relative, absolute } = requireFolder(app);
-    const { hash, pdfHash } = requireBuiltCv(db, profile, absolute);
-    const fabricated = cvCheck(profile, { tex: absolute.cvTex });
-    if (!fabricated.ok) {
-      throw new CliError("CV_FABRICATION", "the tailored CV adds facts the master CV does not contain", { errors: fabricated.errors });
-    }
-
-    requireCheckedCover(profile, absolute, job);
+    const folder = requireFolder(app);
+    const cv = data.profile.cv.mode === "as_is" ? requireOwnerCv(app, folder, input.cv) : requireTailoredCv(db, profile, folder);
+    requireCheckedCover(profile, folder.absolute, job, input.cv?.cv?.text);
 
     // Counts may have moved since `limits check`; this is the last point before the quota is used.
     if (run.maxApplications !== null && runAttempts(db, run) >= run.maxApplications) {
@@ -390,10 +469,10 @@ export function markApplying(
       {
         mode: "real",
         applySite: site,
-        cvTexPath: relative.cvTex,
-        cvPdfPath: relative.cvPdf,
-        cvBuildHash: hash,
-        cvPdfHash: pdfHash,
+        cvTexPath: cv.tex,
+        cvPdfPath: cv.pdf,
+        cvBuildHash: cv.texHash,
+        cvPdfHash: cv.pdfHash,
         // What an earlier dry run left is not the proof of this submit.
         evidencePath: null,
         answers: null,
@@ -443,7 +522,7 @@ export function markDryDone(
       app.id,
       {
         mode: attempted ? undefined : "dry",
-        cvPdfPath: isFile(folder.absolute.cvPdf) ? folder.relative.cvPdf : null,
+        cvPdfPath: isFile(toAbsolute(cvPdfOf(app, folder))) ? cvPdfOf(app, folder) : null,
         coverPath: isFile(folder.absolute.cover) ? folder.relative.cover : null,
         evidencePath,
       },
@@ -498,20 +577,22 @@ export function markSubmitted(
     });
     const missing = step.noop ? { evidence: app.evidencePath === null, answers: app.answers === null } : { evidence: true, answers: true };
     // Without a hash the row never went through `app applying`: the owner applied themselves.
-    if (step.noop && (app.cvBuildHash === null || !(missing.evidence || missing.answers))) return answer(app, true, []);
+    const byOwner = app.cvBuildHash === null && app.cvPdfHash === null;
+    if (step.noop && (byOwner || !(missing.evidence || missing.answers))) return answer(app, true, []);
 
     const folder = requireFolder(app);
     const evidencePath = missing.evidence ? requireEvidence(folder, input.evidence) : undefined;
     const answers = missing.answers ? parseAnswersText(readInputFile(input.answersFile, "--answers-file")) : undefined;
-    if (cvTexHash(folder.absolute) !== app.cvBuildHash) {
+    // Compared with what was sent, not with the owner's CV of now: a new upload must not lose this submit.
+    if (app.cvBuildHash !== null && cvTexHash(folder.absolute) !== app.cvBuildHash) {
       throw new CliError(
         "CV_BUILD_STALE",
         "cv.tex is not the CV that was sent: it changed after app applying; undo that edit and run app submitted again",
         { application_id: app.id, sent_hash: app.cvBuildHash },
       );
     }
-    if (app.cvPdfHash !== null && cvPdfHash(folder.absolute) !== app.cvPdfHash) {
-      throw new CliError("CV_PDF_STALE", "cv.pdf is not the file that was checked before the submit; put it back and run app submitted again", {
+    if (app.cvPdfHash !== null && fileHash(toAbsolute(cvPdfOf(app, folder))) !== app.cvPdfHash) {
+      throw new CliError("CV_PDF_STALE", `${cvPdfOf(app, folder)} is not the file that was checked before the submit; put it back and run app submitted again`, {
         application_id: app.id,
         sent_hash: app.cvPdfHash,
       });
@@ -545,6 +626,7 @@ export function showApp(db: Db, profile: string, id: number) {
   const app = requireApp(db, profile, id);
   const evaluation = latestEvaluation(db, profile, app.jobId);
   const abs = (p: string | null) => (p === null ? null : toAbsolute(p));
+  const ownerCv = lastAppCv(db, profile, app.id);
   return {
     ...appSummary(db, app),
     codes: evaluation?.reasonCodes ?? [],
@@ -559,6 +641,9 @@ export function showApp(db: Db, profile: string, id: number) {
     cv_tex: abs(app.cvTexPath),
     cv_pdf: abs(app.cvPdfPath),
     cv_build_hash: app.cvBuildHash,
+    cv_pdf_hash: ownerCv?.pdf_hash ?? app.cvPdfHash,
+    cv_source: ownerCv?.source ?? null,
+    cv_pages: ownerCv?.pages ?? null,
     cover_path: abs(app.coverPath),
     evidence_path: abs(app.evidencePath),
     answers: app.answers,
@@ -609,18 +694,20 @@ export function register(program: Command): void {
   app
     .command("prepare")
     .description(
-      "Re-check duplicate and blacklist, create the application folder with cv.tex and job.json → {folder, cv_tex, cv_pdf_target, " +
-        "cover_path, evidence_path, salary, email, email_aliases, answers}, or {skipped:true, code}. A prepared folder is kept unless --force.",
+      "Re-check duplicate and blacklist, create the application folder with job.json and the CV → {folder, cv_mode, cv_pdf_target, cv_tex, " +
+        "cover_path, evidence_path, salary, email, email_aliases, answers, visa}, or {skipped:true, code}. cv_mode as_is: cv_pdf_target is the owner's CV, " +
+        "ready to upload; tailored: cv_tex is to be edited and built. A prepared folder is kept unless --force.",
     )
     .argument("<profile>", "profile name")
     .requiredOption("--app <id>", "application_id")
     .requiredOption("--run <id>", "run_id from run start")
-    .option("--force", "start over: overwrite cv.tex with the master CV and rewrite job.json")
+    .option("--force", "start over: rewrite job.json and, with tailoring, overwrite cv.tex with the master CV")
     .action((profile: string, opts: { app: string; run: string; force?: boolean }) =>
-      profileAction(() => {
+      profileAction(async () => {
         const data = loadProfileOrThrow(profile);
         const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), force: opts.force };
-        printJson(prepareApp(getDb(), profile, data, input));
+        const cv = await ownerCvFor(getDb(), profile, data, { build: true });
+        printJson(prepareApp(getDb(), profile, data, { ...input, cv }));
       }),
     );
 
@@ -652,10 +739,11 @@ export function register(program: Command): void {
     .requiredOption("--run <id>", "run_id from run start")
     .requiredOption("--site <site>", "site where the form is submitted (greenhouse, indeed, …); glassdoor means Indeed's form")
     .action((profile: string, opts: { app: string; run: string; site: string }) =>
-      profileAction(() => {
+      profileAction(async () => {
         const data = loadProfileOrThrow(profile);
         const input = { appId: parseId(opts.app, "--app"), runId: parseId(opts.run, "--run"), site: opts.site };
-        printJson(markApplying(getDb(), profile, data, input));
+        const cv = await ownerCvFor(getDb(), profile, data, { build: false });
+        printJson(markApplying(getDb(), profile, data, { ...input, cv }));
       }),
     );
 

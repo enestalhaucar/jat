@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Document, parseDocument } from "yaml";
-import { PROFILE_SCHEMAS, type ProfileData, type ProfileFileKind, formatIssues } from "@/core/profile/schema";
+import { CvSettings, DEFAULT_CV_SETTINGS, PROFILE_SCHEMAS, type ProfileData, type ProfileFileKind, formatIssues } from "@/core/profile/schema";
 import { ProfileError } from "@/io/profile/errors";
 import { PROFILE_FILES, existingProfileDir, profileFilePath } from "@/io/profile/names";
 
@@ -91,4 +91,18 @@ export function loadProfileOrThrow(name: string): ProfileData {
 
 export function formatIssueLines(issues: ProfileIssue[]): string[] {
   return issues.map((i) => `${i.file}: ${i.path ? `${i.path}: ` : ""}${i.message}`);
+}
+
+/**
+ * profile.yaml > cv on its own: a profile that is still being filled in has a CV to show and check
+ * before the rest is valid. An unreadable file or value counts as the default; preflight reports it.
+ */
+export function loadCvSettings(name: string): CvSettings {
+  try {
+    const raw = parseYaml(readProfileText(name, "profile")).doc.toJS() as { cv?: unknown } | null;
+    return CvSettings.catch(DEFAULT_CV_SETTINGS).parse(raw?.cv ?? {});
+  } catch (err) {
+    if (err instanceof ProfileError && err.code === "PROFILE_FILE_MISSING") return DEFAULT_CV_SETTINGS;
+    throw err;
+  }
 }

@@ -3,7 +3,7 @@
  * runs of text that belong together (a bullet, a macro argument, a paragraph). A segment start is
  * treated like a sentence start, so words from two neighbouring bullets never form one name.
  *
- * Layout noise is dropped so that tightening a CV to fit one page (`\vspace{-6pt}`) never reads as
+ * Layout noise is dropped so that tightening a CV to fit its pages (`\vspace{-6pt}`) never reads as
  * a new number: the preamble, comments, lengths (`5pt`, `0.97\textwidth`), environment names and
  * options, `\href` targets, URLs and e-mail addresses.
  */

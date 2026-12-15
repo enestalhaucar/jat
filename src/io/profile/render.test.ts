@@ -37,11 +37,15 @@ describe("renderEdited", () => {
     expect(edit("p: { a: 1 }\n", (d) => setAtPath(d, ["p"], { a: 1, b: 2 }))).toBe("p: { a: 1, b: 2 }\n");
   });
 
-  it("falls back to the stringifier for a new top-level key and keeps comments", () => {
-    const src = "# head\na: 1 # one\n\n# before b\nb: 2\n";
-    const out = edit(src, (d) => setAtPath(d, ["c"], 3));
-    expect(parseDocument(out).toJS()).toEqual({ a: 1, b: 2, c: 3 });
-    for (const c of ["# head", "# one", "# before b"]) expect(out).toContain(c);
+  it("puts a new top-level key below everything else, which stays byte for byte", () => {
+    const src = "# head\na: { k: 1 }     # one\n\n# before b\nb: 2\n# end\n";
+    expect(edit(src, (d) => setAtPath(d, ["c", "d"], "x"))).toBe(`${src}\nc:\n  d: "x"\n`);
+    expect(edit("a: 1", (d) => setAtPath(d, ["c"], 3))).toBe("a: 1\n\nc: 3\n");
+    // together with a change further up
+    expect(edit(src, (d) => {
+      setAtPath(d, ["b"], 5);
+      setAtPath(d, ["c"], 3);
+    })).toBe(`${src.replace("b: 2", "b: 5")}\nc: 3\n`);
   });
 
   it("re-renders only the changed block entry", () => {

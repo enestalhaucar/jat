@@ -30,7 +30,7 @@ export const PREFLIGHT_CODES = [
   /** Warning only: experience.years is 0 (valid for a new graduate). */
   "ZERO_EXPERIENCE",
 ] as const;
-/** Built-in codes; registered checks may add their own (e.g. "CV_NOT_ONE_PAGE"). */
+/** Built-in codes; registered checks may add their own (e.g. "CV_TOO_MANY_PAGES"). */
 export type PreflightCode = (typeof PREFLIGHT_CODES)[number] | (string & {});
 
 export interface PreflightIssue {

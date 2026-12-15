@@ -105,7 +105,7 @@ export function loadPreflightView(db: Db, profile: string): PreflightView {
 
 function changedAfter(profile: string, iso: string): boolean {
   const since = Date.parse(iso) + 5; // the stored time has whole milliseconds, file times do not
-  return [...Object.values(PROFILE_FILES), path.join("cv", "main.tex")].some((file) => {
+  return [...Object.values(PROFILE_FILES), path.join("cv", "main.tex"), path.join("cv", "source.pdf")].some((file) => {
     const stat = statSync(path.join(profileDir(profile), file), { throwIfNoEntry: false });
     return stat !== undefined && stat.mtimeMs > since;
   });

@@ -14,7 +14,7 @@ Sözleşme `docs/RULES.md`, komutların tam tanımı `docs/cli.md`. Çelişki ol
 | 1 | Beklenmeyen hata | Komutu bir kez tekrarla. Yine 1 ise işi bırak ve profil sahibine bildir |
 
 - `STALE_WRITE`, `PROFILE_LOCKED`, `LOCK_LOST`: aynı komutu tekrarla, en fazla 3 kez.
-- Veritabanına (`data/jat.db`) ve profil dosyalarına doğrudan dokunma. Profil yalnızca `profile set`, `answers add`, `blacklist add` ile değişir; YAML dosyasını elle düzenleme. Ana CV (`cv/main.tex`) yalnızca `/jat-setup` içinde, profil sahibinin onayıyla `cv import` ile değişir.
+- Veritabanına (`data/jat.db`) ve profil dosyalarına doğrudan dokunma. Profil yalnızca `profile set`, `answers add`, `blacklist add` ile değişir; YAML dosyasını elle düzenleme. Profil sahibinin CV'si (`cv/source.pdf`, `cv/main.tex`) yalnızca `/jat-setup` içinde, onun onayıyla `cv import` ile değişir.
 
 ## 2. Kabuk güvenliği (önemli)
 

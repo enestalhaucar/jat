@@ -31,7 +31,8 @@ export const MAX_TEXT_BYTES = 256 * 1024;
 export interface ResolvedFile {
   /** Real path of the file, inside the applications root. */
   path: string;
-  name: ApplicationFileName;
+  /** Name on disk: an unchanged CV has the owner's name in it ("Ayse-Kaya-CV.pdf"). */
+  name: string;
   contentType: string;
 }
 
@@ -50,19 +51,23 @@ export function applicationsRoot(profile: string): string | null {
   }
 }
 
-/** Resolves `name` inside `folder` (a stored folder value); null unless it is a safe regular file. */
-export function resolveFolderFile(profile: string, folder: string | null, name: unknown): ResolvedFile | null {
+/**
+ * Resolves `name` inside `folder` (a stored folder value); null unless it is a safe regular file.
+ * "cv.pdf" means the PDF that was prepared for the application: the stored `cvPdfPath` names it.
+ */
+export function resolveFolderFile(profile: string, folder: string | null, name: unknown, cvPdfPath: string | null = null): ResolvedFile | null {
   if (!folder || folder.includes("\0") || !isApplicationFileName(name)) return null;
   const root = applicationsRoot(profile);
   if (!root) return null;
+  const onDisk = name === "cv.pdf" && cvPdfPath?.endsWith(".pdf") ? path.basename(cvPdfPath) : name;
   try {
     const folderReal = realpathSync(path.resolve(dataDir(), folder));
     if (!isInside(root, folderReal)) return null;
-    const fileReal = realpathSync(path.join(folderReal, name));
+    const fileReal = realpathSync(path.join(folderReal, onDisk));
     // The folder itself may be a link to somewhere else inside the root; the file must still be in root.
     if (!isInside(root, fileReal)) return null;
     if (!statSync(fileReal).isFile()) return null;
-    return { path: fileReal, name, contentType: APPLICATION_FILES[name].contentType };
+    return { path: fileReal, name: onDisk, contentType: APPLICATION_FILES[name].contentType };
   } catch {
     return null;
   }
@@ -74,14 +79,14 @@ export function resolveApplicationFile(db: Db, profile: string, appId: unknown, 
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   const app = getApplication(db, profile, id);
   if (!app) return null;
-  return resolveFolderFile(profile, app.folder, name);
+  return resolveFolderFile(profile, app.folder, name, app.cvPdfPath);
 }
 
 /** Which of the known files exist (and are safe to serve) in the folder. */
-export function existingFiles(profile: string, folder: string | null): Record<ApplicationFileName, boolean> {
+export function existingFiles(profile: string, folder: string | null, cvPdfPath: string | null = null): Record<ApplicationFileName, boolean> {
   const out = {} as Record<ApplicationFileName, boolean>;
   for (const name of Object.keys(APPLICATION_FILES) as ApplicationFileName[]) {
-    out[name] = resolveFolderFile(profile, folder, name) !== null;
+    out[name] = resolveFolderFile(profile, folder, name, cvPdfPath) !== null;
   }
   return out;
 }

@@ -56,6 +56,25 @@ describe("resolveApplicationFile", () => {
     expect(resolveApplicationFile(t.db, "example", String(id), "cv.pdf")).not.toBeNull();
   });
 
+  it("cv.pdf is the stored CV, also under the owner's name; a stored path never leaves the folder", () => {
+    const id = firstApp("example");
+    const dir = makeFolder("example", id);
+    writeFileSync(path.join(dir, "cv.pdf"), "an earlier, tailored one");
+    writeFileSync(path.join(dir, "Ayse-Kaya-CV.pdf"), "x");
+    writeFileSync(path.join(data, "example", "applications", "other.pdf"), "x");
+    const stored = path.join(path.relative(data, dir), "Ayse-Kaya-CV.pdf");
+    updateApplication(t.db, "example", id, { cvPdfPath: stored });
+    const file = resolveApplicationFile(t.db, "example", String(id), "cv.pdf");
+    expect(file).toMatchObject({ name: "Ayse-Kaya-CV.pdf", contentType: "application/pdf" });
+    expect(path.basename(file!.path)).toBe("Ayse-Kaya-CV.pdf");
+    expect(existingFiles("example", dir, stored)["cv.pdf"]).toBe(true);
+    expect(resolveApplicationFile(t.db, "example", String(id), "Ayse-Kaya-CV.pdf")).toBeNull();
+    for (const bad of ["../other.pdf", "job.json"]) {
+      updateApplication(t.db, "example", id, { cvPdfPath: path.join(path.relative(data, dir), bad) });
+      expect(path.basename(resolveApplicationFile(t.db, "example", String(id), "cv.pdf")?.path ?? "cv.pdf"), bad).toBe("cv.pdf");
+    }
+  });
+
   it("refuses unknown names and traversal in the name", () => {
     const id = firstApp("example");
     const dir = makeFolder("example", id);

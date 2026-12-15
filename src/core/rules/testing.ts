@@ -32,6 +32,7 @@ export function makeProfile(o: ProfileOverrides = {}): Profile {
     location: { remote: "anywhere", onsite_countries: ["TR"], onsite_cities: [], relocation: false, timezone_max_offset: 4 },
     work_authorization: ["TR"],
     languages: { cv: "en", apply_in: ["tr", "en"] },
+    cv: { mode: "as_is", max_pages: 2 },
     salary: { TRY: { net: 1, gross: 1 }, USD: { net: 1, gross: 1 }, EUR: { net: 1, gross: 1 } },
     sites: { linkedin: false, indeed: true, glassdoor: true, kariyer_net: true, company_ats: true },
     thresholds: { auto_apply: 70, review: 55 },

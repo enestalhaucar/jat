@@ -84,6 +84,15 @@ export function regionAccess(
   return authorized.includes(country) ? "yes" : "no";
 }
 
+/** The countries of a region code or country ("EU", "DE", "Germany"); null when it has no limit or is not known. */
+export function regionCountries(code: string, countryOf: (name: string) => string | null): readonly string[] | null {
+  const key = regionKey(code);
+  const region = REGIONS[key];
+  if (region) return [...region.members, ...(region.ambiguous ?? [])];
+  const country = GLOBAL_CODES.has(key) ? null : /^[A-Z]{2}$/.test(key) ? key : countryOf(code);
+  return country ? [country] : null;
+}
+
 /** Combines the codes of one posting: any "yes" wins, then any "unknown", else "no". [] = no limit. */
 export function regionsAccess(
   codes: readonly string[],
