@@ -3,9 +3,10 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cvBuild, cvCheck } from "@/cli/commands/cv";
+import { cvBuild, cvCheck, cvCompareSource, cvImport } from "@/cli/commands/cv";
 import { sha256Hex } from "@/io/cv/build";
 import { lastCvBuild } from "@/io/cv/record";
+import { fakeTectonic, makePdf } from "@/io/cv/testing";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
 import { type TempProfiles, runJat, useTempProfiles } from "@/io/profile/testing";
 
@@ -113,6 +114,75 @@ describe("jat cover check", () => {
     expect(long.status).toBe(2);
     expect(long.json).toMatchObject({ ok: false, code: "COVER_TOO_LONG", words: 250 });
   }, SLOW);
+});
+
+describe("jat cv import", () => {
+  const TEX = "\\documentclass{article}\n\\begin{document}\nAyse\n\\end{document}\n";
+  const cvDir = () => path.join(tmp.dir("ayse"), "cv");
+  beforeEach(() => {
+    expect(jat("profile", "create", "ayse").status).toBe(0);
+  });
+
+  it("takes a .tex or a .pdf from anywhere on the computer, under the fixed names", async () => {
+    const mine = path.join(root, "My CV.tex");
+    writeFileSync(mine, TEX);
+    const build = { tectonic: fakeTectonic(root, makePdf([["Ayse"]])) };
+    expect(await cvImport("ayse", { file: mine }, { db: tdb.db, build })).toMatchObject({ ok: true, kind: "tex", build: { pages: 1, problem: null } });
+    expect(readFileSync(path.join(cvDir(), "main.tex"), "utf8")).toBe(TEX);
+
+    const pdf = path.join(root, "My CV.pdf");
+    writeFileSync(pdf, makePdf([["a"], ["b"]]));
+    const r = jat("cv", "import", "ayse", "--file", pdf);
+    expect(r).toMatchObject({ status: 0, json: { ok: true, kind: "pdf", pages: 2, readable_text: false } });
+    expect(existsSync(path.join(cvDir(), "source.pdf"))).toBe(true);
+  });
+
+  it("refuses other files, folders and missing paths with exit 2", async () => {
+    const fake = path.join(root, "cv.pdf");
+    writeFileSync(fake, "no pdf");
+    expect(jat("cv", "import", "ayse", "--file", fake)).toMatchObject({ status: 2, json: { code: "CV_NOT_PDF" } });
+    const cases: [string, string][] = [[path.join(root, "nope.tex"), "FILE_NOT_FOUND"], [root, "FILE_NOT_FOUND"]];
+    for (const [file, code] of cases) await expect(cvImport("ayse", { file }, { db: tdb.db })).rejects.toMatchObject({ code });
+    await expect(cvImport("example", { file: tex }, { db: tdb.db })).rejects.toMatchObject({ code: "CV_TEMPLATE_PROFILE" });
+  });
+});
+
+describe("jat cv compare-source", () => {
+  const LINES = [
+    "Ayse Kaya, backend developer with Java and Docker since 2021",
+    "Contoso Retail, Istanbul: built payment services used by 40 stores and moved the nightly reports to Kafka consumers",
+    "Designed database schemas, wrote integration tests, reviewed changes, documented releases and mentored interns",
+    "Studied computer engineering, speaks Turkish and English, enjoys automation, monitoring and careful refactoring",
+  ];
+  const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
+  const source = (lines: string[]) => writeFileSync(path.join(tmp.dir(), "cv", "source.pdf"), makePdf([lines]));
+  const draft = (body: string) => {
+    const file = path.join(tmp.dir(), "cv", "draft.tex");
+    writeFileSync(file, doc(body));
+    return file;
+  };
+
+  it("a faithful draft passes; an added fact exits 2 with CV_SOURCE_MISMATCH", () => {
+    source(LINES);
+    const ok = jat("cv", "compare-source", "example", "--tex", draft(LINES.join("\n\n")));
+    expect(ok).toMatchObject({ status: 0, json: { ok: true, source_pages: 1, errors: [], dropped: [], coverage: 1 } });
+    const bad = jat("cv", "compare-source", "example", "--tex", draft(LINES.join("\n\n").replace("40 stores", "400 stores")));
+    expect(bad).toMatchObject({ status: 2, json: { ok: false, code: "CV_SOURCE_MISMATCH", errors: [{ token: "400", kind: "number" }], dropped: [{ token: "40", kind: "number" }] } });
+  }, SLOW);
+
+  it("says so when the PDF has no usable text, or another CV's text", async () => {
+    source(["scan"]);
+    expect(await cvCompareSource("example", { tex: draft(LINES[0]!) })).toMatchObject({ ok: false, code: "CV_SOURCE_UNREADABLE" });
+    source(LINES);
+    expect(await cvCompareSource("example", {})).toMatchObject({ ok: false, code: "CV_SOURCE_UNREADABLE" }); // main.tex is someone else's
+  });
+
+  it("needs the PDF, and keeps --tex inside the profile or the data dir", async () => {
+    await expect(cvCompareSource("example", {})).rejects.toMatchObject({ code: "CV_SOURCE_MISSING" });
+    source(LINES);
+    writeFileSync(path.join(root, "outside.tex"), doc("x"));
+    await expect(cvCompareSource("example", { tex: path.join(root, "outside.tex") })).rejects.toMatchObject({ code: "PATH_NOT_ALLOWED" });
+  });
 });
 
 describe("path rules", () => {

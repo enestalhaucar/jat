@@ -91,7 +91,7 @@ function skipSpaces(s: string, i: number): number {
   return i;
 }
 
-function stripComments(tex: string): string {
+export function stripComments(tex: string): string {
   return tex.replace(/(^|[^\\])%.*$/gm, "$1");
 }
 
@@ -107,7 +107,7 @@ const LENGTH_RE =
   /[-+]?\d*\.?\d+\s*(?:pt|in|em|ex|cm|mm|bp|sp|pc|mu)(?![a-zA-Z])|[-+]?\d*\.?\d+\s*(?=\\(?:textwidth|linewidth|columnwidth|baselineskip|paperwidth|textheight|hsize|vsize)\b)/g;
 
 /** URLs, bare domains and e-mail addresses: never compared. */
-const LINK_RE =
+export const LINK_RE =
   /\b(?:https?:\/\/|mailto:|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|me|co|tr|app|ai|edu)(?:\/\S*)?/gi;
 
 function finish(text: string): string[] {

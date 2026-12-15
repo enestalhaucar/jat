@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runDoctor, versionAtLeast } from "@/cli/commands/doctor";
+import { checkNode, checkTectonic, runDoctor, versionAtLeast, warmDocuments } from "@/cli/commands/doctor";
 
 let tmp: string;
 
@@ -41,6 +41,19 @@ describe("runDoctor", () => {
     expect(report.ok).toBe(report.checks.every((c) => c.ok));
     expect(report.checks.find((c) => c.name === "node")!.ok).toBe(true);
     expect(report.checks.find((c) => c.name === "data_dir")).toMatchObject({ ok: true, detail: process.env.JAT_DATA_DIR });
+  });
+});
+
+describe("a fresh computer", () => {
+  it("a missing tool says what to install; a present one says nothing", () => {
+    expect(checkTectonic(path.join(tmp, "no-tectonic"))).toMatchObject({ ok: false, fix: expect.stringContaining("tectonic") });
+    expect(checkNode("v20.1.0")).toMatchObject({ ok: false, fix: expect.stringContaining("22.13") });
+    expect(checkNode("v26.4.0")).toEqual({ name: "node", ok: true, detail: "v26.4.0" });
+  });
+
+  it("--warm also compiles the CV template, so its packages are there before the first upload", () => {
+    expect(warmDocuments(path.resolve("."))).toEqual([expect.stringContaining("JAT warm-up"), expect.stringContaining("\\usepackage{marvosym}")]);
+    expect(warmDocuments(tmp)).toHaveLength(1);
   });
 });
 

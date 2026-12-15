@@ -89,13 +89,13 @@ export async function updateProfileFile<K extends ProfileFileKind, R>(
 }
 
 /** Temp file next to the target, fsync, rename, then fsync the directory (best effort). */
-export async function writeAtomic(filePath: string, content: string, mode = 0o644): Promise<void> {
+export async function writeAtomic(filePath: string, content: string | Uint8Array, mode = 0o644): Promise<void> {
   const dir = path.dirname(filePath);
   const tmp = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`);
   const handle = await open(tmp, "wx", mode);
   try {
     try {
-      await handle.writeFile(content, "utf8");
+      await handle.writeFile(content, "utf8"); // the encoding only applies to strings
       await handle.sync();
     } finally {
       await handle.close();

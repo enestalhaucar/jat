@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { installHint } from "@/core/install-hints";
 import type { PreflightCheckResult, PreflightContext, PreflightIssue } from "@/core/profile/preflight";
 import { type BuildCvOptions, type CvBuildFailure, buildCv } from "@/io/cv/build";
 import { jatRoot, profileDir } from "@/io/paths";
@@ -18,21 +19,22 @@ export function masterCvPath(profile: string): string {
   return path.join(existingProfileDir(profile), "cv", "main.tex");
 }
 
-const squashed = (file: string) => readFileSync(file, "utf8").replace(/\s+/g, " ").trim();
+const squashed = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/**
- * True while the profile still has the CV it was copied with: the invented person of
- * profiles/example. Compared without whitespace differences (line endings, re-indenting).
- */
-function isExampleCv(profile: string, cv: string): boolean {
-  if (profile === EXAMPLE_PROFILE || !existsSync(cv)) return false;
-  const own = squashed(cv);
+/** True for the CV of the invented person in profiles/example, whitespace differences aside. */
+export function isExampleCvText(tex: string): boolean {
+  const own = squashed(tex);
   return [profileDir(EXAMPLE_PROFILE), path.join(jatRoot(), "profiles", EXAMPLE_PROFILE)]
     .map((dir) => path.join(dir, "cv", "main.tex"))
-    .some((example) => existsSync(example) && squashed(example) === own);
+    .some((example) => existsSync(example) && squashed(readFileSync(example, "utf8")) === own);
 }
 
-const CV_IS_EXAMPLE: PreflightIssue = {
+/** True while the profile still has the CV it was copied with. */
+function isExampleCv(profile: string, cv: string): boolean {
+  return profile !== EXAMPLE_PROFILE && existsSync(cv) && isExampleCvText(readFileSync(cv, "utf8"));
+}
+
+export const CV_IS_EXAMPLE: PreflightIssue = {
   code: "CV_IS_EXAMPLE",
   file: CV_FILE,
   path: "",
@@ -48,7 +50,7 @@ export function cvIssue(failure: CvBuildFailure): PreflightIssue {
   const base = { code: failure.code, file: CV_FILE, path: "" };
   switch (failure.code) {
     case "CV_MISSING":
-      return { ...base, message_tr: `${CV_FILE} bulunamadı. Ana CV'ni (İngilizce, LaTeX, Jake's Resume) bu dosyaya koy.` };
+      return { ...base, message_tr: `CV yok (${CV_FILE}). Dashboard'daki CV kartından .tex veya PDF yükle ya da /jat-setup'a dosyanın yerini söyle.` };
     case "CV_BUILD_TIMEOUT":
       return {
         ...base,
@@ -57,6 +59,7 @@ export function cvIssue(failure: CvBuildFailure): PreflightIssue {
     case "CV_NOT_ONE_PAGE":
       return { ...base, message_tr: `${CV_FILE} ${failure.pages ?? "?"} sayfa. CV tek sayfa olmalı: kısalt.` };
     case "CV_BUILD_FAILED": {
+      if (failure.tool_missing) return { ...base, message_tr: `${CV_FILE} derlenemedi: tectonic bulunamadı. ${installHint("tectonic")}` };
       const log = lastLogLines(failure.log);
       return { ...base, message_tr: `${CV_FILE} derlenemedi: ${failure.message}.${log ? ` Son satırlar: ${log}` : ""}` };
     }

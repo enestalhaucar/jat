@@ -28,3 +28,8 @@ out/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
+
+# Yüklenen CV'ler (example dahil: oraya yanlışlıkla konan CV de git'e girmesin)
+profiles/*/cv/source.pdf
+profiles/*/cv/backup/
+profiles/*/cv/draft.*
