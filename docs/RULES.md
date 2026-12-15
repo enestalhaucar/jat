@@ -110,7 +110,7 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 
 | Site | Varsayılan | Not |
 |---|---|---|
-| LinkedIn | kapalı (profil sahibi açar) | **Yalnızca arama.** "Easy Apply" ilanlarına başvurulmaz: formuna CV yüklenemiyor (2026-12-15'te denendi) ve kullanım şartları otomasyonu yasaklıyor. Şirketin kendi sitesine giden ilanlarda başvuru o sitede yapılır. Aramada da hesap riski sıfır değildir |
+| LinkedIn | kapalı (profil sahibi açar) | Arama ve şirket sitesine giden ilanlar. **"Easy Apply" ayrı bir ayardır ve kapalı gelir** (aşağıda). Aramada da hesap riski sıfır değildir |
 | Indeed | açık | CAPTCHA ve Cloudflare çıkarsa o gün için site bırakılır |
 | Glassdoor | açık | Indeed ile aynı kural |
 | Kariyer.net | kapalı | El kitabı yok (Enes, 2026-12-15: şimdilik kullanılmıyor). İsteyen el kitabı yazıp açabilir |
@@ -119,6 +119,12 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 Her site profilde ayrı ayrı açılıp kapatılır. Her sitenin tarifi `docs/sites/` altındadır; tarifi olmayan sitede başvuru yapılmaz.
 
 Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres başvuru e-postası (§12) veya `email_aliases` listesinden biri değilse başvuru gönderilmez.
+
+**LinkedIn "Easy Apply":** LinkedIn kullanım şartları otomasyonu yasaklar; hesap kısıtlanabilir veya kapatılabilir. Bu yüzden `linkedin.easy_apply` kapalı gelir ve yalnızca profil sahibi, bu risk kendisine açıkça yazılıp gösterildikten sonra Ayarlar'dan veya sohbette açar. Açıkken:
+
+- Yalnızca `cv.mode: as_is` ile çalışır. Form dosya yüklemeye izin vermediği için profil sahibi CV'sini LinkedIn'e **bir kere kendisi** yükler; JAT yalnızca adı gönderilecek CV'nin adıyla aynı olan kaydı seçer. Öyle bir kayıt yoksa başvurmaz.
+- Başvurular arasında diğer sitelerden daha uzun beklenir (varsayılan 5-12 dakika) ve günlük LinkedIn sınırı uygulanır (varsayılan 8).
+- LinkedIn güvenlik uyarısı, doğrulama veya "olağandışı etkinlik" gösterirse o gün LinkedIn'de hiçbir şey yapılmaz ve profil sahibine söylenir. Bunu aşmaya çalışılmaz.
 
 **Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
 
