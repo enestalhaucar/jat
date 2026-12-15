@@ -248,7 +248,8 @@ export function listSkipped(db: Db, profile: string, filters: SkippedFilters = {
     .map<SkippedRow>((r) => {
       let reasons = codesOf(strOrNull(r, "codes"));
       const status = strOrNull(r, "status_reason");
-      if (reasons.length === 0 && status) {
+      // The owner's own decision is the reason; the evaluation codes then only describe a queue item.
+      if (status === "USER_SKIPPED" || (reasons.length === 0 && status)) {
         reasons = [{ code: status, label: (STATUS_REASON_LABELS as Record<string, string>)[status] ?? status }];
       }
       return {

@@ -97,7 +97,8 @@ describe("rejectQueued", () => {
     expect(app.queueApprovedAt).toBeNull();
     expect(app.notes.at(-1)!.text).toContain("reddetti");
     expect(listStatusEvents(t.db, "example", id).at(-1)).toMatchObject({ fromStatus: "queued", toStatus: "skipped", by: "user" });
-    expect(listSkipped(t.db, "example").rows.map((r) => r.applicationId)).toContain(id);
+    const row = listSkipped(t.db, "example").rows.find((r) => r.applicationId === id)!;
+    expect(row.reasons).toEqual([{ code: "USER_SKIPPED", label: "profil sahibi atladı" }]);
   });
 
   it("refuses a non-queued application", async () => {
