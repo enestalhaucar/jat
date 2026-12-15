@@ -404,7 +404,7 @@ Başvuruyu hazırlar. Önce son bir kontrol yapar; takılan başvuru iş listesi
 | `BLACKLISTED` | `skipped` | Şirket (çalışılan şirket dahil), ilan veya kelime kara listede |
 | `DUPLICATE` | `skipped` | Başka bir ilanla aynı adres; ya da gönderilmiş (gönderilmiş olabilecek dahil) bir başvuruyla aynı şirket, başlık ve yer |
 | `CRITERIA_CHANGED` | `queued` / `skipped` | Profil veya kara liste değişti, ilan artık `auto` değil; yeni nedenler `codes`'ta |
-| `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir |
+| `POSSIBLE_DUPLICATE` | `queued` | Gönderilmiş bir başvuruyla aynı şirket ve başlık, farklı veya belirsiz yer. Profil sahibi dashboard'dan onaylarsa gönderilir. Onaydan sonra yalnızca **yeni bir gönderim** yeniden sorulur; öbür başvuruya gelen mail (alındı, red, mülakat) sorulmaz |
 
 Yer, ilan listesinden değil **çıkarımdan** hesaplanır. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
 
