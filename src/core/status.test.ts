@@ -205,7 +205,12 @@ describe("graph", () => {
 
   it("is idempotent: repeating any transition from its result is a no-op", () => {
     for (const st of STEPS) {
-      const again = transition(st.to, st.event, { ...st.ctx, statusReason: st.statusReason });
+      const again = transition(st.to, st.event, {
+        ...st.ctx,
+        statusReason: st.statusReason,
+        // recordStatusChange ends the approval on every change except a dry run
+        queueApprovedBy: st.to === "dry" ? st.ctx.queueApprovedBy : null,
+      });
       expect(again.ok && again.noop, `${edgeKey(st)} repeated`).toBe(true);
     }
   });
@@ -278,7 +283,12 @@ describe("pipeline", () => {
       to: "queued",
       statusReason: "CAPTCHA",
     });
-    expect(transition("queued", { actor: "agent", kind: "stop", reason: "CAPTCHA" }, { ...ctx, statusReason: "CAPTCHA" })).toEqual({
+    // Approved again and stopped by the same thing: recorded again, so the new approval is used up too.
+    expect(transition("queued", { actor: "agent", kind: "stop", reason: "CAPTCHA" }, { ...ctx, statusReason: "CAPTCHA" })).toMatchObject({
+      noop: false,
+      to: "queued",
+    });
+    expect(transition("queued", { actor: "agent", kind: "stop", reason: "CAPTCHA" }, { statusReason: "CAPTCHA" })).toEqual({
       ok: true,
       noop: true,
     });

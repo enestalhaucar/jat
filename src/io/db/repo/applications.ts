@@ -315,13 +315,18 @@ export interface StatusChange {
  * Writes a status change the caller already validated (src/core/status.ts): updates the row and
  * appends the event in one transaction. Optimistic: if the row's status is no longer `from`
  * (the dashboard and the CLI raced), nothing is written and StaleWriteError is thrown.
+ *
+ * A queue approval is for one submit (RULES §8), so every change ends it, queued → queued included.
+ * Only a dry run keeps it: the approved submit has not been tried yet.
  */
 export function recordStatusChange(db: Db, change: StatusChange): { application: Application; event: StatusEvent } {
   return tx(db, () => {
     const at = iso(change.now);
     const res = db
       .prepare(
-        `UPDATE applications SET status = :to, status_reason = :status_reason, updated_at = :at
+        `UPDATE applications SET status = :to, status_reason = :status_reason, updated_at = :at,
+           queue_approved_at = CASE WHEN :to = 'dry' THEN queue_approved_at END,
+           queue_approved_by = CASE WHEN :to = 'dry' THEN queue_approved_by END
          WHERE profile = :profile AND id = :id AND status = :from`,
       )
       .run({

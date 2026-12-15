@@ -38,6 +38,8 @@ Bu komut cevabı `answers.yaml`'a da kaydeder (`answer_saved`). `open_items` 0'd
 pnpm -s jat answers add <profil> --question '<genel soru>' --answer '<cevap>'
 ```
 
+Cevaptaki `status` `queued` ise ilan kuyruktan gelmiştir ve önceki onay durunca silinmiştir: gönderilmesi için profil sahibinin onu dashboard'dan yeniden onaylaması gerekir, söyle.
+
 Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 
 ## 3. Diğer nedenler

@@ -2,16 +2,20 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import os from "node:os";
 import path from "node:path";
 import { markApplying, markSubmitted, prepareApp, type PreparedAnswer } from "@/cli/commands/app";
+import { addBlocked, type BlockReason, resolveBlocked, type ResolveTarget } from "@/cli/commands/blocked";
 import { saveEvaluation } from "@/cli/commands/eval";
 import { addJob } from "@/cli/commands/job";
+import { setProfileValue } from "@/cli/commands/profile";
 import { startRun } from "@/cli/commands/run";
 import type { ExtractedJobInput } from "@/core/job/extracted";
 import { PREFLIGHT_KV_KEY, type PreflightReport } from "@/core/profile/preflight";
 import { makeJob } from "@/core/rules/testing";
+import type { TransitionEvent } from "@/core/status";
 import type { Mode } from "@/core/status-values";
+import { applyTransition } from "@/io/applications/transitions";
 import { sha256Hex } from "@/io/cv/build";
 import { recordCvBuild } from "@/io/cv/record";
-import { type Application, type Db, getApplication, kvSet } from "@/io/db/repo";
+import { type Application, type Db, getApplication, kvSet, upsertMailSync } from "@/io/db/repo";
 import { openTempDb } from "@/io/db/repo/test-db";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { type CliRun, runJat, useTempProfiles as tempProfiles } from "@/io/profile/testing";
@@ -21,6 +25,16 @@ import { type CliRun, runJat, useTempProfiles as tempProfiles } from "@/io/profi
 export const P = "example";
 export const NOW = new Date("2026-12-15T09:00:00Z");
 export const minutes = (n: number, from: Date = NOW) => new Date(from.getTime() + n * 60_000);
+
+/** The error a refused command throws. */
+export function refusalOf(fn: () => unknown): { code: string; details?: Record<string, unknown> } {
+  try {
+    fn();
+  } catch (err) {
+    return err as { code: string; details?: Record<string, unknown> };
+  }
+  throw new Error("expected a refusal");
+}
 
 export interface CliFixture {
   db: Db;
@@ -32,13 +46,27 @@ export interface CliFixture {
   app(id: number): Application;
   /** Writes a file into the temp root and returns its path. */
   file(name: string, content: string): string;
+  /** A green preflight and, at the same moment, a successful mail sync. */
   preflight(over?: Partial<PreflightReport>): void;
-  start(mode: Mode, over?: { now?: Date; max?: number; force?: boolean }): ReturnType<typeof startRun>;
+  mailSync(at: Date, error?: string | null): void;
+  /** Syncs the mail just before the start, as /jat-run does, unless `synced` is false. */
+  start(mode: Mode, over?: { now?: Date; max?: number; force?: boolean; synced?: boolean }): ReturnType<typeof startRun>;
   /** add + eval save; the default posting is decided `auto`. Returns the application id. */
   posting(over?: PostingOptions): number;
   prepare(appId: number, runId: number, over?: { now?: Date; force?: boolean }): PreparedAnswer;
   /** What `cv build` leaves behind, without tectonic. */
   stubBuild(prepared: PreparedAnswer): string;
+  /** prepare + stubBuild: everything `applying` asks for. */
+  ready(appId: number, runId: number, now?: Date): PreparedAnswer;
+  /** A real run with one application whose submit button was pressed (at minute 5). */
+  pressed(over?: PostingOptions): { run: ReturnType<typeof startRun>; appId: number; p: PreparedAnswer };
+  /** `blocked add`, at minute 7. */
+  stop(appId: number, reason: BlockReason, text?: string, over?: { now?: Date; submitRejected?: boolean }): ReturnType<typeof addBlocked>;
+  /** `blocked resolve`, at minute 8. */
+  resolve(itemId: number, to: ResolveTarget): ReturnType<typeof resolveBlocked>;
+  /** One event through the state machine at minute 9; throws the refusal's code. */
+  applyEvent(appId: number, event: TransitionEvent): void;
+  setProfile(change: { path: string; value: string }): Promise<unknown>;
   applying(appId: number, runId: number, over?: { now?: Date; site?: string }): ReturnType<typeof markApplying>;
   submitted(appId: number, prepared: PreparedAnswer, over?: { now?: Date; evidence?: string }): ReturnType<typeof markSubmitted>;
   cleanup(): void;
@@ -51,6 +79,8 @@ export interface PostingOptions {
   title?: string;
   url?: string;
   applyUrl?: string | null;
+  /** Location as the listing shows it; the extraction has its own (`extracted.location`). */
+  location?: string | null;
   score?: number;
   extracted?: ExtractedJobInput;
   now?: Date;
@@ -91,8 +121,13 @@ export function cliFixture(): CliFixture {
         ...over,
       };
       kvSet(tdb.db, P, PREFLIGHT_KV_KEY, report);
+      fx.mailSync(new Date(report.checked_at));
     },
-    start: (mode, over = {}) => startRun(tdb.db, P, data(), { mode, now: NOW, ...over }),
+    mailSync: (at, error = null) => void upsertMailSync(tdb.db, P, { lastSyncedAt: at, lastError: error }),
+    start(mode, { synced = true, ...over } = {}) {
+      if (synced) fx.mailSync(over.now ?? NOW);
+      return startRun(tdb.db, P, data(), { mode, now: NOW, ...over });
+    },
     posting(over = {}) {
       const n = over.n ?? ++serial;
       const company = over.company ?? `Firma${n} A.Ş.`;
@@ -102,7 +137,7 @@ export function cliFixture(): CliFixture {
         url: over.url ?? `https://jobs.test/listing/${n}`,
         company,
         title,
-        location: "İstanbul, Türkiye",
+        location: over.location === undefined ? "İstanbul, Türkiye" : over.location,
         rawText: "Java and Spring Boot backend services.",
         now: over.now ?? minutes(-5),
       });
@@ -129,6 +164,25 @@ export function cliFixture(): CliFixture {
       recordCvBuild(tdb.db, P, { tex: prepared.cv_tex, hash, pages: 1, pdf: realpathSync(prepared.cv_pdf_target) });
       return hash;
     },
+    ready(appId, runId, now) {
+      const p = fx.prepare(appId, runId, now ? { now } : {});
+      fx.stubBuild(p);
+      return p;
+    },
+    pressed(over = {}) {
+      const run = fx.start("real");
+      const appId = fx.posting(over);
+      const p = fx.ready(appId, run.run_id);
+      fx.applying(appId, run.run_id);
+      return { run, appId, p };
+    },
+    stop: (appId, reason, text = "x", over = {}) => addBlocked(tdb.db, P, { appId, reason, text, now: minutes(7), ...over }),
+    resolve: (itemId, to) => resolveBlocked(tdb.db, P, { itemId, to, now: minutes(8) }),
+    applyEvent(appId, event) {
+      const { result } = applyTransition(tdb.db, P, appId, event, { now: minutes(9) });
+      if (!result.ok) throw new Error(result.code);
+    },
+    setProfile: ({ path: at, value }) => setProfileValue(P, "profile", at, value),
     applying: (appId, runId, over = {}) =>
       markApplying(tdb.db, P, data(), { appId, runId, site: over.site ?? "greenhouse", now: over.now ?? minutes(5) }),
     submitted(appId, prepared, over = {}) {

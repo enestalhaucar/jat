@@ -391,7 +391,9 @@ export function transition(
 
     case "stop": {
       const to = STOP_TARGET[event.reason];
-      if (current === to && ctx.statusReason === event.reason) return noop();
+      // An approved row that stops again is recorded again, because that is what ends the approval.
+      const approvedAgain = current === "queued" && ctx.queueApprovedBy === "user";
+      if (current === to && ctx.statusReason === event.reason && !approvedAgain) return noop();
       if (isTerminal(current)) return fail("FINAL_STATUS");
       if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
       switch (current) {
