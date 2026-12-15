@@ -100,7 +100,7 @@ const SALARY_LABELS = { TRY: "aylık", USD: "yıllık", EUR: "yıllık" } as con
 
 export const REQUIRED_FIELDS: readonly FieldRule[] = [
   { file: "profile.yaml", path: "name", label: "Ad soyad", kind: "text" },
-  { file: "profile.yaml", path: "email", label: "İş e-postası", kind: "email" },
+  { file: "profile.yaml", path: "email", label: "Başvuru e-postası", kind: "email" },
   { file: "profile.yaml", path: "phone", label: "Telefon", kind: "phone" },
   { file: "profile.yaml", path: "city", label: "Şehir", kind: "text" },
   { file: "profile.yaml", path: "current_employer", label: "Şu anki işveren", kind: "employer" },

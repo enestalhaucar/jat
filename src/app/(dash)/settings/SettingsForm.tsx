@@ -94,7 +94,7 @@ export function SettingsForm({ initial, problems, required, siteKeys }: Props) {
 
       <Section title="Kimlik">
         {text("name", "Ad soyad")}
-        {text("email", "İş e-postası", "Sadece iş için açılmış e-posta (RULES §12)", "email")}
+        {text("email", "Başvuru e-postası", "Sadece iş için açılmış e-posta (RULES §12)", "email")}
         {text("phone", "Telefon")}
         {text("city", "Şehir")}
         {text("linkedin", "LinkedIn")}

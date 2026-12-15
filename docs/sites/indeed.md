@@ -37,7 +37,7 @@ Adımlar ilana göre değişir. Üstte yüzde gösterir.
 2. **İşverenin soruları** (`…/questions/1`, `/2`…): zorunlular `*` ile işaretli. "Devam".
 3. Bazı ilanlarda iş deneyimi veya ön yazı adımı da olabilir (görülmedi). Ön yazı isteğe bağlıysa ekle.
 4. **Başvurunu gözden geçir** (`…/review-module`): son sayfa.
-   - İletişim e-postası **Indeed hesabının** adresidir. `profile.email` değilse gönderme: `OTHER_STOP`, "Indeed hesap e-postasını iş e-postasıyla değiştir".
+   - İletişim e-postası **Indeed hesabının** adresidir. `profile.email` değilse gönderme: `OTHER_STOP`, "Indeed hesap e-postasını başvuru e-postasıyla değiştir".
    - "… ilanları hakkında bilgilendirme e-mail'i al" kutusu işaretli gelir, kaldır.
 
 **Gönder düğmesi:** "Başvurunu gönder" (`data-testid="submit-application-button"`). "Devam et", "Devam" ve "Kaydet ve kapat" göndermez.

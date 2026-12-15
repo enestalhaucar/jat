@@ -28,7 +28,7 @@ Her kişinin kendi profili vardır: `profiles/<isim>/`. Profil şu dosyalardan o
 | `profile.yaml` | Kimlik ve iletişim bilgisi, hedef roller, deneyim, lokasyon, dil, maaş, site ayarları, limitler |
 | `answers.yaml` | Form soruları için cevap bankası (ihbar süresi, askerlik, çalışma izni, vb.) |
 | `blacklist.yaml` | Şirket, ilan ve anahtar kelime kara listeleri |
-| `cv/main.tex` | Ana CV: İngilizce, LaTeX, Jake's Resume şablonu. Tek gerçek kaynak budur. Türkçe CV yoktur |
+| `cv/main.tex` | Ana CV: İngilizce, LaTeX, Jake's Resume şablonu. Tek gerçek kaynak budur. Türkçe CV yoktur. Panelden `.tex` veya PDF olarak yüklenebilir; PDF'i `/jat-setup` `.tex`'e çevirir, profil sahibi onaylar |
 
 Dashboard'daki **Ayarlar** sekmesi bu dosyaları düzenler. Dosyalar ile dashboard aynı kaynağı kullanır.
 
@@ -44,7 +44,7 @@ Her çalıştırmadan önce (`/jat-run`, `/jat-scan`) bir **ön kontrol** yapıl
 
 | Dosya | Zorunlu alan | Not |
 |---|---|---|
-| `profile.yaml` | `name`, `email`, `phone`, `city` | `email` iş e-postasıdır (§12) |
+| `profile.yaml` | `name`, `email`, `phone`, `city` | `email` başvuru e-postasıdır (§12) |
 | | `current_employer` | Çalışmıyorsa açıkça `none` yazılır. Boş bırakılamaz |
 | | `roles.primary` | En az 1 rol |
 | | `tech.core` | En az 1 teknoloji |
@@ -56,7 +56,7 @@ Her çalıştırmadan önce (`/jat-run`, `/jat-scan`) bir **ön kontrol** yapıl
 | | `sites` | En az 1 site açık |
 | `answers.yaml` | `notice_period`, `military_service`, `requires_visa_sponsorship`, `earliest_start_date` | |
 | `cv/main.tex` | Dosya var, **örnek CV değil**, derleniyor, **tek sayfa** | Ön kontrolde derlenip kontrol edilir |
-| `.env` | İş e-postasının IMAP bilgileri, bağlantı çalışıyor | Ön kontrolde bağlantı denenir (§12) |
+| Başvuru e-postası şifresi | Ayarlar'dan girilmiş, bağlantı çalışıyor | Ön kontrolde bağlantı denenir (§12) |
 
 İsteğe bağlı alanlar (`linkedin`, `github`, `onsite_cities`, `custom` cevaplar vb.) boş kalabilir.
 
@@ -117,7 +117,7 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 
 Her site profilde ayrı ayrı açılıp kapatılır. Her sitenin tarifi `docs/sites/` altındadır; tarifi olmayan sitede başvuru yapılmaz.
 
-Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres iş e-postasıyla (§12) aynı değilse başvuru gönderilmez.
+Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres başvuru e-postası (§12) veya `email_aliases` listesinden biri değilse başvuru gönderilmez.
 
 **Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda uyarlanmış CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
 
@@ -194,9 +194,9 @@ Ek kurallar:
 - **Elle yapılan başvuru:** profil sahibi takılan veya kuyruktaki bir ilana kendisi başvurduysa dashboard'dan "Kendim başvurdum" der. Başvuru yapılmış sayılır, aynı ilanın başka sitedeki kopyasına başvurulmaz, günlük limite sayılmaz. Bu düğmeye yalnızca profil sahibi basar.
 - Daha önce otomatik başvuruya ayrılmış ilanlar, gönderilmeden önce **güncel ayarlarla** yeniden değerlendirilir. Artık uymayanlara başvurulmaz.
 - **Deneme modu (`--dry`):** her şey hazırlanır (CV, ön yazı, doldurulmuş form), yalnızca "gönder"e basılmaz. Deneme başvuruları `deneme` durumunda kalır, günlük limite sayılmaz ve "başvurulmuş" sayılmaz. Sonraki gerçek çalıştırma aynı ilana başvurabilir (CV yeniden hazırlanır).
-- **Yarıda kalan gönderim:** gönder butonuna basıldıktan sonra kayıt tamamlanamadan çalıştırma kesilirse (ör. kullanım limiti), başvuru bir sonraki çalıştırmada `takıldı (gönderim belirsiz)` olur ve **otomatik tekrar denenmez**. İş e-postasına "başvurunuz alındı" maili gelirse `başvuruldu` olur; gelmezse profil sahibi dashboard'dan karar verir.
+- **Yarıda kalan gönderim:** gönder butonuna basıldıktan sonra kayıt tamamlanamadan çalıştırma kesilirse (ör. kullanım limiti), başvuru bir sonraki çalıştırmada `takıldı (gönderim belirsiz)` olur ve **otomatik tekrar denenmez**. Başvuru e-postasına "başvurunuz alındı" maili gelirse `başvuruldu` olur; gelmezse profil sahibi dashboard'dan karar verir.
 - **Gönder'e basıldıktan sonraki her durma** (e-posta kodu, CAPTCHA, test, hata) aynı şekilde ele alınır: başvurunun gitmiş olabileceği varsayılır, başvuru `takıldı` olur ve kararı yalnızca profil sahibi veya gelen mail verir. Tek istisna, formun gönderimi açıkça reddettiğinin sayfada görünmesidir (ör. eksik alan uyarısı).
-- İş e-postası çalıştırma başında senkronlanamazsa çalıştırma başlamaz. Son başarılı senkron en fazla 2 saat önce olmalıdır; deneme modu da buna dahildir.
+- Başvuru e-postası çalıştırma başında senkronlanamazsa çalıştırma başlamaz. Son başarılı senkron en fazla 2 saat önce olmalıdır; deneme modu da buna dahildir.
 - Çalıştırma arka planda sürer. Profil sahibi bu sırada bilgisayarda çalışmaya devam edebilir.
 - Çalıştırma şu durumlarda biter:
   - Günlük limit doldu
@@ -236,7 +236,7 @@ Aşağıdaki durumlarda başvuru gönderilmez. İlan `takıldı` veya `kuyrukta`
 | CAPTCHA | §9. Gönder'e basıldıktan sonra çıktıysa: `takıldı (gönderim belirsiz)` (§8) |
 | Gönderimden sonra e-postayla gelen kod istendi | `takıldı (kod bekleniyor)`. Kodu profil sahibi girer. Claude tekrar göndermez |
 | Bankada olmayan form sorusu | §7 |
-| Hesap açmak gerekiyor | Profil sahibine sorulur. Onay verirse e-posta (iş e-postası) ve form bilgileri Claude tarafından, şifre ve doğrulama kodu profil sahibi tarafından girilir. Doğrulama maili gelirse dashboard'da gösterilir, kodu Claude kullanmaz |
+| Hesap açmak gerekiyor | Profil sahibine sorulur. Onay verirse e-posta (başvuru e-postası) ve form bilgileri Claude tarafından, şifre ve doğrulama kodu profil sahibi tarafından girilir. Doğrulama maili gelirse dashboard'da gösterilir, kodu Claude kullanmaz |
 | Online test, kodlama sınavı, video mülakat, kişilik testi | Kuyruğa alınır, link kaydedilir. Gönder'e basıldıktan sonra çıktıysa §8 |
 | Maaş TRY / USD / EUR dışında bir para biriminde soruldu | Kuyruğa alınır |
 | Kimlik, pasaport, adli sicil veya ödeme istendi | Başvurulmaz, ilan `şüpheli` olarak işaretlenir |
@@ -264,18 +264,22 @@ bulundu → puanlandı → atlandı
 
 - `red` → ilan, ilan kara listesine eklenir (§5).
 - `şüpheli` her aşamada verilebilir.
-- Durumlar iş e-postasından otomatik güncellenir (§12). Dashboard'dan elle de değiştirilebilir.
+- Durumlar başvuru e-postasından otomatik güncellenir (§12). Dashboard'dan elle de değiştirilebilir.
 
 ---
 
-## 12. İş e-postası
+## 12. Başvuru e-postası
 
-Her profil sahibi **yalnızca iş arama için** bir posta kutusu açar (önerilen: Gmail). Bu adres `profile.yaml > email` alanına yazılır ve **her başvuruda bu adres kullanılır.** Böylece başvurulara gelen her şey tek bir yerde toplanır.
+Başvurularda kullanılan ve cevapların geldiği adrestir. `profile.yaml > email` alanına yazılır ve başvurularda bu adres kullanılır.
+
+- Profil sahibinin **her zamanki kişisel adresi olabilir**, ayrı bir kutu açmak gerekmez. İşverenin verdiği şirket adresi kullanılmaz.
+- **Kişisel kutuda yalnızca başvurularla ilgili mailler alınır:** JAT'ın veya profil sahibinin başvurduğu şirketlerden ve onların başvuru sistemlerinden gelenler. Diğer mailler veritabanına yazılmaz, gövdeleri indirilmez, Claude'a gösterilmez.
+- Profil sahibinin bazı sitelerdeki hesabı başka bir adresine bağlı olabilir (ör. Indeed). Bu adresler `email_aliases` listesine yazılırsa o sitede bu adresle başvurulabilir. O adrese gelen cevapların görülebilmesi için profil sahibi oradan başvuru e-postasına yönlendirme açar; açmazsa o başvuruların durumu elle güncellenir.
 
 ### 12.1 Bağlantı
 - Bağlantı IMAP ile, **salt okunur** yapılır. Gmail'de 2 adımlı doğrulama açılır ve bir uygulama şifresi oluşturulur.
-- Bilgiler `profiles/<isim>/.env` dosyasına yazılır (`JAT_IMAP_HOST`, `JAT_IMAP_USER`, `JAT_IMAP_PASSWORD`). Dosya gitignored'dır.
-- **Bu dosyayı yalnızca CLI okur.** Claude `.env` dosyasını açmaz, şifreyi görmez, hiçbir yere yazmaz.
+- Adres ve uygulama şifresi dashboard'un Ayarlar sekmesinden girilir. Şifre repo klasörünün **dışında**, `~/.config/jat/<isim>.env` dosyasında, yalnızca kullanıcının okuyabileceği izinle (0600) saklanır. Eski yer olan `profiles/<isim>/.env` de okunur.
+- **Bu dosyayı yalnızca JAT'ın kodu okur.** Claude dosyayı açmaz, şifreyi sormaz ve görmez. Dashboard kayıtlı şifreyi geri göstermez.
 - Bağlantı ön kontrolde denenir. Çalışmıyorsa sistem başlamaz (§2.1).
 
 ### 12.2 Ne zaman okunur

@@ -42,7 +42,7 @@ const ANSWERS_PREFIX = "answers.";
 
 export const PROFILE_FIELDS: readonly FieldSpec[] = [
   { name: "name", kind: "text", label: "Ad soyad" },
-  { name: "email", kind: "text", label: "İş e-postası" },
+  { name: "email", kind: "text", label: "Başvuru e-postası" },
   { name: "phone", kind: "text", label: "Telefon" },
   { name: "city", kind: "text", label: "Şehir" },
   { name: "linkedin", kind: "optional", label: "LinkedIn" },

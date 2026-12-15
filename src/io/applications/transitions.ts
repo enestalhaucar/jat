@@ -113,7 +113,7 @@ export function closeBlockedItems(db: Db, profile: string, applicationId: number
 }
 
 export const UNCERTAIN_SUBMIT_TEXT =
-  "Gönder'e basıldı ama sonuç kaydedilemedi. Başvurunun gidip gitmediğini siteden veya iş e-postasından kontrol et.";
+  "Gönder'e basıldı ama sonuç kaydedilemedi. Başvurunun gidip gitmediğini siteden veya başvuru e-postasından kontrol et.";
 
 /**
  * RULES §8: rows left in `applying` become blocked (UNCERTAIN_SUBMIT) with a blocked item for the

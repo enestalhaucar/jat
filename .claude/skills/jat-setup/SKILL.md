@@ -1,6 +1,6 @@
 ---
 name: jat-setup
-description: JAT için yeni profil kurar veya eksik profili tamamlar - CV'yi okuyup deneyim yılı, rol ve teknolojileri önerir, zorunlu alanları grup grup sorar, iş e-postasını ve siteleri ayarlatır, ön kontrolü yeşile getirir. TRIGGER "/jat-setup", "profil oluştur", "kurulum", "profilimi ayarla", "maaş beklentimi değiştir", "set up my profile", "onboarding".
+description: JAT için yeni profil kurar veya eksik profili tamamlar - CV'yi okuyup deneyim yılı, rol ve teknolojileri önerir, zorunlu alanları grup grup sorar, başvuru e-postasını ve siteleri ayarlatır, ön kontrolü yeşile getirir. TRIGGER "/jat-setup", "profil oluştur", "kurulum", "profilimi ayarla", "maaş beklentimi değiştir", "set up my profile", "onboarding".
 argument-hint: "[profil adı]"
 ---
 
@@ -87,7 +87,7 @@ pnpm -s jat blacklist add <profil> --type keyword --value '<kelime>'
 
 - **Siteler:** Indeed, Glassdoor, Kariyer.net ve şirket sayfaları varsayılan olarak açık. **LinkedIn kapalıdır:** kullanım şartları otomasyonu yasaklar, hesap kısıtlanabilir veya kapatılabilir, risk profil sahibine aittir. Bunu söylemeden ve açık "evet" almadan `sites.linkedin` değerini `true` yapma.
 
-## 5. İş e-postası
+## 5. Başvuru e-postası
 
 Şifreyi **isteme, görme, yazma**; `.env` dosyasını açma. Profil sahibine şu adımları ver, kendi terminalinde yapsın:
 

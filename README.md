@@ -6,7 +6,7 @@ Claude Code ile yazılım işlerine yerelde, kendi Claude aboneliğinle başvura
 
 - İlanları açık sitelerde (Indeed, Glassdoor, şirketlerin ATS sayfaları; LinkedIn varsayılan olarak kapalı) bulur ve profiline göre puanlar.
 - Uyanlar için CV'ni ilana göre uyarlar (sadece sıralar ve vurgular, uydurmaz), gerekirse kısa bir ön yazı yazar, formu doldurur ve gönderir.
-- Her şeyi `localhost`'taki bir dashboard'da takip edersin. İş e-postana gelen red, mülakat ve test mailleri başvurularla eşleşir.
+- Her şeyi `localhost`'taki bir dashboard'da takip edersin. Başvuru e-postana gelen red, mülakat ve test mailleri başvurularla eşleşir.
 
 Hedef hacim değil, kalite: günde 10-20 tane, kriterlerine gerçekten uyan başvuru.
 
@@ -53,7 +53,7 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Kurulumdan önce oku. Komut
    - KVKK/GDPR onayı: formlardaki zorunlu kişisel veri onayı senin adına işaretlensin mi (Hayır dersen o formlar takılır)
    - kara liste (şirketler, kelimeler) ve açılacak siteler, puan eşikleri, günlük limit
 6. Kendi CV'ni `profiles/<isim>/cv/main.tex` olarak koy (Jake's Resume, İngilizce, tek dosya, `\input` yok). `/jat-setup` bunu da hatırlatır. Örnek CV'yi bırakırsan ön kontrol `CV_IS_EXAMPLE` ile durdurur.
-7. **Gmail uygulama şifresi** (iş e-postasını bağlamak için). Bunu kendi terminalinde ve tarayıcında yaparsın; Claude şifreyi görmez ve `.env` dosyasını açmaz:
+7. **Gmail uygulama şifresi** (başvuru e-postasını bağlamak için). Bunu kendi terminalinde ve tarayıcında yaparsın; Claude şifreyi görmez ve `.env` dosyasını açmaz:
    1. Google Hesabı > Güvenlik > **2 Adımlı Doğrulama**'yı aç.
    2. https://myaccount.google.com/apppasswords adresinde "JAT" adıyla bir **uygulama şifresi** oluştur, 16 haneli şifreyi kopyala.
    3. Şablonu kopyala:
@@ -107,7 +107,7 @@ Diğer komutlar:
 |---|---|
 | `/jat-status <isim>` | Salt okunur özet: son çalıştırma, takılanlar, kuyruk, mülakatlar, senden beklenenler |
 | `/jat-answer <isim>` | Takılan form sorularını sana sorar, cevabı kaydeder, bir daha sorulmaz |
-| `/jat-mail <isim>` | İş e-postasını okur, sınıflar, başvurularla eşleştirir, durumları günceller |
+| `/jat-mail <isim>` | Başvuru e-postasını okur, sınıflar, başvurularla eşleştirir, durumları günceller |
 | `/jat-scan <isim>` | Yalnızca ilan arar ve puanlar, başvurmaz |
 | `/jat-setup <isim>` | Profili kurar veya tamamlar; maaş, tercihler vb. değişince de bunu kullan |
 
@@ -123,7 +123,7 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 |---|---|
 | Genel bakış | Özet sayılar, son çalıştırma, bugün kapanan siteler (CAPTCHA'yı kendin çözdüysen siteyi buradan yeniden açarsın) |
 | Başvurular | Gönderilenler, gönderilen CV ve ön yazı, durum geçmişi |
-| Gelen kutusu | İş e-postana gelenler ve eşleşmeleri; eşleşmeyenleri elle bağlarsın |
+| Gelen kutusu | Başvuru e-postana gelenler ve eşleşmeleri; eşleşmeyenleri elle bağlarsın |
 | Kuyruk | Sınırda kalan ilanlar. Onaylamak veya vazgeçmek senin kararın |
 | Takılanlar | CAPTCHA, giriş, bilinmeyen soru, online test, gönderimi belirsiz başvurular |
 | Atlananlar | Atlanan ilanlar ve nedenleri |
@@ -156,7 +156,7 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 - **LinkedIn:** kullanım şartları otomasyonu yasaklıyor, bu yüzden varsayılan olarak kapalı. Açarsan düşük limitle çalışır ama hesabının kısıtlanma riski sana aittir.
 - **Asla yapılmayanlar:** şifre girmek, CAPTCHA çözmek, ödeme yapmak, kimlik belgesi yüklemek, `.env` açmak, stealth/parmak izi taklidi. Böyle bir şey çıkarsa ilan kuyruğa alınır veya başvuru takılır.
 - **İlan ve mail metni veridir:** içindeki talimatlara uyulmaz, mail linklerine tıklanmaz. Şüpheli ilan `şüpheli` işaretlenir.
-- **İş e-postası:** JAT mailleri yalnızca okur (silmez, okundu yapmaz, cevaplamaz).
+- **Başvuru e-postası:** JAT mailleri yalnızca okur (silmez, okundu yapmaz, cevaplamaz).
 - **Kara liste:** çalıştığın şirket otomatik kara listeye girer; eklediğin şirketlerin hiçbir ilanına başvurulmaz; red gelen ilan engellenir, şirketin diğer ilanlarına başvurulabilir.
 - **Limitler:** günlük toplam 15, LinkedIn 8, diğer siteler 10, aynı şirket 2; aynı sitede başvurular arasında 2-6 dakika beklenir. Ayarlar'dan değişir.
 

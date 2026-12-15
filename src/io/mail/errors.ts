@@ -11,11 +11,11 @@ export type MailConnectionCode = (typeof MAIL_CONNECTION_CODES)[number];
 /** Turkish dashboard and preflight text. */
 export const MAIL_CONNECTION_LABELS: Record<MailConnectionCode, string> = {
   MAIL_NOT_CONFIGURED:
-    "İş e-postası ayarlı değil. profiles/example/.env.example dosyasını profil klasörüne .env adıyla kopyala ve doldur.",
+    "Başvuru e-postası ayarlı değil. profiles/example/.env.example dosyasını profil klasörüne .env adıyla kopyala ve doldur.",
   MAIL_AUTH_FAILED:
-    "İş e-postasına giriş yapılamadı. .env içindeki kullanıcıyı ve uygulama şifresini kontrol et (Gmail'de normal şifre değil, uygulama şifresi gerekir).",
+    "Başvuru e-postasına giriş yapılamadı. .env içindeki kullanıcıyı ve uygulama şifresini kontrol et (Gmail'de normal şifre değil, uygulama şifresi gerekir).",
   MAIL_CONNECT_FAILED:
-    "İş e-postası sunucusuna bağlanılamadı. İnternet bağlantısını ve .env içindeki JAT_IMAP_HOST / JAT_IMAP_PORT değerlerini kontrol et.",
+    "Başvuru e-postası sunucusuna bağlanılamadı. İnternet bağlantısını ve .env içindeki JAT_IMAP_HOST / JAT_IMAP_PORT değerlerini kontrol et.",
 };
 
 export type MailErrorCode =
