@@ -1,4 +1,13 @@
-import { onRunStart, silentSweep, transition, type TransitionEvent, type TransitionResult } from "@/core/status";
+import {
+  needsOwnerDecision,
+  onRunStart,
+  silentSweep,
+  type SubmitAttempt,
+  submitAttemptOf,
+  transition,
+  type TransitionEvent,
+  type TransitionResult,
+} from "@/core/status";
 import { type Mode, STOP_REASON_BLOCKED_TYPE, UNCERTAIN_SUBMIT } from "@/core/status-values";
 import {
   type Application,
@@ -11,6 +20,7 @@ import {
   iso,
   latestEvaluation,
   listBlockedItems,
+  listStatusEvents,
   recordStatusChange,
   resolveBlockedItem,
   str,
@@ -19,14 +29,23 @@ import {
 
 /**
  * Status changes with their database side: reads what src/core/status.ts needs (latest decision,
- * queue approval, reason), asks transition() and writes exactly what it returns. Used by the agent
- * CLI; the dashboard (P14, P15) and mail (P10) can use the same functions.
+ * queue approval, reason, earlier submit attempts), asks transition() and writes exactly what it
+ * returns. Used by the agent CLI and mail; the dashboard decides with checkTransition().
  */
 
 export interface AppliedTransition {
   result: TransitionResult;
   /** The row after the change (unchanged for a no-op or a refusal). */
   application: Application;
+}
+
+export function submitAttempt(db: Db, app: Application): SubmitAttempt {
+  return submitAttemptOf(listStatusEvents(db, app.profile, app.id));
+}
+
+/** RULES §8: a block the owner settles on the dashboard, because the submit was pressed. */
+export function isUncertainSubmit(db: Db, app: Application): boolean {
+  return app.status === "blocked" && needsOwnerDecision({ statusReason: app.statusReason, submitAttempt: submitAttempt(db, app) });
 }
 
 /** Decides without writing. */
@@ -41,6 +60,7 @@ export function checkTransition(
     decision: latestEvaluation(db, profile, app.jobId)?.decision,
     queueApprovedBy: app.queueApprovedBy,
     statusReason: app.statusReason,
+    submitAttempt: submitAttempt(db, app),
     mode: ctx.mode,
   });
 }
@@ -71,6 +91,7 @@ export function applyTransition(
         statusReason: result.statusReason,
         by: event.actor,
         emailId: ctx.emailId ?? null,
+        submitRejected: result.submitRejected,
         now: ctx.now,
       }).application;
     }

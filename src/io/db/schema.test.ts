@@ -13,6 +13,7 @@ import {
   isForeignKeyViolation,
   isUniqueViolation,
   listEvaluations,
+  listStatusEvents,
   recordStatusChange,
   type NewJob,
 } from "@/io/db/repo";
@@ -84,7 +85,7 @@ describe("0002_core migration", () => {
       "site_events",
       "status_events",
     ]);
-    expect(currentVersion(t.db)).toBe(3);
+    expect(currentVersion(t.db)).toBe(4);
     expect(migrate(t.db).applied).toEqual([]);
 
     // A second connection to the same file migrates nothing and keeps the data.
@@ -96,7 +97,7 @@ describe("0002_core migration", () => {
   });
 
   it("is followed by the later bundled migrations", () => {
-    expect(loadMigrations().map((m) => m.name)).toEqual(["init", "core", "site_reopened"]);
+    expect(loadMigrations().map((m) => m.name)).toEqual(["init", "core", "site_reopened", "submit_safety"]);
   });
 });
 
@@ -179,6 +180,7 @@ describe("0003_site_reopened migration", () => {
     const db = openDb(file);
     const all = loadMigrations();
     migrate(db, all.filter((m) => m.version <= 2));
+    const v3 = all.filter((m) => m.version <= 3);
     const run = insertRun(db, { profile: P, mode: "real" });
     const add = (type: SiteEventType, runId: number | null, at: string) =>
       insertSiteEvent(db, { profile: P, site: "indeed", type, detail: `${type} detayı`, runId, now: new Date(at) });
@@ -191,10 +193,10 @@ describe("0003_site_reopened migration", () => {
     const before = rows();
     expect(before).toHaveLength(2);
 
-    expect(migrate(db).applied).toEqual([3]);
+    expect(migrate(db, v3).applied).toEqual([3]);
     expect(rows()).toEqual(before);
     expect(add("reopened", null, "2026-12-14T11:00:00.000Z").id).toBe(before.at(-1)!.id as number + 1);
-    expect(migrate(db).applied).toEqual([]);
+    expect(migrate(db, v3).applied).toEqual([]);
 
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'site_events%' ORDER BY name").all().map((r) => r.name)).toEqual([
       "site_events",
@@ -299,5 +301,24 @@ describe("CHECK constraints match status-values.ts", () => {
       () => insertRaw("INSERT INTO kv (profile, key, value_json, updated_at) VALUES (?, 'k', '{', ?)", P, new Date().toISOString()),
       isCheckViolation,
     );
+  });
+});
+
+describe("0004_submit_safety migration", () => {
+  it("adds the columns to a database in use; old events count as submits that were not refused", () => {
+    const db = openDb(path.join(path.dirname(t.file), "v3.db"));
+    migrate(db, loadMigrations().filter((m) => m.version <= 3));
+    const j = insertJob(db, job());
+    db.prepare(
+      `INSERT INTO applications (id, job_id, profile, status, created_at, updated_at)
+       VALUES (1, ?, ?, 'applying', '2026-12-14T09:00:00.000Z', '2026-12-14T09:00:00.000Z')`,
+    ).run(j.id, P);
+    db.prepare(
+      `INSERT INTO status_events (application_id, profile, to_status, "by", created_at) VALUES (1, ?, 'applying', 'agent', '2026-12-14T09:00:00.000Z')`,
+    ).run(P);
+    expect(migrate(db).applied).toEqual([4]);
+    expect(listStatusEvents(db, P, 1)).toMatchObject([{ toStatus: "applying", submitRejected: false }]);
+    expect(db.prepare("SELECT cv_pdf_hash FROM applications").get()).toEqual({ cv_pdf_hash: null });
+    db.close();
   });
 });

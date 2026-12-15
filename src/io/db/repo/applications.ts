@@ -89,6 +89,8 @@ export interface StatusEvent {
   reason: string | null;
   by: Actor;
   emailId: number | null;
+  /** The site refused the form: this exit from `applying` was not a submit. */
+  submitRejected: boolean;
   createdAt: string;
 }
 
@@ -100,6 +102,7 @@ export interface NewStatusEvent {
   reason?: string | null;
   by: Actor;
   emailId?: number | null;
+  submitRejected?: boolean;
   now?: Date;
 }
 
@@ -138,6 +141,7 @@ function toStatusEvent(row: Row): StatusEvent {
     reason: strOrNull(row, "reason"),
     by: str(row, "by") as Actor,
     emailId: numOrNull(row, "email_id"),
+    submitRejected: num(row, "submit_rejected") === 1,
     createdAt: str(row, "created_at"),
   };
 }
@@ -272,8 +276,8 @@ export function appendApplicationNote(
 export function insertStatusEvent(db: Db, ev: NewStatusEvent): StatusEvent {
   const result = db
     .prepare(
-      `INSERT INTO status_events (application_id, profile, from_status, to_status, reason, "by", email_id, created_at)
-       VALUES (:application_id, :profile, :from_status, :to_status, :reason, :by, :email_id, :created_at)`,
+      `INSERT INTO status_events (application_id, profile, from_status, to_status, reason, "by", email_id, submit_rejected, created_at)
+       VALUES (:application_id, :profile, :from_status, :to_status, :reason, :by, :email_id, :submit_rejected, :created_at)`,
     )
     .run({
       application_id: ev.applicationId,
@@ -283,6 +287,7 @@ export function insertStatusEvent(db: Db, ev: NewStatusEvent): StatusEvent {
       reason: ev.reason ?? null,
       by: ev.by,
       email_id: ev.emailId ?? null,
+      submit_rejected: ev.submitRejected ? 1 : 0,
       created_at: iso(ev.now),
     });
   return toStatusEvent(db.prepare("SELECT * FROM status_events WHERE id = ?").get(insertedId(result))!);
@@ -308,6 +313,7 @@ export interface StatusChange {
   reason?: string | null;
   by: Actor;
   emailId?: number | null;
+  submitRejected?: boolean;
   now?: Date;
 }
 
@@ -352,6 +358,7 @@ export function recordStatusChange(db: Db, change: StatusChange): { application:
       reason: change.reason ?? change.statusReason ?? null,
       by: change.by,
       emailId: change.emailId ?? null,
+      submitRejected: change.submitRejected,
       now: change.now,
     });
     return { application: getApplication(db, change.profile, change.applicationId)!, event };

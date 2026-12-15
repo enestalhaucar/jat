@@ -12,6 +12,7 @@ import {
   type ApplicationStatus,
   type Decision,
 } from "@/core/status-values";
+import { isUncertainSubmit } from "@/io/applications/transitions";
 import { DASHBOARD_TIME_ZONE } from "@/io/dashboard/overview";
 import { existingFiles, type ApplicationFileName } from "@/io/dashboard/files";
 import {
@@ -205,7 +206,7 @@ export interface ApplicationDetail {
   files: Record<ApplicationFileName, boolean>;
   /** Statuses the owner may set from here (state machine decides). */
   targets: { status: ApplicationStatus; label: string }[];
-  /** blocked + UNCERTAIN_SUBMIT: the owner decides between the three resolutions. */
+  /** Blocked after the submit was pressed: the owner decides between the three resolutions. */
   uncertainSubmit: boolean;
 }
 
@@ -260,7 +261,7 @@ export function loadApplicationDetail(db: Db, profile: string, id: number): Appl
     blocked: listBlockedItems(db, profile, { state: "all", applicationId: id }),
     files: existingFiles(profile, application.folder),
     targets: (application.status === "blocked" ? [] : userTargets(application.status)).map((status) => ({ status, label: APPLICATION_STATUS_LABELS[status] })),
-    uncertainSubmit: application.status === "blocked" && application.statusReason === "UNCERTAIN_SUBMIT",
+    uncertainSubmit: isUncertainSubmit(db, application),
   };
 }
 

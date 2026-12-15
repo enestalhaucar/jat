@@ -52,10 +52,13 @@ Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 | `captcha` | Siteye girip CAPTCHA'yı kendisi çözer | Aşağıya bak |
 | `assessment` | Testi linkten kendisi yapar | Sonucu dashboard'da işaretler |
 | `salary` | Başvuruyu kendisi yapar veya vazgeçer | Dashboard |
-| `other` | Metinde yazanı yapar | Engel kalktıysa `--to retry` |
+| `other` | Metinde yazanı yapar | Engel kalktıysa `--to retry` (`status_reason` gönderim belirsizi göstermiyorsa) |
 
 - **`captcha`, `assessment`, `salary`** kayıtlarında ilan zaten kuyruktadır (`status:"queued"`). `--to retry` yalnızca kaydı kapatır; ilanın gönderilmesi için profil sahibinin onu **dashboard'dan onaylaması** gerekir. Sen onaylayamazsın. Vazgeçmek de dashboard'dandır (`NOT_BLOCKED` döner).
-- **`status_reason:"UNCERTAIN_SUBMIT"`**: `blocked resolve` çağırma (`USER_DECISION_REQUIRED` döner). Profil sahibi siteden veya mailden bakar, dashboard'da "başvuruldu" veya "atla" der.
+- **Önce `status_reason`'a bak, sonra `type`'a.** `UNCERTAIN_SUBMIT` veya `AWAITING_CODE` ise gönder'e basılmıştır; `type` ne olursa olsun (`login`, `captcha`, `question`…) `blocked resolve` çağırma (`USER_DECISION_REQUIRED` döner), `answers add` dışında hiçbir şey yapma:
+  - `UNCERTAIN_SUBMIT`: profil sahibi siteden veya mailden başvurunun gidip gitmediğine bakar, dashboard > Takılanlar'da "Başvuruldu say", "Tekrar kuyruğa al" veya "Atla" der.
+  - `AWAITING_CODE`: site, e-postaya gelen kodu bekliyor. Kodu **profil sahibi** açık sekmede kendisi girer; sen kodu isteme, okuma, girme. Sonra dashboard'da "Başvuruldu say" der. Sekme kapandıysa veya kodun süresi dolduysa "Tekrar kuyruğa al" deyip yeniden onaylar.
+- Gönder'e basılmış bir başvuru için profil sahibi sohbette "tekrar dene" dese de sen tekrar deneyemezsin; bunu dashboard'da kendisi yapar.
 - **`account`**: "Açalım" derse siteyi Chrome'da aç, e-posta (`profile.email`) ve form bilgilerini sen yaz. Şifreyi ve doğrulama kodunu **profil sahibi** girer. Kullanım şartlarını kabul etmeden önce ona göster ve onayını al. Hesap açılınca `--to retry`. "Hayır" derse `--to skipped`.
 
 ## 4. Kapanış

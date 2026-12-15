@@ -76,7 +76,8 @@ pnpm -s jat <komut> [argümanlar]
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
-| `USER_DECISION_REQUIRED` | blocked resolve, app skip | Gönderim belirsiz veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
+| `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
+| `NOT_APPLYING` | app submitted, blocked add | `app applying` çağrılmamış bir başvuru için `app submitted` veya `--submit-rejected` |
 | `ALREADY_SCORED`, `FINAL_STATUS`, … | durum değiştiren komutlar | Durum makinesi geçişi reddetti (`src/core/status.ts` `TRANSITION_ERROR_CODES`); `status` alanı mevcut durumu verir. Hiçbir şey yazılmaz |
 
 Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REGION_UNKNOWN`, …) hata değildir; başarılı cevabın `codes` / `code` alanında gelir. Listesi ve Türkçe karşılıkları: `src/core/rules/codes.ts`.
@@ -422,7 +423,7 @@ pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse
 → {"ok":true,"already":false,"application_id":7,"status":"applying","apply_site":"greenhouse"}
 ```
 
-Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra form yeni bir soru gösterirse `blocked add` bu durumdan da çalışır.
+Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra takılırsa `blocked add` bu durumdan da çalışır, ama sonucu farklıdır (aşağıda "Gönder'e basıldıktan sonra").
 
 ### `app submitted <profil> --app <id> --evidence <yol> --answers-file <json>`
 
@@ -453,13 +454,14 @@ pnpm -s jat app list enes --status blocked,queued
 → {"count":1,"items":[{"application_id":9,…,"status":"blocked","status_reason":"LOGIN_REQUIRED","submitted_at":null,"updated_at":"…"}]}
 ```
 
-### `blocked add <profil> --app <id> --reason <kod> --text "<metin>" [--url <url>]`
+### `blocked add <profil> --app <id> --reason <kod> --text "<metin>" [--url <url>] [--submit-rejected]`
 
 RULES §10 tablosundaki her durum. Sonucu durum makinesi belirler:
 
 | `--reason` | Durum |
 |---|---|
 | `QUESTION_NOT_IN_BANK`, `LOGIN_REQUIRED`, `ACCOUNT_REQUIRED`, `CV_BUILD_FAILED`, `OTHER_STOP` | `takıldı` |
+| `AWAITING_CODE` | `takıldı`; yalnızca profil sahibi çözer. Site, gönderimi tamamlamak için e-postaya gelen kodu istiyor |
 | `CAPTCHA`, `ASSESSMENT`, `SALARY_CURRENCY` | `kuyrukta` (CAPTCHA'da ayrıca `site event --type captcha`) |
 | `JOB_CLOSED` | `atlandı`; kayıt açılmaz |
 | `ID_OR_PAYMENT_REQUESTED`, `APPLICATION_FEE`, `OFF_PLATFORM_CONTACT`, `CV_TO_PERSONAL_EMAIL`, `OTHER_SUSPICIOUS` | `şüpheli`; kayıt açılmaz, metin not olur |
@@ -468,7 +470,16 @@ RULES §10 tablosundaki her durum. Sonucu durum makinesi belirler:
 
 ```
 pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Do you have experience with event sourcing?"
-→ {"ok":true,"application_id":9,"reason":"QUESTION_NOT_IN_BANK","status":"blocked","status_changed":true,"item_id":3,"already":false}
+→ {"ok":true,"application_id":9,"reason":"QUESTION_NOT_IN_BANK","status":"blocked","status_reason":"QUESTION_NOT_IN_BANK","status_changed":true,"item_id":3,"already":false}
+```
+
+**Gönder'e basıldıktan sonra** (`başvuruluyor`): başvuru gitmiş olabilir. Neden ne olursa olsun (CAPTCHA ve test dahil) durum `takıldı (UNCERTAIN_SUBMIT)` olur, `AWAITING_CODE` ise `takıldı (AWAITING_CODE)`. Bu ikisini ajan çözemez, tekrar deneyemez, atlayamaz (`USER_DECISION_REQUIRED`); "başvurunuz alındı" maili veya profil sahibinin dashboard kararı çözer.
+
+Tek istisna `--submit-rejected`: form hâlâ açık ve hangi alanın hatalı olduğunu yazıyor, yani hiçbir şey gönderilmedi. Hata metni `--text`'e yazılır, durum geçmişine `submit_rejected:true` kaydedilir ve yukarıdaki normal tablo uygulanır. Yalnızca `başvuruluyor`dan, yalnızca durma nedenleriyle verilir (`NOT_APPLYING`, `INVALID_VALUE`).
+
+```
+pnpm -s jat blocked add enes --app 9 --reason QUESTION_NOT_IN_BANK --text "Shift work?" --submit-rejected
+→ {"ok":true,"application_id":9,…,"status":"blocked","status_reason":"QUESTION_NOT_IN_BANK",…}
 ```
 
 ### `blocked list <profil> [--open]`
@@ -481,6 +492,8 @@ pnpm -s jat blocked list enes --open
 ### `blocked resolve <profil> --item <id> --to retry|queued|skipped [--answer "<metin>"]`
 
 Profil sahibi sohbette cevap verince çağrılır. `retry`: neden çözüldü; kararı `auto` olan ilan `puanlandı`ya döner ve sonraki çalıştırmada `resume`'da gelir, diğerleri kuyruğa döner. Soru kayıtlarında `--answer` cevabı `answers.yaml`'a da yazar (`answer_saved`: `added` | `updated` | `unchanged`; yoksa `null`). Başvurunun birden çok açık kaydı varsa durum ancak **sonuncusu** çözülünce değişir (`open_items`); `skipped` hepsini kapatır.
+
+Gönder'e basılmış bir başvuruda (`UNCERTAIN_SUBMIT`, `AWAITING_CODE` veya geçmişinde reddedildiği kaydedilmemiş bir `başvuruluyor`) her hedef `USER_DECISION_REQUIRED` verir. Profil sahibi onu dashboard'dan kuyruğa aldıysa `retry` bundan sonra hep kuyruğa döner: ikinci bir gönderim hiçbir zaman otomatik değildir.
 
 ```
 pnpm -s jat blocked resolve enes --item 3 --to retry --answer "No"

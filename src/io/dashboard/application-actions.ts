@@ -1,10 +1,6 @@
-import {
-  TRANSITION_ERROR_LABELS,
-  UNCERTAIN_SUBMIT,
-  transition,
-  type TransitionEvent,
-} from "@/core/status";
+import { TRANSITION_ERROR_LABELS, type TransitionEvent } from "@/core/status";
 import { APPLICATION_STATUS_LABELS, isApplicationStatus, type ApplicationStatus } from "@/core/status-values";
+import { checkTransition, isUncertainSubmit } from "@/io/applications/transitions";
 import {
   StaleWriteError,
   getApplication,
@@ -41,10 +37,6 @@ export const BLOCKED_STATUS_HINT =
 
 const BLACKLIST_REASON = "red";
 
-function ctxOf(app: Application) {
-  return { statusReason: app.statusReason, queueApprovedBy: app.queueApprovedBy, mode: app.mode };
-}
-
 function refusal(code: keyof typeof TRANSITION_ERROR_LABELS): ActionOutcome {
   const text = TRANSITION_ERROR_LABELS[code];
   return { ok: false, error: `Durum değiştirilemedi: ${text}.` };
@@ -72,7 +64,7 @@ async function applyUserEvent(
 ): Promise<ActionOutcome> {
   const app = getApplication(db, profile, appId);
   if (!app) return { ok: false, error: "Başvuru bulunamadı." };
-  const result = transition(app.status, event, ctxOf(app));
+  const result = checkTransition(db, profile, app, event);
   if (!result.ok) return refusal(result.code);
 
   let current = app;
@@ -135,7 +127,7 @@ export async function setStatus(
   );
 }
 
-/** RULES §8: the owner settles a blocked UNCERTAIN_SUBMIT row. Only for that reason. */
+/** RULES §8: the owner settles a block whose submit was pressed (uncertain, or waiting for a code). */
 export async function resolveUncertainSubmit(
   db: Db,
   profile: string,
@@ -146,7 +138,7 @@ export async function resolveUncertainSubmit(
   if (!(UNCERTAIN_CHOICES as readonly string[]).includes(choice)) return { ok: false, error: "Geçersiz seçim." };
   const app = getApplication(db, profile, appId);
   if (!app) return { ok: false, error: "Başvuru bulunamadı." };
-  if (app.status !== "blocked" || app.statusReason !== UNCERTAIN_SUBMIT) {
+  if (!isUncertainSubmit(db, app)) {
     return { ok: false, error: "Bu başvuru belirsiz gönderim nedeniyle takılı değil." };
   }
   const to = choice as UncertainChoice;

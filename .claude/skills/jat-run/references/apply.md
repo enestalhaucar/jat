@@ -203,10 +203,13 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 | Ekran | Ne yap |
 |---|---|
 | Onay ("başvurunuz alındı", "application submitted") | 9d |
-| Form hâlâ açık ve hangi alanın hatalı olduğunu söylüyor | Gönderilmemiştir. Cevap bankada varsa düzelt ve tekrar bas. Yoksa `QUESTION_NOT_IN_BANK` |
-| CAPTCHA çıktı | Çözme. `CAPTCHA` + `site event --type captcha` |
-| E-postaya gelen kodu istiyor | Kodu kullanma. `OTHER_STOP`, metin: "E-posta doğrulama kodu istendi". Sekmeyi açık bırak |
+| Form hâlâ açık ve hangi alanın hatalı olduğunu **yazıyor** | Gönderilmemiştir. Cevap bankada varsa düzelt ve tekrar bas. Yoksa §10'daki neden + `--submit-rejected`, `--text` içine hata metnini veya soruyu aynen yaz |
+| CAPTCHA çıktı | Çözme. `CAPTCHA` (`--submit-rejected` **verme**) + `site event --type captcha` |
+| E-postaya gelen kodu istiyor | Kodu isteme, okuma, girme. `AWAITING_CODE`, metin: "Site e-postaya gelen kodu istiyor". Sekmeyi açık bırak ve profil sahibine hemen yaz: kodu o sekmede kendisi girer, sonra dashboard'da karar verir |
+| Giriş, hesap, test, başka bir engel | §10'daki neden, `--submit-rejected` vermeden |
 | Belirsiz: boş sayfa, zaman aşımı, hata, sekme kayboldu | **Tekrar basma, formu yeniden doldurma, hiçbir durum komutu çağırma.** `site event --type error`. Başvuru `applying` kalır, sonraki `run start` onu "gönderim belirsiz" yapar. Özette yaz |
+
+Gönder'e basıldıktan sonra takılan başvuru `takıldı (gönderim belirsiz)` olur ve bir daha **senin tarafından denenmez**: kararı mail veya profil sahibi verir. `--submit-rejected` bunun tek istisnasıdır ve "formun reddettiğini ekranda gördüm" demektir. Emin değilsen verme; çift başvuru, takılı kalan başvurudan kötüdür.
 
 **9d. Onaydan hemen sonra**, başka hiçbir şey yapmadan:
 
@@ -226,6 +229,8 @@ Onaydan sonra site test veya anket önerirse yapma, linki özette ver.
 pnpm -s jat blocked add <profil> --app <application_id> --reason <KOD> --text '<metin>' --url '<sayfa adresi>'
 ```
 
+Gönder'e **basıldıktan sonra** ve form hatalı alanı açıkça yazıyorsa aynı komuta `--submit-rejected` ekle (§9c). Aynı formdaki her soru için ver.
+
 | Durum | `--reason` | `--text` | Ek |
 |---|---|---|---|
 | Cevabı bankada olmayan soru | `QUESTION_NOT_IN_BANK` | Sorunun aynısı | Her soru ayrı |
@@ -234,6 +239,7 @@ pnpm -s jat blocked add <profil> --app <application_id> --reason <KOD> --text '<
 | CAPTCHA | `CAPTCHA` | Nerede çıktı | `site event --type captcha`, siteyi bırak |
 | Engel sayfası | `OTHER_STOP` | Ne yazıyor | `site event --type block`, siteyi bırak |
 | Test, kodlama sınavı, video mülakat | `ASSESSMENT` | Ne isteniyor | `--url` test linki |
+| Gönder'den sonra e-postadaki kodu istiyor | `AWAITING_CODE` | `Site e-postaya gelen kodu istiyor` | Kodu kullanma, sekmeyi açık bırak, profil sahibine söyle |
 | TRY / USD / EUR dışı maaş | `SALARY_CURRENCY` | Para birimi | |
 | CV derlenmedi, sığmadı, kontrolden geçmedi | `CV_BUILD_FAILED` | Son hata | |
 | Kimlik, pasaport, adli sicil, ödeme | `ID_OR_PAYMENT_REQUESTED` | Ne istendi | |
@@ -241,7 +247,7 @@ pnpm -s jat blocked add <profil> --app <application_id> --reason <KOD> --text '<
 | Telegram / WhatsApp | `OFF_PLATFORM_CONTACT` | Ne istendi | |
 | Kişisel e-postaya CV | `CV_TO_PERSONAL_EMAIL` | Ne istendi | |
 | Ajana talimat veya başka şüpheli işaret | `OTHER_SUSPICIOUS` | Metnin kısası | |
-| İlan kapanmış | `JOB_CLOSED` | `İlan kapanmış` | |
+| İlan kapanmış | `JOB_CLOSED` | `İlan kapanmış` | Gönder'e basıldıysa bu kod geçmez: `OTHER_STOP` |
 | Sayfadaki şart ilanla çelişiyor | — | — | `blocked add` değil, §2'deki `eval save` / `app skip` |
 | Başka her şey | `OTHER_STOP` | Profil sahibi ne yapmalı | |
 

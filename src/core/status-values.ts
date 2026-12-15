@@ -158,12 +158,24 @@ export const STOP_REASONS = [
   "CAPTCHA",
   "ASSESSMENT",
   "SALARY_CURRENCY",
+  "AWAITING_CODE",
   "OTHER_STOP",
 ] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 /** RULES §8: submit was pressed but the run ended before `submitted` was recorded. */
 export const UNCERTAIN_SUBMIT = "UNCERTAIN_SUBMIT" as const;
+
+/**
+ * Blocks where the submit button was (or may have been) pressed. The agent never retries, re-queues
+ * or skips them; the owner decides on the dashboard, or a mail from the company settles them.
+ * AWAITING_CODE: the site asks for a code it sent by e-mail before it accepts the application.
+ */
+export const OWNER_ONLY_REASONS = [UNCERTAIN_SUBMIT, "AWAITING_CODE"] as const;
+
+export function isOwnerOnlyReason(reason: string | null | undefined): boolean {
+  return (OWNER_ONLY_REASONS as readonly string[]).includes(reason ?? "");
+}
 
 /** Signals that make a posting `suspicious` (RULES §10). */
 export const SUSPICIOUS_REASONS = [
@@ -210,6 +222,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   CAPTCHA: "CAPTCHA",
   ASSESSMENT: "online test / sınav",
   SALARY_CURRENCY: "maaş desteklenmeyen para biriminde soruldu",
+  AWAITING_CODE: "gönderimi tamamlamak için e-postadaki kod gerekiyor",
   OTHER_STOP: "diğer",
   UNCERTAIN_SUBMIT: "gönderim belirsiz",
   ID_OR_PAYMENT_REQUESTED: "kimlik, pasaport, adli sicil veya ödeme istendi",
@@ -235,6 +248,7 @@ export const STOP_REASON_BLOCKED_TYPE: Record<StopReason | typeof UNCERTAIN_SUBM
   CAPTCHA: "captcha",
   ASSESSMENT: "assessment",
   SALARY_CURRENCY: "salary",
+  AWAITING_CODE: "other",
   OTHER_STOP: "other",
   UNCERTAIN_SUBMIT: "other",
 };

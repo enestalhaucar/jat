@@ -447,6 +447,7 @@ export function showApp(db: Db, profile: string, id: number) {
       to: e.toStatus,
       reason: e.reason,
       by: e.by,
+      ...(e.submitRejected ? { submit_rejected: true } : {}),
       at: e.createdAt,
     })),
     blocked_items: listBlockedItems(db, profile, { state: "all", applicationId: id }).map((b) => ({
