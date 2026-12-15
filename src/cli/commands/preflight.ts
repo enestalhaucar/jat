@@ -15,6 +15,7 @@ import { cvPreflightCheck } from "@/io/cv/preflight";
 import type { ProfileFileKind } from "@/core/profile/schema";
 import { getDb } from "@/io/db/client";
 import { type Db, kvSet } from "@/io/db/repo";
+import { mailPreflightCheck } from "@/io/mail/preflight";
 import { ProfileError } from "@/io/profile/errors";
 import { PROFILE_FILE_KINDS, parseYaml, readProfileText } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
@@ -25,6 +26,7 @@ import { existingProfileDir } from "@/io/profile/names";
  * in a module imported here. Every registered check runs unless `--skip <name>` names it.
  */
 registerPreflightCheck("cv", cvPreflightCheck);
+registerPreflightCheck("mail", mailPreflightCheck);
 
 /** Reads and YAML-parses the three files without schema validation (preflight judges them). */
 export function readRawProfileFiles(name: string): RawProfileFiles {
