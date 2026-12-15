@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./profiles/*/.env)",
+      "Edit(./profiles/*/.env)",
+      "Bash(*profiles/*/.env)",
+      "Bash(*profiles/*/.env *)"
+    ]
+  }
+}
