@@ -69,7 +69,7 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_SOURCE_UNREADABLE` | cv compare-source | PDF'in metni karşılaştırmaya yetmiyor (taranmış, başka dilde, başka CV); tek güvence profil sahibinin kontrolüdür |
 | `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır. `tool_missing:true`: tectonic yok |
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
-| `CV_NOT_ONE_PAGE` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
+| `CV_TOO_MANY_PAGES` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
 | `CV_FABRICATION` | cv check, app applying | Uyarlanmış CV'de ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
 | `COVER_FABRICATION` | cover check, app applying | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
 | `COVER_TOO_LONG` | cover check, app applying | 200 kelimeden uzun |
@@ -188,7 +188,7 @@ pnpm -s jat preflight example        # çıkış 2
 → {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields","cv"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
 ```
 
-`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Dosya örnek CV ile aynıysa derlemeden `CV_IS_EXAMPLE` verir (`example` profilinin kendisi hariç). Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_NOT_ONE_PAGE` (`file`: `cv/main.tex`).
+`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Dosya örnek CV ile aynıysa derlemeden `CV_IS_EXAMPLE` verir (`example` profilinin kendisi hariç). Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_TOO_MANY_PAGES` (`file`: `cv/main.tex`).
 
 Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 
@@ -280,7 +280,7 @@ pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare ch
 
 Profil sahibinin kendi CV'sini profile alır. `--file` bilgisayarın herhangi bir yerinde olabilir; yolu profil sahibi verir. Dosya adı değil içerik kontrol edilir, hedef adlar sabittir, önceki dosya `cv/backup/<ad>-<zaman>` olarak saklanır. Dashboard'daki CV kartı aynı kodu kullanır.
 
-- `.tex` → `cv/main.tex`, hemen derlenir. Sonuç `build`'dedir: `problem` `null` ise hazır, değilse ön kontroldeki gibi `{code, message_tr}` (`CV_NOT_ONE_PAGE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`). **Derlenmeyen dosya da yazılır ve çıkış 0'dır**: alındı, ama ön kontrol kırmızıdır. `commented_out`: Jake's Resume'nin tectonic'te çalışmayan pdfTeX satırlarından (`\input{glyphtounicode}`, `\pdfgentounicode=1`) kaçının yorum satırı yapıldığı. Önizleme PDF'i `data/<profil>/cv/cv.pdf`'tir.
+- `.tex` → `cv/main.tex`, hemen derlenir. Sonuç `build`'dedir: `problem` `null` ise hazır, değilse ön kontroldeki gibi `{code, message_tr}` (`CV_TOO_MANY_PAGES`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`). **Derlenmeyen dosya da yazılır ve çıkış 0'dır**: alındı, ama ön kontrol kırmızıdır. `commented_out`: Jake's Resume'nin tectonic'te çalışmayan pdfTeX satırlarından (`\input{glyphtounicode}`, `\pdfgentounicode=1`) kaçının yorum satırı yapıldığı. Önizleme PDF'i `data/<profil>/cv/cv.pdf`'tir.
 - `.pdf` → `cv/source.pdf`. `/jat-setup` bunu `.tex`'e çevirir. `readable_text:false`: PDF'te seçilebilir metin yok.
 
 ```
@@ -314,7 +314,7 @@ pnpm -s jat cv build enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex 
 → {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf","pdf_hash":"51d0…"}
 
 # iki sayfa (çıkış 2)
-→ {"error":"the CV is 2 pages; it must fit on 1 page","code":"CV_NOT_ONE_PAGE","ok":false,"hash":"…","pages":2}
+→ {"error":"the CV is 2 pages; it must fit on 1 page","code":"CV_TOO_MANY_PAGES","ok":false,"hash":"…","pages":2}
 ```
 
 ### `cv check <profil> --tex <yol>`

@@ -152,7 +152,7 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 | `preflight` kırmızı, `PLACEHOLDER` | Alan hâlâ şablondaki örnek değerde. `message_tr` hangisi olduğunu söyler; `/jat-setup <isim>` ile doldur |
 | `preflight` kırmızı, `CV_IS_EXAMPLE` veya `CV_MISSING` | Kendi CV'n yok. Dashboard'daki CV kartından yükle |
 | `preflight` kırmızı, `CV_BUILD_FAILED` | CV derlenmiyor. Dashboard'daki CV kartı hata satırlarını gösterir; Claude'a `/jat-setup <isim>` ile düzelttirebilirsin |
-| `CV_NOT_ONE_PAGE` | CV bir sayfadan uzun. Kısaltıp yeniden yükle ya da `/jat-setup <isim>` neyin çıkarılabileceğini önersin |
+| `CV_TOO_MANY_PAGES` | CV bir sayfadan uzun. Kısaltıp yeniden yükle ya da `/jat-setup <isim>` neyin çıkarılabileceğini önersin |
 | PDF yükledim ama "CV yok" diyor | PDF önce `.tex`'e çevrilir: Claude Code'da `/jat-setup <isim>` yaz |
 | `CV_BUILD_TIMEOUT` (tectonic zaman aşımı) | İlk derleme paketleri indiriyor. `pnpm -s jat doctor --warm` çalıştır, bitince tekrar dene |
 | `MAIL_NOT_CONFIGURED` | Adres veya uygulama şifresi girilmemiş. Dashboard > Ayarlar > "Başvuru e-postası" |

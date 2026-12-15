@@ -277,7 +277,7 @@ describe("saveSettings", () => {
       profile: "example",
       problems: [
         { code: "PLACEHOLDER", file: "profile.yaml", path: "name", message_tr: "eski alan sorunu" },
-        { code: "CV_NOT_ONE_PAGE", file: "cv/main.tex", path: "", message_tr: "CV bir sayfa değil" },
+        { code: "CV_TOO_MANY_PAGES", file: "cv/main.tex", path: "", message_tr: "CV bir sayfa değil" },
       ],
       warnings: [],
       checked_at: "2026-12-13T10:00:00.000Z",
@@ -296,7 +296,7 @@ describe("saveSettings", () => {
     expect(report.problems.some((p) => p.message_tr === "eski alan sorunu")).toBe(false);
     expect(report.problems.some((p) => p.path === "salary.TRY.net")).toBe(false);
     expect(report.problems.some((p) => p.path === "salary.TRY.gross")).toBe(true);
-    expect(report.problems.some((p) => p.code === "CV_NOT_ONE_PAGE")).toBe(true);
+    expect(report.problems.some((p) => p.code === "CV_TOO_MANY_PAGES")).toBe(true);
     expect(report.ok).toBe(false);
   });
 

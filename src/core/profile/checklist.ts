@@ -20,7 +20,7 @@ export interface SetupStep {
 
 const STEPS: readonly { id: SetupStepId; label: string; check: string }[] = [
   { id: "profile", label: "Profil", check: FIELDS_CHECK },
-  { id: "cv", label: "CV (tek sayfa, İngilizce)", check: "cv" },
+  { id: "cv", label: "CV (İngilizce)", check: "cv" },
   { id: "fields", label: "Zorunlu bilgiler (kimlik, roller, maaş, form cevapları)", check: FIELDS_CHECK },
   { id: "mail", label: "Başvuru e-postası", check: "mail" },
   { id: "sites", label: "Siteler (en az biri açık)", check: FIELDS_CHECK },

@@ -85,11 +85,11 @@ export function isFile(p: string): boolean {
   return statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
-/** Creates the folder and writes job.json and the CV copy; existing files are kept unless `force`. */
-export function writeFolder(folder: string, content: { job: unknown; masterCv: string }, force: boolean): void {
+/** Creates the folder and writes job.json and, to be tailored, a copy of the master CV; existing files are kept unless `force`. */
+export function writeFolder(folder: string, content: { job: unknown; masterCv: string | null }, force: boolean): void {
   const paths = folderPaths(folder);
   mkdirSync(folder, { recursive: true });
-  if (force || !existsSync(paths.cvTex)) copyFileSync(content.masterCv, paths.cvTex);
+  if (content.masterCv !== null && (force || !existsSync(paths.cvTex))) copyFileSync(content.masterCv, paths.cvTex);
   if (force || !existsSync(paths.jobJson)) writeFileSync(paths.jobJson, `${JSON.stringify(content.job, null, 2)}\n`);
 }
 

@@ -234,7 +234,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   QUESTION_NOT_IN_BANK: "bankada olmayan soru",
   LOGIN_REQUIRED: "giriş gerekiyor",
   ACCOUNT_REQUIRED: "hesap açmak gerekiyor",
-  CV_BUILD_FAILED: "CV derlenemedi veya tek sayfaya sığmadı",
+  CV_BUILD_FAILED: "CV derlenemedi, sayfa sınırını aştı veya gönderilemiyor",
   CAPTCHA: "CAPTCHA",
   ASSESSMENT: "online test / sınav",
   SALARY_CURRENCY: "maaş desteklenmeyen para biriminde soruldu",

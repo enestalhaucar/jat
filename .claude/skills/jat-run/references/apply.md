@@ -93,7 +93,7 @@ pnpm -s jat cv check <profil> --tex '<cv_tex>'
 ```
 
 - Her düzenlemeden sonra **ikisini de** çalıştır. Bash `timeout` 120000.
-- `CV_NOT_ONE_PAGE`: ilgisiz maddeleri kısalt. Yazı boyutuyla ve kenar boşluğuyla oynama.
+- `CV_TOO_MANY_PAGES`: ilgisiz maddeleri kısalt. Yazı boyutuyla ve kenar boşluğuyla oynama.
 - `CV_FABRICATION`: `errors`'taki ifadeyi çıkar. Eş anlamlısını yazıp kontrolü aşmaya çalışma.
 - `CV_BUILD_TIMEOUT`: bir kez `pnpm -s jat doctor --warm` (`timeout` 600000), sonra tekrar.
 - `warnings` engellemez ama her birini oku: ana CV'de karşılığı yoksa çıkar. Kod anlam büyütmeyi yakalayamaz, onu sen kontrol et.

@@ -80,7 +80,7 @@ Yol verdiyse (`.tex` veya `.pdf`, en fazla 5 MB):
 pnpm -s jat cv import <profil> --file '<dosyanın yolu>'
 ```
 
-- `.tex` → `cv/main.tex` olur, hemen derlenir. `build.problem` `null` ise hazır; `CV_NOT_ONE_PAGE` ise §3.2; `CV_BUILD_FAILED` ise `build.log`'daki hatayı anlat, düzeltmeyi öner. Önceki dosya `cv/backup/` içinde saklanır.
+- `.tex` → `cv/main.tex` olur, hemen derlenir. `build.problem` `null` ise hazır; `CV_TOO_MANY_PAGES` ise §3.2; `CV_BUILD_FAILED` ise `build.log`'daki hatayı anlat, düzeltmeyi öner. Önceki dosya `cv/backup/` içinde saklanır.
 - `.pdf` → `cv/source.pdf` olur. §3.1'e geç.
 - Word dosyası ise PDF olarak kaydetmesini iste. CV'si hiç yoksa dur: JAT olmayan bir CV'yi yazmaz.
 
@@ -104,7 +104,7 @@ pnpm -s jat cv compare-source <profil> --tex profiles/<profil>/cv/draft.tex
    - `errors`: taslakta olup PDF metninde bulunmayan sayı, yıl, teknoloji, isim veya adres. Her birine PDF'te bak: yoksa taslaktan çıkar ya da düzelt, gerçekten varsa (PDF'in metni bozuk çıkmış olabilir) profil sahibine göster. `warnings`'e de bak.
    - `dropped`: PDF'te olup taslağa girmeyenler. Unutulduysa ekle.
    - `CV_SOURCE_UNREADABLE`: PDF'ten metin çıkmıyor (taranmış, farklı dilde). Kod kontrolü **yok** demektir; profil sahibine bunu söyle, 5. adımdaki listeyi PDF'le satır satır karşılaştırmasını iste.
-4. Derle. `CV_NOT_ONE_PAGE` ise önce §3.2:
+4. Derle. `CV_TOO_MANY_PAGES` ise önce §3.2:
 
 ```bash
 pnpm -s jat cv build <profil> --tex profiles/<profil>/cv/draft.tex --out profiles/<profil>/cv/draft.pdf

@@ -2,13 +2,15 @@ import { constants, readFileSync, realpathSync, rmSync, statSync } from "node:fs
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { type CvKind, type CvRejectCode, adaptForTectonic, checkCvFile } from "@/core/cv/upload";
-import type { PreflightCheckResult, PreflightIssue } from "@/core/profile/preflight";
-import { type BuildCvOptions, type CvBuildCode, type CvBuildFailure, buildCv, sha256Hex } from "@/io/cv/build";
-import { CV_IS_EXAMPLE, cvIssue, isExampleCvText } from "@/io/cv/preflight";
+import type { PreflightIssue } from "@/core/profile/preflight";
+import type { CvSettings } from "@/core/profile/schema";
+import { type BuildCvOptions, buildCv, sha256Hex } from "@/io/cv/build";
+import { CV_FILE, CV_TARGETS as TARGETS, cvDir, cvIssue, isExampleCvText, masterCvPath, pdfProblem, tooManyPages } from "@/io/cv/issues";
 import { type PdfReadCode, PdfReadError, hasReadableText, readSourcePdf } from "@/io/cv/source-pdf";
 import { type Db, kvGet, kvSet } from "@/io/db/repo";
 import { dataDir } from "@/io/paths";
 import { TEMPLATE_PROFILE } from "@/io/profile/create";
+import { loadCvSettings } from "@/io/profile/load";
 import { withLock } from "@/io/profile/lock";
 import { existingProfileDir } from "@/io/profile/names";
 import { writeAtomic } from "@/io/profile/save";
@@ -18,12 +20,13 @@ import { writeAtomic } from "@/io/profile/save";
  * dashboard upload and `jat cv import`. Target names are fixed; nothing of the uploaded file's name
  * reaches the disk. The previous file is always copied to cv/backup/ first.
  *
- * The compiled preview goes to data/<profile>/cv/, so the profile folder still holds no built PDF.
+ * The compiled PDF goes to data/<profile>/cv/, so the profile folder still holds no built PDF.
  */
 
-const TARGETS: Record<CvKind, string> = { tex: "main.tex", pdf: "source.pdf" };
 const PREVIEW = "cv.pdf";
 const BACKUP_DIR = "backup";
+/** Says which of the two files the owner uploaded last. */
+const ACTIVE_FILE = "active.json";
 /** Every page is built so the owner can look at a CV that is too long; the verdict is ours. */
 const PREVIEW_MAX_PAGES = 99;
 
@@ -33,9 +36,12 @@ export const MASTER_CV_KV_KEY = "master_cv";
 export interface MasterCvRecord {
   /** sha256 (hex) of the main.tex that was built; another hash on disk means "not built yet". */
   hash: string;
+  /** null: it did not build. */
   pages: number | null;
-  /** null: ready (one page). */
+  /** Why it did not build. Too many pages is not stored: the limit may change (buildProblem). */
   problem: PreflightIssue | null;
+  /** sha256 (hex) of the compiled PDF. Missing in records of older versions: built again before it is sent. */
+  pdf_hash?: string | null;
   log: string[];
   built_at: string;
 }
@@ -44,11 +50,12 @@ export type CvImportCode = CvRejectCode | PdfReadCode | "CV_IS_EXAMPLE" | "CV_TE
 
 export type CvImportResult =
   | { ok: false; code: CvImportCode; message_tr: string }
-  | { ok: true; kind: "pdf"; pages: number; readable_text: boolean; backup: string | null }
-  | { ok: true; kind: "tex"; backup: string | null; commented_out: number; build: MasterCvRecord };
+  /** `problem`: why this PDF cannot be sent as it is; it is stored all the same. */
+  | { ok: true; kind: "pdf"; mode: CvSettings["mode"]; pages: number; readable_text: boolean; backup: string | null; problem: PreflightIssue | null }
+  | { ok: true; kind: "tex"; mode: CvSettings["mode"]; backup: string | null; commented_out: number; build: MasterCvRecord };
 
-const cvDir = (profile: string) => path.join(existingProfileDir(profile), "cv");
-const previewPath = (profile: string) => path.join(dataDir(), profile, "cv", PREVIEW);
+/** The compiled cv/main.tex. */
+export const previewPath = (profile: string) => path.join(dataDir(), profile, "cv", PREVIEW);
 
 function isInside(root: string, target: string): boolean {
   const rel = path.relative(root, target);
@@ -84,53 +91,89 @@ async function backUp(dir: string, target: string, next: Uint8Array, now: Date):
   }
 }
 
-async function store(profile: string, kind: CvKind, content: Uint8Array, now: Date): Promise<string | null> {
+async function store(profile: string, kind: CvKind, content: Uint8Array, opts: { now: Date; activate: boolean }): Promise<string | null> {
   const root = existingProfileDir(profile);
   const dir = cvDir(profile);
   return withLock(root, async () => {
-    const { backup, same } = await backUp(dir, TARGETS[kind], content, now);
+    const { backup, same } = await backUp(dir, TARGETS[kind], content, opts.now);
     if (!same) await writeAtomic(path.join(dir, TARGETS[kind]), content);
+    if (opts.activate) await writeAtomic(path.join(dir, ACTIVE_FILE), `${JSON.stringify({ source: kind, at: opts.now.toISOString() })}\n`);
     return backup;
   });
 }
 
-/** Builds cv/main.tex, writes the preview PDF and remembers the verdict for the dashboard. */
+function fileExists(file: string): boolean {
+  return statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+/**
+ * Which file is the owner's CV (RULES §6.0): the one uploaded last, as recorded at the upload, never
+ * guessed from file times. Files from before that record, or put there by hand: the PDF, which is
+ * always the owner's own document while the .tex may be a conversion of it. null: no CV.
+ */
+export function activeCvSource(profile: string): CvKind | null {
+  const pdf = fileExists(path.join(cvDir(profile), TARGETS.pdf));
+  const tex = fileExists(masterCvPath(profile));
+  if (!pdf || !tex) return pdf ? "pdf" : tex ? "tex" : null;
+  try {
+    const { source } = JSON.parse(readFileSync(path.join(cvDir(profile), ACTIVE_FILE), "utf8")) as { source?: unknown };
+    return source === "tex" ? "tex" : "pdf";
+  } catch {
+    return "pdf";
+  }
+}
+
+/** Builds cv/main.tex, keeps the PDF and remembers the result for the dashboard and for sending. */
 export async function buildMasterCv(
   profile: string,
   opts: { db: Db; now?: Date; build?: Pick<BuildCvOptions, "tectonic" | "timeoutMs"> },
 ): Promise<MasterCvRecord> {
   const now = opts.now ?? new Date();
   const preview = previewPath(profile);
-  const r = await buildCv(path.join(cvDir(profile), TARGETS.tex), { ...opts.build, out: preview, maxPages: PREVIEW_MAX_PAGES });
+  const r = await buildCv(masterCvPath(profile), { ...opts.build, out: preview, maxPages: PREVIEW_MAX_PAGES });
   if (!r.ok) rmSync(preview, { force: true }); // never show the PDF of an earlier CV next to a failed build
-  const failure: CvBuildFailure | null = !r.ok
-    ? r
-    : r.pages > 1
-      ? { ok: false, code: "CV_NOT_ONE_PAGE", message: `the CV is ${r.pages} pages`, pages: r.pages }
-      : null;
   const record: MasterCvRecord = {
     hash: r.hash ?? "",
-    pages: r.pages ?? null,
-    problem: failure ? cvIssue(failure) : null,
-    log: failure?.log ?? [],
+    pages: r.ok ? r.pages : null,
+    problem: r.ok ? null : cvIssue(r, PREVIEW_MAX_PAGES),
+    pdf_hash: r.ok ? r.pdf_hash : null,
+    log: r.ok ? [] : (r.log ?? []),
     built_at: now.toISOString(),
   };
   kvSet(opts.db, profile, MASTER_CV_KV_KEY, record, now);
   return record;
 }
 
-/** What a fresh build means for the preflight's "cv" check. */
-export function cvVerdict(build: MasterCvRecord): PreflightCheckResult {
-  return { problems: build.problem ? [build.problem] : [] };
+/** The last build of the cv/main.tex that is there now, passed or failed. */
+export function lastBuild(db: Db, profile: string): MasterCvRecord | null {
+  const build = kvGet<MasterCvRecord>(db, profile, MASTER_CV_KV_KEY)?.value;
+  return build && build.hash === sha256Hex(readFileSync(masterCvPath(profile))) ? build : null;
 }
 
-/** Takes the owner's CV over into the profile. A refused file changes nothing. */
+/** A passed build whose PDF is still the file that was written: it can be sent. */
+export function currentBuild(db: Db, profile: string): MasterCvRecord | null {
+  const build = lastBuild(db, profile);
+  if (!build?.pdf_hash || build.pages === null || !fileExists(previewPath(profile))) return null;
+  return sha256Hex(readFileSync(previewPath(profile))) === build.pdf_hash ? build : null;
+}
+
+/** Why a build cannot be used with this page limit; null: it can. */
+export function buildProblem(build: MasterCvRecord, maxPages: number): PreflightIssue | null {
+  if (build.pages === null) return build.problem;
+  return build.pages > maxPages ? tooManyPages(CV_FILE, build.pages, maxPages) : null;
+}
+
+/**
+ * Takes the owner's CV over into the profile. A refused file changes nothing. The file becomes the
+ * one that is sent, except a `draft`: a .tex written from the CV that is already here.
+ */
 export async function importCv(
   profile: string,
   file: { name: string; bytes: Uint8Array },
-  opts: { db: Db; now?: Date; build?: Pick<BuildCvOptions, "tectonic" | "timeoutMs"> },
+  opts: { db: Db; now?: Date; draft?: boolean; build?: Pick<BuildCvOptions, "tectonic" | "timeoutMs"> },
 ): Promise<CvImportResult> {
   const now = opts.now ?? new Date();
+  const { mode, max_pages: maxPages } = loadCvSettings(profile);
   const root = existingProfileDir(profile);
   if (profile === TEMPLATE_PROFILE) {
     // profiles/example is tracked by git: a real CV must never land there.
@@ -150,72 +193,17 @@ export async function importCv(
   if (checked.kind === "pdf") {
     try {
       const pdf = await readSourcePdf(file.bytes);
-      const backup = await store(profile, "pdf", file.bytes, now);
-      return { ok: true, kind: "pdf", pages: pdf.pages, readable_text: hasReadableText(pdf), backup };
+      const backup = await store(profile, "pdf", file.bytes, { now, activate: true });
+      return { ok: true, kind: "pdf", mode, pages: pdf.pages, readable_text: hasReadableText(pdf), backup, problem: pdfProblem(pdf, maxPages) };
     } catch (err) {
       if (err instanceof PdfReadError) return { ok: false, code: err.code, message_tr: err.message_tr };
       throw err;
     }
   }
   const { text, commentedOut } = adaptForTectonic(checked.text);
-  const backup = await store(profile, "tex", new TextEncoder().encode(text), now);
-  return { ok: true, kind: "tex", backup, commented_out: commentedOut, build: await buildMasterCv(profile, { ...opts, now }) };
-}
-
-// ---------------------------------------------------------------------------------------------
-// What the dashboard shows
-
-/** "unbuilt": main.tex was placed or changed by hand since the last build. */
-export type CvState = "none" | "pdf_waiting" | "example" | "unbuilt" | "ready" | "too_long" | "failed";
-
-export interface CvView {
-  state: CvState;
-  pages: number | null;
-  problem: string | null;
-  log: string[];
-  /** The preview PDF belongs to the current main.tex. */
-  preview: boolean;
-  /** cv/source.pdf exists. `waiting`: it is newer than main.tex, so it still has to be converted. */
-  source: { waiting: boolean } | null;
-}
-
-function mtime(file: string): number | null {
-  try {
-    const s = statSync(file);
-    return s.isFile() ? s.mtimeMs : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Reads files and the remembered build only; never compiles. */
-export function loadCvView(db: Db, profile: string): CvView {
-  const main = path.join(cvDir(profile), TARGETS.tex);
-  const mainAt = mtime(main);
-  const sourceAt = mtime(path.join(cvDir(profile), TARGETS.pdf));
-  const view: CvView = {
-    state: "none",
-    pages: null,
-    problem: null,
-    log: [],
-    preview: false,
-    source: sourceAt === null ? null : { waiting: mainAt === null || sourceAt > mainAt },
-  };
-  if (mainAt === null) return view.source ? { ...view, state: "pdf_waiting" } : view;
-
-  const tex = readFileSync(main);
-  if (isExampleCvText(tex.toString("utf8"))) return { ...view, state: "example", problem: CV_IS_EXAMPLE.message_tr };
-  const build = kvGet<MasterCvRecord>(db, profile, MASTER_CV_KV_KEY)?.value;
-  if (!build || build.hash !== sha256Hex(tex)) return { ...view, state: "unbuilt" };
-  const code = build.problem?.code as CvBuildCode | undefined;
-  return {
-    ...view,
-    state: !code ? "ready" : code === "CV_NOT_ONE_PAGE" ? "too_long" : "failed",
-    pages: build.pages,
-    problem: build.problem?.message_tr ?? null,
-    log: build.log,
-    preview: build.pages !== null && mtime(previewPath(profile)) !== null,
-  };
+  const backup = await store(profile, "tex", new TextEncoder().encode(text), { now, activate: !opts.draft });
+  const build = await buildMasterCv(profile, { ...opts, now });
+  return { ok: true, kind: "tex", mode, backup, commented_out: commentedOut, build: { ...build, problem: buildProblem(build, maxPages) } };
 }
 
 /** The two CV files the dashboard may serve, each only from its own folder, symlinks resolved. */

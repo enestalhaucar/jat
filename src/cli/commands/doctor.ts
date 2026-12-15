@@ -5,7 +5,11 @@ import path from "node:path";
 import type { Command } from "commander";
 import { installHint } from "@/core/install-hints";
 import { findPersonalData } from "@/core/security/personal-data";
+import { activeCvSource } from "@/io/cv/master";
 import { dataDir, jatRoot } from "@/io/paths";
+import { TEMPLATE_PROFILE } from "@/io/profile/create";
+import { listProfiles } from "@/io/profile/current";
+import { loadCvSettings } from "@/io/profile/load";
 import { printJson } from "@/cli/output";
 
 export const MIN_NODE = "22.13.0";
@@ -15,7 +19,9 @@ export interface Check {
   name: "node" | "tectonic" | "data_dir" | "personal_data" | "tectonic_warm";
   ok: boolean;
   detail: string;
-  /** Failing tool checks only: what to install, in Turkish, for this platform. */
+  /** Not installed, and nothing needs it: `ok` stays true. */
+  optional?: true;
+  /** Missing tools only: what to install, in Turkish, for this platform. */
   fix?: string;
 }
 
@@ -48,6 +54,18 @@ export function checkTectonic(bin = "tectonic"): Check {
     return { name: "tectonic", ok: false, detail: "tectonic not found on PATH", fix: installHint("tectonic") };
   }
   return { name: "tectonic", ok: true, detail: r.stdout.trim() };
+}
+
+/** Profiles whose CV is LaTeX: tailored per job, or a .tex that is compiled once and sent as it is (RULES §6.0). */
+export function profilesNeedingTectonic(): string[] {
+  return listProfiles().filter((name) => name !== TEMPLATE_PROFILE && (loadCvSettings(name).mode === "tailored" || activeCvSource(name) === "tex"));
+}
+
+/** A PDF CV is sent unchanged, so without LaTeX the computer is still fine. */
+export function tectonicFor(needing: string[], check: Check = checkTectonic()): Check {
+  if (check.ok) return check;
+  if (needing.length > 0) return { ...check, detail: `${check.detail}; needed by: ${needing.join(", ")}` };
+  return { ...check, ok: true, optional: true, detail: "not installed; only needed to tailor the CV or for a .tex CV" };
 }
 
 function checkDataDir(dir: string = dataDir()): Check {
@@ -146,10 +164,11 @@ export function runDoctor(opts: { warm?: boolean; staged?: boolean } = {}): Doct
     const check = checkPersonalData(jatRoot(), true);
     return { ok: check.ok, checks: [check] };
   }
-  const checks = [checkNode(), checkTectonic(), checkDataDir(), checkPersonalData()];
+  const tectonic = tectonicFor(profilesNeedingTectonic());
+  const checks = [checkNode(), tectonic, checkDataDir(), checkPersonalData()];
   if (opts.warm) {
-    const tectonicOk = checks[1]!.ok;
-    checks.push(tectonicOk ? warmTectonic() : { name: "tectonic_warm", ok: false, detail: "skipped: tectonic missing" });
+    const missing = !tectonic.ok || tectonic.optional;
+    checks.push(missing ? { name: "tectonic_warm", ok: tectonic.ok, detail: "skipped: tectonic is not installed" } : warmTectonic());
   }
   return { ok: checks.every((c) => c.ok), checks };
 }
@@ -157,7 +176,7 @@ export function runDoctor(opts: { warm?: boolean; staged?: boolean } = {}): Doct
 export function register(program: Command): void {
   program
     .command("doctor")
-    .description("Check node version, tectonic, data dir and tracked personal files. --warm also fills the tectonic bundle cache.")
+    .description("Check node version, tectonic (optional unless a profile's CV is LaTeX), data dir and tracked personal files. --warm also fills the tectonic bundle cache.")
     .option("--warm", "compile a tiny LaTeX document and the CV template (10 minute timeout each)")
     .option("--staged", "only check staged files for personal data (used by the pre-commit hook)")
     .action((opts: { warm?: boolean; staged?: boolean }) => {

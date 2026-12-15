@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkNode, checkTectonic, runDoctor, versionAtLeast, warmDocuments } from "@/cli/commands/doctor";
+import { checkNode, checkTectonic, profilesNeedingTectonic, runDoctor, tectonicFor, versionAtLeast, warmDocuments } from "@/cli/commands/doctor";
+import { makePdf } from "@/io/cv/testing";
+import { useTempProfiles } from "@/io/profile/testing";
 
 let tmp: string;
 
@@ -54,6 +56,34 @@ describe("a fresh computer", () => {
   it("--warm also compiles the CV template, so its packages are there before the first upload", () => {
     expect(warmDocuments(path.resolve("."))).toEqual([expect.stringContaining("JAT warm-up"), expect.stringContaining("\\usepackage{marvosym}")]);
     expect(warmDocuments(tmp)).toHaveLength(1);
+  });
+});
+
+describe("tectonic is optional unless a CV is LaTeX", () => {
+  const missing = () => checkTectonic(path.join(tmp, "no-tectonic"));
+
+  it("a PDF CV that is sent as it is, or no profile at all, does not need it", () => {
+    expect(tectonicFor([], missing())).toMatchObject({ ok: true, optional: true, fix: expect.stringContaining("tectonic") });
+    expect(tectonicFor(["ayse"], missing())).toMatchObject({ ok: false, detail: expect.stringContaining("ayse") });
+    expect(tectonicFor([], { name: "tectonic", ok: true, detail: "Tectonic 0.17.0" })).toEqual({ name: "tectonic", ok: true, detail: "Tectonic 0.17.0" });
+  });
+
+  it("looks at every profile of the owner's, not at the template", () => {
+    const tp = useTempProfiles(["example"]);
+    try {
+      expect(profilesNeedingTectonic()).toEqual([]);
+    } finally {
+      tp.cleanup();
+    }
+    const own = useTempProfiles(["example", "pdf", "tailor", "tex"]);
+    try {
+      for (const name of ["pdf", "tailor"]) writeFileSync(path.join(own.dir(name), "cv", "source.pdf"), makePdf([["x"]]));
+      const yaml = path.join(own.dir("tailor"), "profile.yaml");
+      writeFileSync(yaml, readFileSync(yaml, "utf8").replace("mode: as_is", "mode: tailored"));
+      expect(profilesNeedingTectonic()).toEqual(["tailor", "tex"]);
+    } finally {
+      own.cleanup();
+    }
   });
 });
 

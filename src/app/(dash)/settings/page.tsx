@@ -1,5 +1,5 @@
 import { getProfileContext } from "@/app/current-profile";
-import { CvCard } from "@/app/(dash)/settings/CvCard";
+import { CvCard, loadCvCard } from "@/app/(dash)/settings/CvCard";
 import { MailCard } from "@/app/(dash)/settings/MailCard";
 import { SettingsForm, type FieldProblem } from "@/app/(dash)/settings/SettingsForm";
 import { REQUIRED_FIELDS, checkProfileFields, type PreflightIssue } from "@/core/profile/preflight";
@@ -29,6 +29,7 @@ export default async function SettingsPage() {
   const loaded = loadProfile(current);
   const checks = checkProfileFields(readRawFiles(current));
   const problems: FieldProblem[] = checks.problems.filter((p) => p.path !== "").map((p) => ({ name: formName(p), message: p.message_tr }));
+  const cv = await loadCvCard(current);
   const required = REQUIRED_FIELDS.map((r) => (r.file === "answers.yaml" ? `answers.${r.path}` : r.path));
 
   return (
@@ -58,7 +59,7 @@ export default async function SettingsPage() {
         </section>
       )}
 
-      <CvCard profile={current} />
+      <CvCard profile={current} view={cv} />
       <MailCard key={`mail-${current}`} view={loadMailCard(getDb(), current)} />
 
       {loaded.ok ? (

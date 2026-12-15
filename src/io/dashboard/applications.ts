@@ -264,7 +264,7 @@ export function loadApplicationDetail(db: Db, profile: string, id: number): Appl
       : null,
     history,
     blocked: listBlockedItems(db, profile, { state: "all", applicationId: id }),
-    files: existingFiles(profile, application.folder),
+    files: existingFiles(profile, application.folder, application.cvPdfPath),
     targets: targets.map((status) => ({ status, label: APPLICATION_STATUS_LABELS[status] })),
     uncertainSubmit: isUncertainSubmit(db, application),
     canMarkApplied,

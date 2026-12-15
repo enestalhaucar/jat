@@ -265,7 +265,7 @@ describe("typedProfileData", () => {
 
 describe("registered checks (extension point)", () => {
   const now = new Date("2026-12-14T09:00:00.000Z");
-  const cvProblem: PreflightIssue = { code: "CV_NOT_ONE_PAGE", file: "cv/main.tex", path: "", message_tr: "CV iki sayfa." };
+  const cvProblem: PreflightIssue = { code: "CV_TOO_MANY_PAGES", file: "cv/main.tex", path: "", message_tr: "CV iki sayfa." };
 
   afterEach(() => {
     unregisterPreflightCheck("cv");

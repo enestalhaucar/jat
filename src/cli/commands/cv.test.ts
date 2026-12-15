@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cvBuild, cvCheck, cvCompareSource, cvImport } from "@/cli/commands/cv";
 import { sha256Hex } from "@/io/cv/build";
+import { activeCvSource } from "@/io/cv/master";
 import { lastCvBuild } from "@/io/cv/record";
 import { fakeTectonic, makePdf } from "@/io/cv/testing";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
@@ -54,12 +55,14 @@ describe.skipIf(!HAS_TECTONIC)("jat cv build", () => {
     expect(lastCvBuild(tdb.db, "example", tex)).toMatchObject({ hash, pages: 1, pdf_hash: sha256Hex(readFileSync(out)) });
   }, SLOW);
 
-  it("two pages: exit 2, no PDF, nothing recorded", () => {
+  it("more pages than cv.max_pages: exit 2, no PDF, nothing recorded", () => {
     copyFileSync(path.join(FIXTURES, "two-page.tex"), tex);
     const out = path.join(app, "cv.pdf");
+    const yaml = path.join(tmp.dir(), "profile.yaml");
+    writeFileSync(yaml, readFileSync(yaml, "utf8").replace("max_pages: 2", "max_pages: 1"));
     const r = jat("cv", "build", "example", "--tex", tex, "--out", out);
     expect(r.status).toBe(2);
-    expect(r.json).toMatchObject({ ok: false, code: "CV_NOT_ONE_PAGE", pages: 2 });
+    expect(r.json).toMatchObject({ ok: false, code: "CV_TOO_MANY_PAGES", pages: 2 });
     expect(existsSync(out)).toBe(false);
     expect(lastCvBuild(tdb.db, "example", tex)).toBeUndefined();
   }, SLOW);
@@ -116,6 +119,34 @@ describe("jat cover check", () => {
   }, SLOW);
 });
 
+describe("jat cover check against the PDF that is sent", () => {
+  const letter = (text: string) => {
+    const file = path.join(app, "cover.md");
+    writeFileSync(file, text);
+    return ["cover", "check", "example", "--file", file];
+  };
+  const source = (lines: string[]) => writeFileSync(path.join(tmp.dir(), "cv", "source.pdf"), makePdf([lines]));
+  const FILLER = Array.from({ length: 4 }, () => "Designed services, wrote tests and reviewed changes for the team");
+
+  it("finds what the PDF does not say, and is not confused by its line ends", () => {
+    source(["Ayse Kaya, backend developer at Contoso Retail since 2021", ...FILLER, "Built AI-", "assisted search and reporting services with Kotlin for stores and warehouses"]);
+    expect(jat(...letter("I built AI-assisted search with Kotlin at Contoso Retail."))).toMatchObject({ status: 0, json: { ok: true, errors: [] } });
+    // Java is in cv/main.tex, which is not the CV that is sent
+    expect(jat(...letter("I built services in Java for 400 stores."))).toMatchObject({
+      status: 2,
+      json: { code: "COVER_FABRICATION", errors: [{ token: "Java", kind: "tech" }, { token: "400", kind: "number" }] },
+    });
+  }, SLOW);
+
+  it("a PDF without text is an error, not a pass; with tailoring the .tex is compared", () => {
+    source(["scan"]);
+    const args = letter("I build REST APIs in Java.");
+    expect(jat(...args)).toMatchObject({ status: 2, json: { code: "CV_TEXT_UNREADABLE" } });
+    expect(jat("profile", "set", "example", "--path", "cv.mode", "--value", "tailored").status).toBe(0);
+    expect(jat(...args)).toMatchObject({ status: 0, json: { ok: true } });
+  }, SLOW);
+});
+
 describe("jat cv import", () => {
   const TEX = "\\documentclass{article}\n\\begin{document}\nAyse\n\\end{document}\n";
   const cvDir = () => path.join(tmp.dir("ayse"), "cv");
@@ -135,6 +166,16 @@ describe("jat cv import", () => {
     const r = jat("cv", "import", "ayse", "--file", pdf);
     expect(r).toMatchObject({ status: 0, json: { ok: true, kind: "pdf", pages: 2, readable_text: false } });
     expect(existsSync(path.join(cvDir(), "source.pdf"))).toBe(true);
+    expect(activeCvSource("ayse")).toBe("pdf");
+
+    // What /jat-setup wrote from that PDF becomes the master CV, not the CV that is sent.
+    const draft = path.join(cvDir(), "draft.tex");
+    writeFileSync(draft, TEX.replace("Ayse", "Ayse Kaya"));
+    await cvImport("ayse", { file: draft }, { db: tdb.db, build });
+    expect(readFileSync(path.join(cvDir(), "main.tex"), "utf8")).toContain("Ayse Kaya");
+    expect(activeCvSource("ayse")).toBe("pdf");
+    await cvImport("ayse", { file: mine }, { db: tdb.db, build });
+    expect(activeCvSource("ayse")).toBe("tex");
   });
 
   it("refuses other files, folders and missing paths with exit 2", async () => {

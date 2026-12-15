@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CvSettingsForm } from "@/app/(dash)/settings/CvSettingsForm";
 import { CvUploadForm } from "@/app/(dash)/settings/CvUploadForm";
 import { rebuildCvAction } from "@/app/actions/cv";
 import { CopyCommand } from "@/app/components/CopyCommand";
 import { PendingButton } from "@/app/components/PendingButton";
-import type { CvView } from "@/io/cv/master";
-import { loadCvView } from "@/io/cv/master";
+import { type CvView, loadCvView } from "@/io/cv/view";
 import { convertHint, setupCommand } from "@/io/dashboard/cv-actions";
 import { getDb } from "@/io/db/client";
 import { TEMPLATE_PROFILE } from "@/io/profile/create";
@@ -41,16 +41,45 @@ function Convert({ profile, newer }: { profile: string; newer: boolean }) {
   );
 }
 
+/** Which file goes out (RULES §6.0), so a second CV in the profile is never a surprise. */
+function SentFile({ view }: { view: CvView }) {
+  if (view.mode === "tailored") {
+    return (
+      <p>
+        <strong className="font-medium">Gönderilecek CV:</strong> her ilana göre uyarlanmış hâli (kaynak: cv/main.tex)
+      </p>
+    );
+  }
+  if (view.sent === null) return null;
+  const file = view.sent === "pdf" ? "source.pdf" : "cv.pdf";
+  const name = view.sent === "pdf" ? "yüklediğin PDF, olduğu gibi" : "yüklediğin .tex dosyasının derlenmiş hâli";
+  return (
+    <div className="space-y-1">
+      <p className="flex flex-wrap items-baseline gap-x-3">
+        <span>
+          <strong className="font-medium">Gönderilecek CV:</strong> {name}
+        </span>
+        {(view.sent === "pdf" || view.preview) && <PdfLink file={file}>Aç</PdfLink>}
+      </p>
+      {view.unused && (
+        <p className="text-neutral-600">
+          Profilde bir {view.unused === "tex" ? ".tex" : "PDF"} de var, o gönderilmez. Onu göndermek istersen yeniden yükle: son yüklediğin dosya gönderilir.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** What the CV is worth right now, from the files and the last build (nothing is compiled here). */
 export function CvStatus({ view, profile }: { view: CvView; profile: string }) {
   return (
     <div className="space-y-3 text-sm text-neutral-800">
+      <SentFile view={view} />
       {view.state === "none" && (
         <>
           <Badge look="grey">CV yok</Badge>
           <p>
-            CV&apos;nin LaTeX (.tex) dosyası varsa onu, yoksa PDF&apos;ini yükle. İngilizce ve tek sayfa olmalı; PDF&apos;in daha uzunsa kısaltmayı Claude ile
-            birlikte yaparsın.
+            CV&apos;ni PDF olarak yükle (LaTeX dosyan varsa .tex de olur). İngilizce ve en fazla {view.maxPages} sayfa olmalı.
           </p>
         </>
       )}
@@ -71,14 +100,26 @@ export function CvStatus({ view, profile }: { view: CvView; profile: string }) {
           </form>
         </>
       )}
-      {view.state === "ready" && <Badge look="green">Hazır · 1 sayfa</Badge>}
+      {view.state === "ready" && <Badge look="green">Hazır · {view.pages} sayfa</Badge>}
       {view.state === "too_long" && (
         <>
           <Badge look="red">{view.pages} sayfa</Badge>
           <p>
-            CV tek sayfa olmalı. Kısaltıp yeniden yükle ya da Claude Code&apos;da <code className="rounded bg-neutral-100 px-1">{setupCommand(profile)}</code> yaz:
-            neyin çıkarılabileceğini önerir, sen onaylarsın.
+            Sınır {view.maxPages} sayfa. CV&apos;ni kısaltıp yeniden yükle ya da aşağıdan sınırı değiştir.
+            {view.sent !== "pdf" && (
+              <>
+                {" "}
+                Claude Code&apos;da <code className="rounded bg-neutral-100 px-1">{setupCommand(profile)}</code> yazarsan neyin çıkarılabileceğini önerir, sen
+                onaylarsın.
+              </>
+            )}
           </p>
+        </>
+      )}
+      {view.state === "unusable" && (
+        <>
+          <Badge look="red">Gönderilemez</Badge>
+          <p>{view.problem}</p>
         </>
       )}
       {view.state === "failed" && (
@@ -91,7 +132,7 @@ export function CvStatus({ view, profile }: { view: CvView; profile: string }) {
         </>
       )}
       {view.source?.waiting && <Convert profile={profile} newer={view.state !== "pdf_waiting"} />}
-      {(view.preview || view.source) && (
+      {view.mode === "tailored" && (view.preview || view.source) && (
         <p className="flex flex-wrap gap-4">
           {view.preview && <PdfLink file="cv.pdf">Derlenmiş CV&apos;yi aç (PDF)</PdfLink>}
           {view.source && <PdfLink file="source.pdf">Yüklediğin PDF&apos;i aç</PdfLink>}
@@ -101,12 +142,17 @@ export function CvStatus({ view, profile }: { view: CvView; profile: string }) {
   );
 }
 
-/** The owner's CV: state and upload. Used in the settings and on the overview while the CV is missing. */
-export function CvCard({ profile }: { profile: string }) {
+/** null for the template profile, which takes no CV. */
+export async function loadCvCard(profile: string): Promise<CvView | null> {
+  return profile === TEMPLATE_PROFILE ? null : loadCvView(getDb(), profile);
+}
+
+/** The owner's CV: state, upload and which CV is sent. Used in the settings and on the overview while the CV is missing. */
+export function CvCard({ profile, view }: { profile: string; view: CvView | null }) {
   return (
     <section id="cv" className="scroll-mt-4 rounded-lg border border-neutral-200 bg-white p-4">
       <h2 className="mb-3 text-sm font-semibold text-neutral-700">CV</h2>
-      {profile === TEMPLATE_PROFILE ? (
+      {view === null ? (
         <p className="text-sm text-neutral-700">
           Örnek profile CV yüklenmez.{" "}
           <Link href="/new-profile" className="text-indigo-700 hover:underline">
@@ -115,8 +161,9 @@ export function CvCard({ profile }: { profile: string }) {
         </p>
       ) : (
         <div className="space-y-4">
-          <CvStatus view={loadCvView(getDb(), profile)} profile={profile} />
+          <CvStatus view={view} profile={profile} />
           <CvUploadForm profile={profile} />
+          <CvSettingsForm key={profile} profile={profile} mode={view.mode} maxPages={view.maxPages} />
         </div>
       )}
     </section>

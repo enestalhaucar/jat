@@ -20,7 +20,10 @@ import { openTempDb } from "@/io/db/repo/test-db";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { type CliRun, runJat, useTempProfiles as tempProfiles } from "@/io/profile/testing";
 
-/** Test-only: a temp profile, database and data dir with shortcuts for the application flow. */
+/**
+ * Test-only: a temp profile, database and data dir with shortcuts for the application flow. The
+ * profile tailors its CV (`cv.mode: tailored`); safety/owner-cv.test.ts covers the unchanged one.
+ */
 
 export const P = "example";
 export const NOW = new Date("2026-12-15T09:00:00Z");
@@ -35,6 +38,9 @@ export function refusalOf(fn: () => unknown): { code: string; details?: Record<s
   }
   throw new Error("expected a refusal");
 }
+
+/** An application prepared with a tailored CV. */
+export type TailoredApp = PreparedAnswer & { cv_tex: string };
 
 export interface CliFixture {
   db: Db;
@@ -53,13 +59,13 @@ export interface CliFixture {
   start(mode: Mode, over?: { now?: Date; max?: number; force?: boolean; synced?: boolean }): ReturnType<typeof startRun>;
   /** add + eval save; the default posting is decided `auto`. Returns the application id. */
   posting(over?: PostingOptions): number;
-  prepare(appId: number, runId: number, over?: { now?: Date; force?: boolean }): PreparedAnswer;
+  prepare(appId: number, runId: number, over?: { now?: Date; force?: boolean }): TailoredApp;
   /** What `cv build` leaves behind, without tectonic. */
-  stubBuild(prepared: PreparedAnswer): string;
+  stubBuild(prepared: TailoredApp): string;
   /** prepare + stubBuild: everything `applying` asks for. */
-  ready(appId: number, runId: number, now?: Date): PreparedAnswer;
+  ready(appId: number, runId: number, now?: Date): TailoredApp;
   /** A real run with one application whose submit button was pressed (at minute 5). */
-  pressed(over?: PostingOptions): { run: ReturnType<typeof startRun>; appId: number; p: PreparedAnswer };
+  pressed(over?: PostingOptions): { run: ReturnType<typeof startRun>; appId: number; p: TailoredApp };
   /** `blocked add`, at minute 7. */
   stop(appId: number, reason: BlockReason, text?: string, over?: { now?: Date; submitRejected?: boolean }): ReturnType<typeof addBlocked>;
   /** `blocked resolve`, at minute 8. */
@@ -88,6 +94,8 @@ export interface PostingOptions {
 
 export function cliFixture(): CliFixture {
   const profiles = tempProfiles([P]);
+  const profileYaml = path.join(profiles.dir(P), "profile.yaml");
+  writeFileSync(profileYaml, readFileSync(profileYaml, "utf8").replace("mode: as_is", "mode: tailored"));
   const tdb = openTempDb();
   const root = mkdtempSync(path.join(os.tmpdir(), "jat-cli-"));
   const dataDir = path.join(root, "data");
@@ -155,7 +163,8 @@ export function cliFixture(): CliFixture {
     prepare(appId, runId, over = {}) {
       const r = prepareApp(tdb.db, P, data(), { appId, runId, now: minutes(1), ...over });
       if (r.skipped) throw new Error(`prepare skipped: ${JSON.stringify(r)}`);
-      return r;
+      if (r.cv_tex === null) throw new Error("the fixture's profile must tailor its CV");
+      return { ...r, cv_tex: r.cv_tex };
     },
     stubBuild(prepared) {
       // cv build records the resolved path (macOS temp dirs are symlinks).

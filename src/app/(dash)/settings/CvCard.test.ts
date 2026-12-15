@@ -2,13 +2,24 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CvStatus } from "@/app/(dash)/settings/CvCard";
-import type { CvView } from "@/io/cv/master";
+import type { CvView } from "@/io/cv/view";
 import { importNotice } from "@/io/dashboard/cv-actions";
 
 vi.mock("next/headers", () => ({}));
 vi.mock("next/cache", () => ({}));
 
-const base: CvView = { state: "none", pages: null, problem: null, log: [], preview: false, source: null };
+const base: CvView = {
+  mode: "as_is",
+  maxPages: 2,
+  state: "none",
+  sent: null,
+  unused: null,
+  pages: null,
+  problem: null,
+  log: [],
+  preview: false,
+  source: null,
+};
 /** What the owner reads: tags dropped, entities decoded. */
 const render = (view: Partial<CvView>) => renderToStaticMarkup(createElement(CvStatus, { view: { ...base, ...view }, profile: "ayse" }));
 const text = (view: Partial<CvView>) =>
@@ -16,23 +27,40 @@ const text = (view: Partial<CvView>) =>
 
 describe("CvStatus", () => {
   it("none: says what to upload", () => {
-    expect(text({})).toMatch(/CV yok.*\.tex.*PDF'ini yükle/);
+    expect(text({})).toMatch(/CV yok.*CV'ni PDF olarak yükle.*en fazla 2 sayfa/);
   });
 
-  it("a PDF waits for /jat-setup, with the command to copy and the PDF to open", () => {
-    const t = text({ state: "pdf_waiting", source: { waiting: true } });
+  it("says which file is sent, with a link to exactly that file", () => {
+    const pdf: Partial<CvView> = { state: "ready", sent: "pdf", pages: 2, source: { waiting: false } };
+    expect(text(pdf)).toMatch(/Gönderilecek CV: yüklediğin PDF, olduğu gibi Aç Hazır · 2 sayfa/);
+    expect(render(pdf)).toContain('href="/api/cv?file=source.pdf"');
+    expect(text({ ...pdf, unused: "tex" })).toContain("Profilde bir .tex de var, o gönderilmez");
+    const tex: Partial<CvView> = { state: "ready", sent: "tex", unused: "pdf", pages: 1, preview: true, source: { waiting: false } };
+    expect(text(tex)).toMatch(/Gönderilecek CV: yüklediğin \.tex dosyasının derlenmiş hâli.*Profilde bir PDF de var/);
+    expect(render(tex)).toContain('href="/api/cv?file=cv.pdf"');
+    expect(render(tex)).not.toContain("source.pdf");
+    expect(text({ mode: "tailored", state: "ready", pages: 1 })).toContain("Gönderilecek CV: her ilana göre uyarlanmış hâli");
+  });
+
+  it("a PDF that cannot be sent says why", () => {
+    expect(text({ state: "unusable", sent: "pdf", problem: "okunabilir yazı yok" })).toMatch(/Gönderilemez okunabilir yazı yok/);
+  });
+
+  it("with tailoring a PDF waits for /jat-setup, with the command to copy and the PDF to open", () => {
+    const t = text({ mode: "tailored", state: "pdf_waiting", source: { waiting: true } });
     expect(t).toContain("Claude Code'da `/jat-setup ayse` yaz, CV'ni .tex'e çevirip sana gösterecek");
-    expect(render({ state: "pdf_waiting", source: { waiting: true } })).toContain('href="/api/cv?file=source.pdf"');
+    expect(render({ mode: "tailored", state: "pdf_waiting", source: { waiting: true } })).toContain('href="/api/cv?file=source.pdf"');
   });
 
-  it("ready: one page and a link to the compiled PDF", () => {
+  it("ready: the pages and a link to the compiled PDF", () => {
     expect(text({ state: "ready", pages: 1, preview: true })).toContain("Hazır · 1 sayfa");
-    expect(render({ state: "ready", pages: 1, preview: true })).toContain('href="/api/cv?file=cv.pdf"');
+    expect(render({ mode: "tailored", state: "ready", pages: 1, preview: true })).toContain('href="/api/cv?file=cv.pdf"');
     expect(render({ state: "ready", pages: 1 })).not.toContain("/api/cv");
   });
 
   it("too long: the page count, the rule and who shortens it", () => {
-    expect(text({ state: "too_long", pages: 2, preview: true })).toMatch(/2 sayfa.*tek sayfa olmalı.*sen onaylarsın/);
+    expect(text({ state: "too_long", sent: "tex", pages: 3, preview: true })).toMatch(/3 sayfa Sınır 2 sayfa.*sen onaylarsın/);
+    expect(text({ state: "too_long", sent: "pdf", pages: 3 })).not.toContain("jat-setup"); // nobody but the owner changes the PDF
   });
 
   it("failed: the problem once, and the log escaped", () => {
@@ -48,7 +76,7 @@ describe("CvStatus", () => {
   });
 
   it("a newer PDF next to a finished CV is pointed out", () => {
-    expect(text({ state: "ready", pages: 1, source: { waiting: true } })).toContain("Daha yeni bir PDF yükledin");
+    expect(text({ mode: "tailored", state: "ready", pages: 1, source: { waiting: true } })).toContain("Daha yeni bir PDF yükledin");
     expect(text({ state: "ready", pages: 1, source: { waiting: false } })).not.toContain("jat-setup");
   });
 });
@@ -57,6 +85,7 @@ describe("importNotice", () => {
   const built = (problem: null | { code: string; file: string; path: string; message_tr: string }) => ({
     ok: true as const,
     kind: "tex" as const,
+    mode: "tailored" as const,
     backup: "/x/cv/backup/main-1.tex",
     commented_out: 2,
     build: { hash: "h", pages: 1, problem, log: [], built_at: "" },
@@ -69,10 +98,18 @@ describe("importNotice", () => {
   });
 
   it("a CV that is not usable yet is an error, not a success", () => {
-    expect(importNotice("ayse", built({ code: "CV_NOT_ONE_PAGE", file: "", path: "", message_tr: "" })).tone).toBe("error");
+    expect(importNotice("ayse", built({ code: "CV_TOO_MANY_PAGES", file: "", path: "", message_tr: "" })).tone).toBe("error");
   });
 
-  it("a scanned PDF is called out", () => {
-    expect(importNotice("ayse", { ok: true, kind: "pdf", pages: 1, readable_text: false, backup: null }).text).toContain("seçilebilir yazı yok");
+  it("a PDF that is sent as it is: done, or the reason why not", () => {
+    const pdf = { ok: true, kind: "pdf", mode: "as_is", pages: 2, readable_text: true, backup: null, problem: null } as const;
+    expect(importNotice("ayse", pdf)).toMatchObject({ tone: "ok", text: expect.stringContaining("hiç değiştirilmeden gönderilecek") });
+    const problem = { code: "CV_TOO_MANY_PAGES", file: "cv/source.pdf", path: "", message_tr: "CV 3 sayfa, sınır 2." };
+    expect(importNotice("ayse", { ...pdf, pages: 3, problem })).toMatchObject({ tone: "error", text: expect.stringContaining("CV 3 sayfa, sınır 2.") });
+  });
+
+  it("with tailoring, a scanned PDF is called out", () => {
+    const scan = { ok: true, kind: "pdf", mode: "tailored", pages: 1, readable_text: false, backup: null, problem: null } as const;
+    expect(importNotice("ayse", scan).text).toContain("seçilebilir yazı yok");
   });
 });

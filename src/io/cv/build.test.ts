@@ -38,7 +38,7 @@ describe.skipIf(!HAS_TECTONIC)("buildCv with tectonic", () => {
     "compiles the example CV to exactly one page, copies the PDF and leaves nothing behind",
     async () => {
       const out = path.join(tmp, "app", "cv.pdf");
-      const r = await buildCv(EXAMPLE_CV, { out });
+      const r = await buildCv(EXAMPLE_CV, { out, maxPages: 1 });
       expect(r).toEqual({ ok: true, pages: 1, hash: sha256Hex(readFileSync(EXAMPLE_CV)), pdf: out, pdf_hash: sha256Hex(readFileSync(out)) });
       expect(readFileSync(out).subarray(0, 5).toString()).toBe("%PDF-");
       expect(countPdfPages(readFileSync(out))).toBe(1);
@@ -51,7 +51,7 @@ describe.skipIf(!HAS_TECTONIC)("buildCv with tectonic", () => {
   it(
     "without a destination returns pdf: null",
     async () => {
-      const r = await buildCv(EXAMPLE_CV);
+      const r = await buildCv(EXAMPLE_CV, { maxPages: 1 });
       expect(r).toMatchObject({ ok: true, pages: 1, pdf: null });
       expect(pdfsIn(EXAMPLE_CV_DIR)).toEqual([]);
     },
@@ -59,11 +59,11 @@ describe.skipIf(!HAS_TECTONIC)("buildCv with tectonic", () => {
   );
 
   it(
-    "a two-page CV fails with CV_NOT_ONE_PAGE and is not copied",
+    "a two-page CV with a limit of one fails with CV_TOO_MANY_PAGES and is not copied",
     async () => {
       const out = path.join(tmp, "cv.pdf");
-      const r = await buildCv(path.join(FIXTURES, "two-page.tex"), { out });
-      expect(r).toMatchObject({ ok: false, code: "CV_NOT_ONE_PAGE", pages: 2 });
+      const r = await buildCv(path.join(FIXTURES, "two-page.tex"), { out, maxPages: 1 });
+      expect(r).toMatchObject({ ok: false, code: "CV_TOO_MANY_PAGES", pages: 2 });
       expect(existsSync(out)).toBe(false);
       expect(pdfsIn(FIXTURES)).toEqual([]);
       expect(leftovers()).toEqual([]);
@@ -83,7 +83,7 @@ describe.skipIf(!HAS_TECTONIC)("buildCv with tectonic", () => {
   it(
     "a broken .tex fails with CV_BUILD_FAILED and the log tail",
     async () => {
-      const r = await buildCv(path.join(FIXTURES, "broken.tex"));
+      const r = await buildCv(path.join(FIXTURES, "broken.tex"), { maxPages: 1 });
       expect(r).toMatchObject({ ok: false, code: "CV_BUILD_FAILED" });
       if (r.ok) throw new Error("unreachable");
       expect(r.log!.length).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ describe.skipIf(!HAS_TECTONIC)("buildCv with tectonic", () => {
 
 describe("buildCv without tectonic", () => {
   it("a missing file is CV_MISSING", async () => {
-    const r = await buildCv(path.join(tmp, "nope.tex"));
+    const r = await buildCv(path.join(tmp, "nope.tex"), { maxPages: 1 });
     expect(r).toMatchObject({ ok: false, code: "CV_MISSING" });
     expect(r).not.toHaveProperty("hash");
   });
@@ -109,7 +109,7 @@ describe("buildCv without tectonic", () => {
     const tex = path.join(tmp, "cv.tex");
     writeFileSync(tex, "x");
     const started = Date.now();
-    const r = await buildCv(tex, { tectonic: fake, timeoutMs: 300 });
+    const r = await buildCv(tex, { tectonic: fake, timeoutMs: 300, maxPages: 1 });
     expect(Date.now() - started).toBeLessThan(4000);
     expect(r).toMatchObject({ ok: false, code: "CV_BUILD_TIMEOUT", hash: sha256Hex("x") });
     if (r.ok) throw new Error("unreachable");
@@ -120,7 +120,7 @@ describe("buildCv without tectonic", () => {
   it("a compiler that cannot start is CV_BUILD_FAILED", async () => {
     const tex = path.join(tmp, "cv.tex");
     writeFileSync(tex, "x");
-    const r = await buildCv(tex, { tectonic: path.join(tmp, "no-such-binary") });
+    const r = await buildCv(tex, { tectonic: path.join(tmp, "no-such-binary"), maxPages: 1 });
     expect(r).toMatchObject({ ok: false, code: "CV_BUILD_FAILED" });
   });
 
@@ -130,7 +130,7 @@ describe("buildCv without tectonic", () => {
     chmodSync(fake, 0o755);
     const tex = path.join(tmp, "cv.tex");
     writeFileSync(tex, "x");
-    const r = await buildCv(tex, { tectonic: fake });
+    const r = await buildCv(tex, { tectonic: fake, maxPages: 1 });
     expect(r).toMatchObject({ ok: false, code: "CV_BUILD_FAILED", message: "tectonic produced no PDF" });
   });
 });

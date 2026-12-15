@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Flash } from "@/app/(dash)/queue/shared";
-import { CvCard } from "@/app/(dash)/settings/CvCard";
+import { CvCard, loadCvCard } from "@/app/(dash)/settings/CvCard";
 import { reopenSiteAction } from "@/app/actions/sites";
 import { CopyCommand } from "@/app/components/CopyCommand";
 import { NewProfileForm } from "@/app/components/NewProfileForm";
@@ -158,6 +158,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const { msg, err } = await searchParams;
   const data = loadOverview(getDb(), current);
   const importantMails = countImportantRecent(getDb(), current, new Date());
+  const cv = data.preflight.state === "ok" ? null : await loadCvCard(current);
   const command = runCommandText(current, data.dailyTotal);
   const disabledReason =
     data.preflight.state === "ok"
@@ -177,7 +178,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       {data.preflight.state !== "ok" && (
         <>
           <SetupChecklist setup={data.setup} checkedAt={data.preflight.state === "red" ? fmt(data.preflight.checkedAt) : null} profile={current} />
-          <CvCard profile={current} />
+          {cv && <CvCard profile={current} view={cv} />}
         </>
       )}
 
