@@ -132,6 +132,7 @@ export type MatchReason =
   | "title_in_subject"
   | "title_partly_in_subject"
   | "title_in_text"
+  | "board_receipt"
   | "older_than_application";
 
 export interface MailCandidate {
@@ -154,6 +155,7 @@ const POINTS: Record<MatchReason, number> = {
   title_in_subject: 20,
   title_partly_in_subject: 10,
   title_in_text: 10,
+  board_receipt: 40,
   older_than_application: -40,
 };
 
@@ -161,6 +163,13 @@ const TITLE_SIGNS: readonly MatchReason[] = ["title_in_subject", "title_partly_i
 
 /** Clock differences between the mail server and this machine. */
 export const CLOCK_SKEW_MS = 60 * 60 * 1000;
+
+/**
+ * A job board confirms a submit at once, and Indeed's receipt names only the position. Before: the
+ * mail can be sent while the confirmation page is still being recorded.
+ */
+const RECEIPT_BEFORE_MS = 10 * 60 * 1000;
+const RECEIPT_AFTER_MS = 15 * 60 * 1000;
 
 /** Words that appear in most titles; alone they say nothing about which opening is meant. */
 const WEAK_TITLE_WORDS = new Set(["senior", "junior", "mid", "lead", "and", "ve", "of", "the", "remote", "i", "ii", "iii"]);
@@ -273,11 +282,23 @@ export function matchSigns(mail: PreparedMail, app: Pick<ApplicationForMatch, "c
   return why;
 }
 
-function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
+function isBoardReceipt(mail: PreparedMail, app: ApplicationForMatch, why: readonly MatchReason[]): boolean {
+  if (!app.submittedAt || senderKind(mail.domain).kind !== "board" || !why.includes("title_in_subject")) return false;
+  const age = mail.receivedAt - Date.parse(app.submittedAt);
+  return age >= -RECEIPT_BEFORE_MS && age <= RECEIPT_AFTER_MS;
+}
+
+export interface MatchOptions {
+  /** The mail was read as a receipt ("başvurun alındı"): only then does its timing say which application it is. */
+  receipt?: boolean;
+}
+
+function scoreOne(mail: PreparedMail, app: ApplicationForMatch, opts: MatchOptions): Scored | null {
   const why = matchSigns(mail, app);
   // Without any sign of the company only the full title in the subject is worth showing.
   if (why.every((w) => TITLE_SIGNS.includes(w)) && !why.includes("title_in_subject")) return null;
 
+  if (opts.receipt && isBoardReceipt(mail, app, why)) why.push("board_receipt");
   const since = Date.parse(app.submittedAt ?? app.createdAt);
   if (mail.receivedAt < since - CLOCK_SKEW_MS) why.push("older_than_application");
 
@@ -289,10 +310,10 @@ function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
 }
 
 /** Best first; equal scores: the most recent application first. */
-function rank(mail: MailForMatch, apps: readonly ApplicationForMatch[]): Scored[] {
+function rank(mail: MailForMatch, apps: readonly ApplicationForMatch[], opts: MatchOptions = {}): Scored[] {
   const prepared = prepareMail(mail);
   return apps
-    .flatMap((app) => scoreOne(prepared, app) ?? [])
+    .flatMap((app) => scoreOne(prepared, app, opts) ?? [])
     .sort(
       (a, b) =>
         b.candidate.score - a.candidate.score ||
@@ -332,8 +353,13 @@ function isWeak(why: readonly MatchReason[]): boolean {
 }
 
 /** null: the mail's own facts single out this application. */
-export function checkMatch(mail: MailForMatch, apps: readonly ApplicationForMatch[], applicationId: number): MatchRefusal | null {
-  const ranked = rank(mail, apps);
+export function checkMatch(
+  mail: MailForMatch,
+  apps: readonly ApplicationForMatch[],
+  applicationId: number,
+  opts: MatchOptions = {},
+): MatchRefusal | null {
+  const ranked = rank(mail, apps, opts);
   const picked = ranked.find((s) => s.candidate.applicationId === applicationId);
   if (!picked) return "NOT_CANDIDATE";
   if (picked.candidate.why.includes("older_than_application")) return "OLDER_THAN_APPLICATION";
