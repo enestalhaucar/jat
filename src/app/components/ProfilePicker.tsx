@@ -1,12 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useRef } from "react";
 import { setProfileAction } from "@/app/actions/profile";
+
+function NewProfileLink() {
+  return (
+    <Link href="/new-profile" className="text-sm text-indigo-700 hover:underline">
+      Yeni profil
+    </Link>
+  );
+}
 
 export function ProfilePicker({ profiles, current }: { profiles: string[]; current: string | null }) {
   const form = useRef<HTMLFormElement>(null);
   if (profiles.length === 0) {
-    return <span className="text-sm text-neutral-500">Profil yok</span>;
+    return (
+      <span className="flex items-center gap-3 text-sm text-neutral-500">
+        Profil yok <NewProfileLink />
+      </span>
+    );
   }
   return (
     <form ref={form} action={setProfileAction} className="flex items-center gap-2">
@@ -31,6 +44,7 @@ export function ProfilePicker({ profiles, current }: { profiles: string[]; curre
           Seç
         </button>
       </noscript>
+      <NewProfileLink />
     </form>
   );
 }

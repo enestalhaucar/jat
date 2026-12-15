@@ -19,9 +19,9 @@ interface Props {
 
 const INPUT = "w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm text-neutral-900";
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-neutral-200 bg-white p-4">
+    <section id={id} className="rounded-lg border border-neutral-200 bg-white p-4">
       <h2 className="text-sm font-semibold text-neutral-700">{title}</h2>
       {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
       <div className="mt-3 grid gap-3 md:grid-cols-2">{children}</div>
@@ -172,7 +172,7 @@ export function SettingsForm({ initial, problems, required, siteKeys }: Props) {
         {num("salary.EUR.gross", "EUR brüt (yıllık)")}
       </Section>
 
-      <Section title="Siteler" hint="En az biri açık olmalı.">
+      <Section id="sites" title="Siteler" hint="En az biri açık olmalı.">
         {siteKeys.map((key) => (
           <div key={key}>{check(`sites.${key}`, key)}</div>
         ))}

@@ -1,4 +1,5 @@
 import { getProfileContext } from "@/app/current-profile";
+import { CvCard } from "@/app/(dash)/settings/CvCard";
 import { SettingsForm, type FieldProblem } from "@/app/(dash)/settings/SettingsForm";
 import { REQUIRED_FIELDS, checkProfileFields, type PreflightIssue } from "@/core/profile/preflight";
 import { SITE_KEYS } from "@/core/profile/schema";
@@ -53,6 +54,8 @@ export default async function SettingsPage() {
           </ul>
         </section>
       )}
+
+      <CvCard profile={current} />
 
       {loaded.ok ? (
         <SettingsForm
