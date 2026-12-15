@@ -12,7 +12,7 @@ import { getDb } from "@/io/db/client";
 import { applicationsByStatus, type Db, endRun, getApplication, getMailSync, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
-import { closedSites, findRun, remainingFor, runCounts, skipReasons, todayTotal } from "@/io/runs";
+import { appliedElsewhereIn, closedSites, findRun, remainingFor, runCounts, skipReasons, todayTotal } from "@/io/runs";
 
 /**
  * `jat run start | end | status` (plan P9b, RULES §8): one daily run of the agent. `run start` is
@@ -137,6 +137,8 @@ export function startRun(db: Db, profile: string, data: ProfileData, input: Star
 
 function runAnswer(db: Db, run: Run, now: Date) {
   const cursor = run.cursor as { note?: string } | null;
+  // Read from the history, which an ended run no longer changes: nothing extra is stored.
+  const until = run.endedAt === null ? now : new Date(run.endedAt);
   return {
     run_id: run.id,
     profile: run.profile,
@@ -147,8 +149,8 @@ function runAnswer(db: Db, run: Run, now: Date) {
     end_reason: run.endReason,
     note: cursor?.note ?? null,
     counts: run.counts,
-    // Read from the history, which an ended run no longer changes: nothing extra is stored.
-    skip_reasons: skipReasons(db, run, run.endedAt === null ? now : new Date(run.endedAt)),
+    applied_elsewhere: appliedElsewhereIn(db, run, until),
+    skip_reasons: skipReasons(db, run, until),
   };
 }
 

@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { localDayRange } from "@/core/time";
+import { localDay, localDayRange } from "@/core/time";
+
+describe("localDay", () => {
+  it("reads a calendar date as the local day, across a DST change and west of UTC too", () => {
+    expect(localDay("2026-12-01", "Europe/Istanbul")).toEqual({ start: new Date("2026-11-30T21:00:00.000Z"), end: new Date("2026-12-01T21:00:00.000Z") });
+    expect(localDay("2026-03-29", "Europe/Berlin")).toEqual(localDayRange(new Date("2026-03-29T12:00:00.000Z"), "Europe/Berlin"));
+    expect(localDay("2026-12-01", "America/New_York")!.start.toISOString()).toBe("2026-12-01T05:00:00.000Z");
+  });
+
+  it("refuses what is not a real date", () => {
+    for (const bad of ["2026-02-30", "2026-13-01", "01.12.2026", "2026-12-1", "", "yesterday"]) expect(localDay(bad, "Europe/Istanbul"), bad).toBeNull();
+  });
+});
 
 describe("localDayRange", () => {
   it("uses the local calendar day in Istanbul (UTC+3)", () => {

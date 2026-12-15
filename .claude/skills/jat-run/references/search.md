@@ -44,6 +44,24 @@ pnpm -s jat site event <profil> --site <site> --type captcha --detail '<ne görd
 
 ## 3. Kayıt
 
+**Site ilanı zaten başvurulmuş gösteriyorsa** (kartta veya sayfada "Applied", "Başvuruldu"): profil sahibi JAT'tan önce veya elle başvurmuştur. Sayfayı açma, puanlama, karttaki bilgilerle kaydet ve sonraki ilana geç. Böylece aynı ilan başka sitede bulununca da başvurulmaz:
+
+```bash
+pnpm -s jat job applied-elsewhere <profil> --site <site> --url '<ilan URL>' --company '<şirket>' --title '<başlık>' --location '<lokasyon>'
+```
+
+- Tarih yazıyorsa `--applied-at <YYYY-AA-GG>` ekle. "2 hafta önce" gibi bir süreyse bugünden geri say. Tarih yoksa verme, tahmin etme.
+- Yalnızca **sitenin gösterdiği** durum için. Profil sahibi sohbette "ona başvurdum" derse bu komutu kullanma: dashboard'daki "Kendim başvurdum" düğmesi onundur.
+- "Actively reviewing applicants", "50 applicants", "Applied" adlı bir şirket veya bölüm başlığı bu işaret değildir. Emin değilsen kaydetme, normal devam et.
+
+| Cevap | Ne yap |
+|---|---|
+| `recorded:true` | Özette say ("Zaten başvurmuşsun"), geç |
+| `blocked:true` | Kara listede, geç |
+| `ALREADY_APPLIED` | JAT'ın kendi başvurusu, geç |
+| `USER_DECISION_REQUIRED` | JAT bu formda çalışmıştı (takıldı, deneme, gönderim belirsiz). Durumu değiştirme; özette yaz: "<şirket>: <site> başvurulmuş gösteriyor, dashboard'dan karar ver" |
+| `ILLEGAL_TRANSITION`, `FINAL_STATUS` | Geç |
+
 **Listeden hızlı kontrol** (sayfayı açmadan, kayıt eklemez):
 
 ```bash

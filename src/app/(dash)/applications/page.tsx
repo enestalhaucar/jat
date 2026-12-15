@@ -3,7 +3,7 @@ import { getProfileContext } from "@/app/current-profile";
 import { StatusBadge } from "@/app/(dash)/applications/StatusBadge";
 import { APPLICATION_STATUSES, APPLICATION_STATUS_LABELS } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
-import { listApplications, type ApplicationFilters } from "@/io/dashboard/applications";
+import { APPLIED_ELSEWHERE_LABEL, listApplications, type ApplicationFilters } from "@/io/dashboard/applications";
 import { DASHBOARD_TIME_ZONE } from "@/io/dashboard/overview";
 
 export const dynamic = "force-dynamic";
@@ -146,6 +146,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
                     <td className="px-3 py-2 text-neutral-600">{r.site}</td>
                     <td className="px-3 py-2">
                       <StatusBadge status={r.status} label={r.statusLabel} />
+                      {r.appliedElsewhere && <span className="mt-0.5 block text-xs text-neutral-500">{APPLIED_ELSEWHERE_LABEL}</span>}
                     </td>
                     <td className="px-3 py-2 text-right text-neutral-800">{r.score ?? "—"}</td>
                   </tr>

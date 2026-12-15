@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { recordAppliedElsewhere } from "@/cli/commands/job";
 import { applyTransition } from "@/io/applications/transitions";
 import { classifyEmail, getMailSync, insertEmail, listEmails, recordStatusChange, updateApplication } from "@/io/db/repo";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
@@ -8,6 +9,7 @@ import { matchableApplications } from "@/io/mail/applications";
 import { pendingMails } from "@/io/mail/classify";
 import { type SyncResult, syncMailbox } from "@/io/mail/imap";
 import { type FakeImap, type FakeMail, fakeImap, seedApplication, seedEmail, writeEnv } from "@/io/mail/testing";
+import { loadProfileOrThrow } from "@/io/profile/load";
 import { type TempProfiles, useTempProfiles } from "@/io/profile/testing";
 
 /** RULES §12: the mailbox may be personal. What is not about an application leaves no trace. */
@@ -123,6 +125,34 @@ describe("an application that is recorded after its mail was passed", () => {
     mails = [{ uid: 1, subject: "Too old", date: at("11-28") }, { uid: 2, subject: "Welcome", date: at("11-30") }];
     expect(await sync()).toMatchObject({ new: 1, ignored: 1 });
     expect(subjects()).toEqual(["Welcome"]);
+  });
+
+  it("the site shows it as applied to: mail is found from that date, at most 60 days back", async () => {
+    seedApplication(t.db, P, { company: "Globex", title: "Dev", status: "applied", now: at("12-13") });
+    mails = [
+      ...PERSONAL,
+      { uid: 4, subject: "Before the application", date: at("11-19") },
+      { uid: 5, subject: "Your application", date: at("11-21") },
+      { uid: 6, from: { address: "hr@initech.com" }, subject: "Application older than 60 days", date: at("09-01") },
+    ];
+    expect(await sync()).toMatchObject({ new: 0 });
+
+    const record = (n: number, company: string, applied_at: string | null) =>
+      recordAppliedElsewhere(t.db, P, loadProfileOrThrow(P), { site: "linkedin", url: `https://www.linkedin.com/jobs/view/${n}/`, company, title: "Backend Engineer", applied_at }, NOW);
+    record(1, "Acme", "2026-11-20");
+    record(2, "Initech", "2026-08-20");
+    const found = await sync();
+    expect(found).toMatchObject({ new: 1 });
+    expect(subjects()).toEqual(["Your application"]);
+    expect(found.imap.calls.find((c) => c.includes("since"))).toContain("2026-10-15");
+    for (const secret of SECRETS) expect(databaseBytes(), secret).not.toContain(secret);
+  });
+
+  it("the site shows no date: nothing older than the record", async () => {
+    recordAppliedElsewhere(t.db, P, loadProfileOrThrow(P), { site: "linkedin", url: "https://www.linkedin.com/jobs/view/1/", company: "Acme", title: "Backend Engineer" }, at("12-10"));
+    mails = [{ uid: 1, subject: "Earlier", date: at("12-09") }, { uid: 2, subject: "Later", date: at("12-11") }];
+    expect(await sync()).toMatchObject({ new: 1, ignored: 1 });
+    expect(subjects()).toEqual(["Later"]);
   });
 
   it("the agent's submit counts from the click, not from the day the job was found", async () => {

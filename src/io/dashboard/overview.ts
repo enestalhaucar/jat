@@ -8,6 +8,7 @@ import {
   type ApplicationStatus,
 } from "@/core/status-values";
 import {
+  APPLIED_ELSEWHERE_SQL,
   countApplicationsToday,
   kvGet,
   latestRun,
@@ -58,6 +59,8 @@ export interface OverviewData {
   today: TodayCounts;
   totals: StatusTotal[];
   totalApplications: number;
+  /** Applications the owner sent before JAT; not in the totals. */
+  appliedElsewhere: number;
   lastRun: Run | null;
   /** Sites the run leaves alone for the rest of today (RULES §9). */
   closedSites: ClosedSite[];
@@ -77,9 +80,10 @@ function movedToday(db: Db, profile: string, status: ApplicationStatus, start: D
   return num(row, "n");
 }
 
+/** What JAT found and did. What the owner sent before JAT is counted apart (countAppliedElsewhere). */
 export function loadTotals(db: Db, profile: string): StatusTotal[] {
   const rows = db
-    .prepare("SELECT status, COUNT(*) AS n FROM applications WHERE profile = ? GROUP BY status")
+    .prepare(`SELECT a.status AS status, COUNT(*) AS n FROM applications a WHERE a.profile = ? AND NOT ${APPLIED_ELSEWHERE_SQL} GROUP BY a.status`)
     .all(profile);
   const counts = new Map(rows.map((r) => [r.status as ApplicationStatus, num(r, "n")]));
   return APPLICATION_STATUSES.filter((s) => counts.has(s)).map((status) => ({
@@ -87,6 +91,10 @@ export function loadTotals(db: Db, profile: string): StatusTotal[] {
     label: APPLICATION_STATUS_LABELS[status],
     count: counts.get(status)!,
   }));
+}
+
+export function countAppliedElsewhere(db: Db, profile: string): number {
+  return num(db.prepare(`SELECT COUNT(*) AS n FROM applications a WHERE a.profile = ? AND ${APPLIED_ELSEWHERE_SQL}`).get(profile)!, "n");
 }
 
 /** The cached preflight result (never runs checks). */
@@ -147,6 +155,7 @@ export function loadOverview(
     },
     totals,
     totalApplications: totals.reduce((sum, t) => sum + t.count, 0),
+    appliedElsewhere: countAppliedElsewhere(db, profile),
     lastRun: latestRun(db, profile) ?? null,
     closedSites: closedSites(db, profile, now),
     preflight: loadPreflightView(db, profile),

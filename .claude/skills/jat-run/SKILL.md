@@ -156,6 +156,7 @@ Başvurulanlar
 | Şirket | Pozisyon | Site | Puan |
 
 Atlanma nedenleri: istenen deneyim fazla 6, çalışma izni yok 4, tekrar 3, başvuru sayfası kriterlere uymuyor 1
+Zaten başvurmuşsun: 2 (sitede öyle görünüyor; kaydettim, aynı ilana başka siteden de başvurmam)
 Siteler: indeed CAPTCHA yüzünden kapandı (bugün) · workday el kitabı yok
 Mail: 1 mülakat daveti (Gamma), 2 red
 Diğer adresle yapılan: Epsilon (Indeed, ayse@example.com). Cevaplar o adrese gider; yönlendirme yoksa JAT görmez
@@ -163,6 +164,7 @@ Diğer adresle yapılan: Epsilon (Indeed, ayse@example.com). Cevaplar o adrese g
 
 - Boş bölümü yazma. Deneme modunda "Başvurulan" yerine "Denenen (gönderilmedi)" yaz (`counts.dry`).
 - "Elle başvurabileceklerin": formu uygun olduğu hâlde senin gönderemediğin ilanlar (LinkedIn "Easy Apply" kapalıyken oradaki ilanlar, `docs/sites/linkedin.md`), ilan adresiyle. Easy Apply açıksa bu ilanlara `apply.md` ile başvurulur, form sitesi `linkedin`'dir. Bu ilanları "Takılan" satırlarında tekrarlama. "Kendim başvurdum"a yalnızca profil sahibi basar, komutu yoktur.
+- "Zaten başvurmuşsun": `run end`'in `applied_elsewhere`'i, yani sitede başvurulmuş görünüp kaydedilenler. "Başvurulan"a katma; `app list --status applied` içinde `status_reason:"APPLIED_ELSEWHERE"` olan satırlar bunlardır, "Başvurulanlar" tablosuna yazma.
 - "Başvurulan" yalnızca `app submitted` çıkış 0 verenlerdir. Belirsiz gönderimi başvuru diye sayma.
 - Atlanma nedenleri: `skip_reasons` içindeki kodları çoktan aza, kodun adını değil kısa Türkçe karşılığını yaz. Bir ilan birden çok nedene sayılabilir; toplamı "Atlanan" sayısına eşitlemeye çalışma. `CLOSED` ile `JOB_CLOSED` aynı şeydir, topla. Kaydedilmeden elenenler (`job check` / `job add`'de tekrar veya kara liste) burada yoktur; onlar için sayı yazma.
 - Oturum yarıda kaldıysa veya özetlendiyse aynı alanlar `run status`'ta da vardır.

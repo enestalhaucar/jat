@@ -19,8 +19,18 @@ https://tr.indeed.com/jobs?q=<sorgu>&l=<yer>&sort=date&fromage=<gün>&start=<0, 
 | Şirket, yer | `[data-testid="company-name"]`, `[data-testid="text-location"]` |
 | İlan adresi (kaydedilecek) | `https://tr.indeed.com/viewjob?jk=<kimlik>` |
 | Kolay başvuru | Kartta "Kolayca başvur" |
+| **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Başvuruldu" / "Applied" (beklenen yazı, doğrulanmadı; ilk gören özette tam metni yazar). Başvurma, `job applied-elsewhere` ile kaydet (`search.md` §3), sonraki ilana geç |
 
 `/rc/clk` ve `/pagead/clk` adreslerini kaydetme, yukarıdaki adresi kur.
+
+## Daha önce başvurulanlar listesi (doğrulanmadı)
+
+`/jat-setup` §7 buraya bakar. Henüz kimse görmedi: hesap menüsünde "İşlerim" ("My jobs"), içinde "Başvurulan" ("Applied") sekmesi beklenir. **Adresi tahmin edip yazma**, menüden git.
+
+- Yalnızca liste okunur: pozisyon, şirket, yer, tarih ve ilan kimliği (`jk`). İlan sayfası açma, en fazla 3 liste sayfası. Satırdaki "Başvurunun durumunu güncelle", "Arşivle" gibi düğmelere dokunma.
+- Adresi `https://tr.indeed.com/viewjob?jk=<kimlik>` olarak kur. Kimlik görünmüyorsa o satırı atla, sayısını söyle.
+- Listede "Şirket sitesinde başvuruldu" gibi profil sahibinin kendi işaretlediği satırlar da olabilir; site başvurulmuş gösterdiği için onları da al.
+- **İlk gören çalıştırma kaydeder:** gerçek adres, sekmenin adı, satırda ne yazdığı, tarihin biçimi. Özette "Indeed el kitabına eklenecek" başlığıyla, tarihle yaz; profil sahibi isterse bu bölümü düzelt ve "doğrulanmadı"yı kaldır.
 
 ## Başvuru düğmesi
 

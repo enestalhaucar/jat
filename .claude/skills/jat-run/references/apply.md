@@ -28,7 +28,7 @@ Deneme modunda günlük limit sayılmaz; yalnızca `run status` içindeki `sites
 
 ## 2. İlan ve form adresi
 
-1. İlan sayfasını aç. Kapanmışsa `JOB_CLOSED` (§10).
+1. İlan sayfasını aç. Kapanmışsa `JOB_CLOSED` (§10). Sayfada "Applied" / "Başvuruldu" yazıyorsa **başvurma**: `search.md` §3'teki `job applied-elsewhere` ile kaydet, sonraki ilana geç. `USER_DECISION_REQUIRED` dönerse ve ilan `dry` ise `OTHER_STOP`, metne "site başvurulmuş gösteriyor: kendin başvurduysan 'Kendim başvurdum' de" yaz.
 2. Başvuru bağlantısını izle, formun gerçek adresini gör. Henüz doldurma. LinkedIn "Easy Apply" ise form sitesi `linkedin`'dir: pencereyi §7'deki beklemeden önce açma, sırası `docs/sites/linkedin.md`'de.
 3. Form sitesi profilde kapalıysa (ATS ve şirket sayfaları için `sites.company_ats`) veya el kitabı yoksa → `OTHER_STOP`, metne hangisi olduğunu yaz.
 4. Adres yeni öğrenildiyse:

@@ -41,17 +41,17 @@ pnpm -s jat <komut> [argümanlar]
 | `YAML_PARSE_ERROR` | profile set, answers, blacklist | YAML ayrıştırılamadı |
 | `VALIDATION_FAILED` | profile set, answers, blacklist | Yazılacak değer şemaya uymuyor; dosya değişmedi |
 | `INVALID_PATH` | profile set, cv, cover | `--path` geçersiz; cv/cover'da dosya uzantısı yanlış (`.tex`, `.pdf`, `.md`/`.txt`) |
-| `INVALID_VALUE` | profile set, blacklist, job add, eval save, site event, run start (`--max`), wait, app list, app skip, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
+| `INVALID_VALUE` | profile set, blacklist, job add, job applied-elsewhere, job import-applied, eval save, site event, run start (`--max`), wait, app list, app skip, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
 | `PROFILE_LOCKED` | profil yazan komutlar | Kilit alınamadı (başka yazma sürüyor); tekrar dene |
 | `LOCK_LOST` | profil yazan komutlar | Yazma sırasında kilit kaybedildi; dosya değişmedi, tekrar dene |
 | `INVALID_SKIP` | preflight | `--skip fields` verilemez |
 | `PREFLIGHT_FAILED` | preflight | Ön kontrol kırmızı; rapor da aynı JSON'da |
-| `INVALID_URL` | job add, job check, blocked add | URL http(s) değil |
-| `INVALID_SITE` | job add, site event, limits check, wait, app applying | Bilinmeyen site; geçerli anahtarlar `valid` alanında |
+| `INVALID_URL` | job add, job check, job applied-elsewhere, blocked add | URL http(s) değil; `applied-elsewhere`'de ilanı belirtmeyen adres (liste, arama) |
+| `INVALID_SITE` | job add, job applied-elsewhere, site event, limits check, wait, app applying | Bilinmeyen site; geçerli anahtarlar `valid` alanında |
 | `INVALID_ID` | eval save, site event, run end, app, blocked | `--job` / `--run` / `--app` / `--item` / `<run_id>` pozitif tam sayı değil |
-| `FILE_NOT_FOUND` | job add, eval save, cv, cover, app submitted, app dry-done | Verilen dosya yok veya okunamadı |
-| `FILE_TOO_LARGE` | job add, eval save, app submitted | Dosya 1 MiB'dan büyük |
-| `INVALID_JSON` | eval save, app submitted | `--extracted-file` JSON değil; `--answers-file` JSON nesne veya dizi değil |
+| `FILE_NOT_FOUND` | job add, job import-applied, eval save, cv, cover, app submitted, app dry-done | Verilen dosya yok veya okunamadı |
+| `FILE_TOO_LARGE` | job add, job import-applied, eval save, app submitted | Dosya 1 MiB'dan büyük |
+| `INVALID_JSON` | job import-applied, eval save, app submitted | `--file` JSON dizisi değil; `--extracted-file` JSON değil; `--answers-file` JSON nesne veya dizi değil |
 | `EXTRACTED_INVALID` | eval save | ExtractedJob şemasına uymuyor; `issues[{path, message}]` ile döner |
 | `INVALID_SCORE` | eval save | `--score` 0-100 arası tam sayı değil |
 | `JOB_NOT_FOUND` | eval save | Bu profilde böyle bir `job_id` yok |
@@ -94,7 +94,7 @@ pnpm -s jat <komut> [argümanlar]
 | `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın (LinkedIn'de `linkedin_easy_apply.delay_minutes`'ın) alt sınırı kadar geçmedi; `wait <profil> --site <site>` ile bekle (`remaining_seconds` geldikçe tekrarla), sonra aynı komutu tekrarla. `wait_seconds` 540'ı geçebilir, `wait --seconds` onu kabul etmez |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
-| `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
+| `USER_DECISION_REQUIRED` | blocked resolve, blocked add, app skip, job applied-elsewhere | Gönder'e basılmış (gönderim belirsiz, kod bekleniyor) veya ilan kuyruktan gelmiş; kararı yalnızca profil sahibi verir |
 | `NOT_APPLYING` | app submitted, blocked add | `app applying` çağrılmamış bir başvuru için `app submitted` veya `--submit-rejected` |
 | `ALREADY_SCORED`, `FINAL_STATUS`, … | durum değiştiren komutlar | Durum makinesi geçişi reddetti (`src/core/status.ts` `TRANSITION_ERROR_CODES`); `status` alanı mevcut durumu verir. Hiçbir şey yazılmaz |
 
@@ -236,6 +236,58 @@ pnpm -s jat job check enes --url "https://job-boards.greenhouse.io/acme/jobs/123
 pnpm -s jat job check enes --url "https://jobs.lever.co/beta/7"
 → {"duplicate":false,"blocked":false}
 ```
+
+### `job applied-elsewhere <profil> --site <site> --url <url> --company <şirket> --title <başlık> [--location <lokasyon>] [--applied-at <YYYY-AA-GG>]`
+
+**Sitenin kendisi** bir ilanı zaten başvurulmuş gösteriyorsa ("Applied", "Başvuruldu") kaydeder. Profil sahibi o ilana JAT'tan önce veya JAT'ın dışında kendisi başvurmuştur. Yalnızca sayfada yazan kaydedilir: profil sahibinin sohbette "başvurdum" demesi, mail veya tahmin yetmez (o, dashboard'daki "Kendim başvurdum" düğmesidir; `blocked resolve`'un sonundaki nota bak).
+
+İlan bilinmiyorsa eklenir; durum `başvuruldu (APPLIED_ELSEWHERE)` olur, dashboard'da "JAT'tan önce, kendin başvurmuşsun" yazar. O andan sonra:
+
+- İlan gönderilmiş sayılır: başka sitedeki ikizi `duplicate:true` / `DUPLICATE`, aynı başlığın başka veya bilinmeyen yerdeki ilanı `POSSIBLE_DUPLICATE` olur (kuyruk). Ekranda yer yazıyorsa `--location` ver, yoksa kesin tekrar da kuyruğa düşer.
+- Günlük limitlere, beklemeye, `today_total`'a, `run end`'in `counts`'una ve dashboard'daki toplamlara **sayılmaz**. Kaç tane kaydedildiği `run end` / `run status` cevabında `applied_elsewhere`'dedir.
+- Gelen mailleri eşleşir (aşağıda "Mail").
+
+Bu komut yalnızca başvuruyu **engeller**: `başvuruldu`dan gönderime giden bir yol ajana kapalıdır. Geçmişe `by=agent` ve nedeniyle, notlara hangi sitenin hangi adreste gösterdiğiyle yazılır.
+
+```
+pnpm -s jat job applied-elsewhere enes --site linkedin --url "https://www.linkedin.com/jobs/view/123/" --company "Acme" --title "Backend Developer" --location "İstanbul" --applied-at 2026-12-01
+→ {"recorded":true,"already":false,"job_id":12,"application_id":12,"application_status":"applied","previous_status":null,"applied_at":"2026-12-01"}
+
+# şirket kara listede veya şu anki işveren: kaydedilmez, zaten başvurulmaz
+→ {"recorded":false,"duplicate":false,"blocked":true,"code":"CURRENT_EMPLOYER","detail":"Şu Anki Şirket A.Ş."}
+
+# JAT bu ilanda çalışmış (çıkış 2)
+→ {"error":"…","code":"ALREADY_APPLIED","application_id":7,"status":"applied","status_reason":null}
+```
+
+- `--url` ilanın **kendi** adresidir. Liste veya arama sayfası `INVALID_URL`'dir.
+- `--applied-at`: sitede görünen tarih (yerel gün). Görünmüyorsa verme. Gelecekteki veya gerçek olmayan tarih `INVALID_VALUE`'dur.
+- `previous_status`: ilan biliniyorsa eski durumu. Yalnızca `bulundu`, `puanlandı`, `kuyrukta` ve `atlandı` satırlarında çalışır; kuyruktaki ilanın onayı ve açık kayıtları kapanır.
+- Tekrarı bir şey değiştirmez (`already:true`), yalnızca eksik tarihi tamamlar. "Kendim başvurdum" denmiş ilanda da `already:true` döner.
+- JAT'ın çalıştığı ilanda reddeder, hiçbir şey yazmaz; "Applied" yazısı JAT'ın kendi gönderiminden kalmış olabilir:
+
+| `code` | İlanın durumu |
+|---|---|
+| `ALREADY_APPLIED` | JAT göndermiş. Normaldir, devam et |
+| `ILLEGAL_TRANSITION` | Şu an gönderiliyor (`başvuruluyor`) |
+| `USER_DECISION_REQUIRED` | `takıldı`, `deneme` veya gönder'e daha önce basılmış. Kararı profil sahibi dashboard'da verir; sitede ne yazdığını ona söyle |
+| `FINAL_STATUS` | `şüpheli` |
+
+### `job import-applied <profil> --file <json>`
+
+Aynı kaydı bir liste için yapar (ör. sitenin "başvurduklarım" sayfası). Dosya en fazla 500 öğelik bir JSON dizisidir; alanlar yukarıdakilerle aynıdır, `location` ve `applied_at` isteğe bağlıdır.
+
+```
+# /tmp/jat-applied.json
+[{"site":"linkedin","url":"https://www.linkedin.com/jobs/view/123/","company":"Acme","title":"Backend Developer","location":"İstanbul","applied_at":"2026-12-01"},
+ {"site":"indeed","url":"https://tr.indeed.com/viewjob?jk=ab12","company":"Beta","title":"Java Developer"}]
+
+pnpm -s jat job import-applied enes --file /tmp/jat-applied.json
+→ {"total":2,"added":1,"known":1,"refused":0,"refused_items":[]}
+→ {"total":2,"added":1,"known":0,"refused":1,"refused_items":[{"item":2,"company":"Beta","title":"Java Developer","code":"USER_DECISION_REQUIRED","error":"…"}]}
+```
+
+`added`: yeni kaydedilen. `known`: zaten gönderilmiş sayılan (önceki kayıt, "Kendim başvurdum" veya JAT'ın kendi başvurusu; site onları da listeler). `refused`: kaydedilmeyen; sırası (`item`, 1'den) ve nedeni `refused_items`'ta (`INVALID_ITEM`: alan eksik veya yanlış; `CURRENT_EMPLOYER`, `COMPANY_BLACKLISTED`; üstteki kodlar). Hatalı öğe diğerlerini durdurmaz, aynı dosya yeniden verilebilir.
 
 ### `eval save <profil> --job <id> --extracted-file <json> --score <0-100> --reasons "<metin>"`
 
@@ -395,8 +447,10 @@ Bitirir ve sayıları saklar. `counts`: çalıştırma sırasında her duruma **
 
 ```
 pnpm -s jat run end 4 --reason limit --note "Günlük limit doldu"
-→ {"run_id":4,"profile":"enes","mode":"real","max":15,"started_at":"…","ended_at":"…","end_reason":"limit","note":"Günlük limit doldu","counts":{"applied":12,"applying":12,"blocked":1,"found":31,"queued":4,"scored":13,"skipped":14},"skip_reasons":{"SENIORITY_ABOVE_RANGE":6,"REMOTE_REGION_NO_AUTH":4,"DUPLICATE":3,"POSTING_CONTRADICTS":1},"already":false}
+→ {"run_id":4,"profile":"enes","mode":"real","max":15,"started_at":"…","ended_at":"…","end_reason":"limit","note":"Günlük limit doldu","counts":{"applied":12,"applying":12,"blocked":1,"found":31,"queued":4,"scored":13,"skipped":14},"skip_reasons":{"SENIORITY_ABOVE_RANGE":6,"REMOTE_REGION_NO_AUTH":4,"DUPLICATE":3,"POSTING_CONTRADICTS":1},"applied_elsewhere":2,"already":false}
 ```
+
+`applied_elsewhere`: çalıştırma sırasında sitede zaten başvurulmuş görünüp `job applied-elsewhere` ile kaydedilenler. `counts.applied`'a dahil değildir.
 
 `skip_reasons`: çalıştırma sırasında atlanan (`counts.skipped`) ilanların nedenleri, çoktan aza. Kuralların elediği ilanda değerlendirmenin kodları (`src/core/rules/codes.ts`), sonradan atlananda durum nedeni (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSTING_CONTRADICTS`; `src/core/status-values.ts`). Birden çok filtreye takılan ilan her kodda bir kez sayılır, bu yüzden toplam `counts.skipped`'ten büyük olabilir. `job check` / `job add`'de elenip hiç kaydedilmeyen ilanlar burada yoktur.
 
@@ -605,7 +659,7 @@ pnpm -s jat blocked resolve enes --item 3 --to retry --answer "No"
 → {"error":"…","code":"USER_DECISION_REQUIRED","application_id":12,"status":"blocked","status_reason":"UNCERTAIN_SUBMIT"}
 ```
 
-**Profil sahibi kendisi başvurduysa** CLI'da karşılığı yoktur (`--to applied` yok). Takılı veya kuyruktaki her ilanda dashboard'daki "Kendim başvurdum" düğmesi durumu `başvuruldu (APPLIED_BY_OWNER)` yapar ve açık kayıtları kapatır. O andan sonra ilan gönderilmiş sayılır: ikizi `DUPLICATE` / `POSSIBLE_DUPLICATE` olur, alındı ve red mailleri eşleşir. `submitted_at` boş kalır ve günlük limitlere sayılmaz.
+**Profil sahibi kendisi başvurduysa** CLI'da karşılığı yoktur (`--to applied` yok). Takılı veya kuyruktaki her ilanda dashboard'daki "Kendim başvurdum" düğmesi durumu `başvuruldu (APPLIED_BY_OWNER)` yapar ve açık kayıtları kapatır. O andan sonra ilan gönderilmiş sayılır: ikizi `DUPLICATE` / `POSSIBLE_DUPLICATE` olur, alındı ve red mailleri eşleşir. `submitted_at` boş kalır ve günlük limitlere sayılmaz. İlanı **sitenin kendisi** başvurulmuş gösteriyorsa ajan bunu `job applied-elsewhere` ile kaydedebilir; takılı ilanlarda o da reddeder, düğme gerekir.
 
 ### `queue list <profil> [--approved]`
 
@@ -664,7 +718,11 @@ pnpm -s jat mail test enes
 
 Kaçabilecekler: kendi adıyla Gmail'den yazan işe alımcı, şirketi konuda söylemeyen test daveti, adı alan adından çok farklı olan ve konuda kendini söylemeyen şirket. Profil sahibi böyle bir cevabı kutusunda görürse başvurunun durumunu dashboard'dan elle günceller.
 
-Sonradan kaydedilen başvuru (ör. "Kendim başvurdum") için o başvurudan beri gelen mailler bir kez daha taranır; profil sahibinin işaretlediği başvuruda 14 gün öncesine de bakılır. Hiçbir tarama 60 günden geriye gitmez. Aynı mail iki kez kaydedilmez. Metin düz yazıya çevrilir, alıntılar kırpılır, en fazla 4000 karakter saklanır. `--since` o günden beri gelenleri de yeniden tarar; süzgeç yine geçerlidir. Eski sürümün kaydettiği ilgisiz ve bağlanmamış mailler ilk senkronda silinir (`removed`). Başarılı senkrondan sonra 30 gündür hareketsiz başvurular `sessiz` olur (RULES §11). Çıkış 2 ise **çalıştırma başlamaz** (RULES §8).
+Sonradan kaydedilen başvuru (ör. "Kendim başvurdum") için o başvurudan beri gelen mailler bir kez daha taranır; profil sahibinin işaretlediği başvuruda 14 gün öncesine de bakılır. Hiçbir tarama 60 günden geriye gitmez (yalnızca `--since` ile).
+
+**JAT'tan önceki başvurular** (`job applied-elsewhere`, `job import-applied`) aynı süzgece girer: kaydedilen her başvuru, o şirketin başvurularla ilgili maillerini **sitede görünen başvuru tarihinden** itibaren ilgili yapar; tarih yoksa yalnızca **kayıt anından** sonrakileri. Yani 20 başvurulu bir liste eklemek, sonraki senkronda o 20 şirketten son 60 günde gelmiş alındı, red ve mülakat maillerinin de alınması demektir. Yukarıdaki tablo değişmez: müşteri mailleri, bültenler ve ilan alarmları yine alınmaz. Kara listedeki şirketler ve şu anki işveren hiç kaydedilmediği için onların mailleri ilgili olmaz.
+
+ Aynı mail iki kez kaydedilmez. Metin düz yazıya çevrilir, alıntılar kırpılır, en fazla 4000 karakter saklanır. `--since` o günden beri gelenleri de yeniden tarar; süzgeç yine geçerlidir. Eski sürümün kaydettiği ilgisiz ve bağlanmamış mailler ilk senkronda silinir (`removed`). Başarılı senkrondan sonra 30 gündür hareketsiz başvurular `sessiz` olur (RULES §11). Çıkış 2 ise **çalıştırma başlamaz** (RULES §8).
 
 ```
 pnpm -s jat mail sync enes

@@ -1,10 +1,11 @@
 import type { SQLInputValue } from "node:sqlite";
 import { REASON_CODE_LABELS, type ReasonCode } from "@/core/rules/codes";
-import { localDayRange } from "@/core/time";
+import { localDay } from "@/core/time";
 import { canMarkAppliedByOwner, userTargets } from "@/core/status";
 import {
   ACTOR_LABELS,
   APPLICATION_STATUS_LABELS,
+  APPLIED_ELSEWHERE,
   DECISION_LABELS,
   STATUS_REASON_LABELS,
   isApplicationStatus,
@@ -16,6 +17,7 @@ import { isUncertainSubmit } from "@/io/applications/transitions";
 import { DASHBOARD_TIME_ZONE } from "@/io/dashboard/overview";
 import { existingFiles, type ApplicationFileName } from "@/io/dashboard/files";
 import {
+  APPLIED_ELSEWHERE_SQL,
   getApplication,
   getJob,
   latestEvaluation,
@@ -52,8 +54,10 @@ export interface ApplicationListRow {
   status: ApplicationStatus;
   statusLabel: string;
   statusReason: string | null;
+  /** The owner applied before JAT (show APPLIED_ELSEWHERE_LABEL); stays true when a mail moved the row on. */
+  appliedElsewhere: boolean;
   score: number | null;
-  /** submitted_at when the application was sent, else when it was created. */
+  /** When the application was sent (by JAT, or by the owner if the site says so), else when it was created. */
   date: string;
 }
 
@@ -67,22 +71,8 @@ export interface ApplicationList {
   sites: string[];
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Start of the local day `date` (YYYY-MM-DD) as a UTC instant, or null when it is not a real date. */
-function dayStart(date: string, timeZone: string): Date | null {
-  if (!DATE_RE.test(date)) return null;
-  const noon = new Date(`${date}T12:00:00.000Z`);
-  if (Number.isNaN(noon.getTime()) || noon.toISOString().slice(0, 10) !== date) return null;
-  return localDayRange(noon, timeZone).start;
-}
-
-function dayEnd(date: string, timeZone: string): Date | null {
-  if (!DATE_RE.test(date)) return null;
-  const noon = new Date(`${date}T12:00:00.000Z`);
-  if (Number.isNaN(noon.getTime()) || noon.toISOString().slice(0, 10) !== date) return null;
-  return localDayRange(noon, timeZone).end;
-}
+/** When it was sent, by JAT or (as far as the site says) by the owner; else when it was found. */
+const DATE_SQL = "COALESCE(a.submitted_at, a.applied_elsewhere_at, a.created_at)";
 
 function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -108,14 +98,14 @@ export function listApplications(
     where.push("COALESCE(a.apply_site, j.source_site) = :site");
     params.site = site;
   }
-  const from = filters.from ? dayStart(filters.from, timeZone) : null;
+  const from = filters.from ? localDay(filters.from, timeZone)?.start : null;
   if (from) {
-    where.push("COALESCE(a.submitted_at, a.created_at) >= :from");
+    where.push(`${DATE_SQL} >= :from`);
     params.from = from.toISOString();
   }
-  const to = filters.to ? dayEnd(filters.to, timeZone) : null;
+  const to = filters.to ? localDay(filters.to, timeZone)?.end : null;
   if (to) {
-    where.push("COALESCE(a.submitted_at, a.created_at) < :to");
+    where.push(`${DATE_SQL} < :to`);
     params.to = to.toISOString();
   }
   const q = filters.q?.trim();
@@ -135,7 +125,7 @@ export function listApplications(
 
   const rows = db
     .prepare(
-      `SELECT a.id, a.status, a.status_reason, COALESCE(a.submitted_at, a.created_at) AS date,
+      `SELECT a.id, a.status, a.status_reason, ${DATE_SQL} AS date, ${APPLIED_ELSEWHERE_SQL} AS elsewhere,
               COALESCE(a.apply_site, j.source_site) AS site, j.company, j.title,
               (SELECT e.score FROM evaluations e WHERE e.job_id = a.job_id AND e.profile = a.profile
                  ORDER BY e.id DESC LIMIT 1) AS score
@@ -153,6 +143,7 @@ export function listApplications(
         status,
         statusLabel: APPLICATION_STATUS_LABELS[status],
         statusReason: strOrNull(r, "status_reason"),
+        appliedElsewhere: num(r, "elsewhere") === 1,
         score: numOrNull(r, "score"),
         date: str(r, "date"),
       };
@@ -210,7 +201,11 @@ export interface ApplicationDetail {
   uncertainSubmit: boolean;
   /** Offer "Kendim başvurdum" (markAppliedByOwner). */
   canMarkApplied: boolean;
+  /** The owner applied before JAT; `application.appliedElsewhereAt` is when, if the site says. */
+  appliedElsewhere: boolean;
 }
+
+export const APPLIED_ELSEWHERE_LABEL = STATUS_REASON_LABELS[APPLIED_ELSEWHERE];
 
 export function reasonLabel(reason: string | null): string | null {
   if (!reason) return null;
@@ -268,6 +263,7 @@ export function loadApplicationDetail(db: Db, profile: string, id: number): Appl
     targets: targets.map((status) => ({ status, label: APPLICATION_STATUS_LABELS[status] })),
     uncertainSubmit: isUncertainSubmit(db, application),
     canMarkApplied,
+    appliedElsewhere: history.some((h) => h.reason === APPLIED_ELSEWHERE),
   };
 }
 

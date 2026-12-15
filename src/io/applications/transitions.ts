@@ -9,7 +9,7 @@ import {
   type TransitionResult,
   wasQueued,
 } from "@/core/status";
-import { type Mode, STOP_REASON_BLOCKED_TYPE, UNCERTAIN_SUBMIT } from "@/core/status-values";
+import { isSentOutsideJat, type Mode, STOP_REASON_BLOCKED_TYPE, UNCERTAIN_SUBMIT } from "@/core/status-values";
 import {
   type Application,
   applicationsByStatus,
@@ -63,6 +63,8 @@ export function checkTransition(
     queueApprovedBy: app.queueApprovedBy,
     statusReason: app.statusReason,
     submitAttempt: submitAttemptOf(history),
+    pressedBefore: history.some((e) => e.toStatus === "applying"),
+    sentOutsideJat: history.some((e) => isSentOutsideJat(e.reason)),
     queuedBefore: wasQueued(history),
     mode: ctx.mode,
   });

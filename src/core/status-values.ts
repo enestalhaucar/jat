@@ -213,6 +213,18 @@ export type RecheckReason = (typeof RECHECK_REASONS)[number];
 export const APPLIED_BY_OWNER = "APPLIED_BY_OWNER" as const;
 
 /**
+ * The site itself shows the job as already applied to ("Applied", "Başvuruldu") and JAT did not send
+ * it: the owner did, usually before JAT. The agent records what the site displays (`job
+ * applied-elsewhere`), so it is a reason of its own, told apart from what the owner said.
+ */
+export const APPLIED_ELSEWHERE = "APPLIED_ELSEWHERE" as const;
+
+/** Reasons of an application that was sent without JAT. */
+export function isSentOutsideJat(reason: string | null | undefined): boolean {
+  return reason === APPLIED_BY_OWNER || reason === APPLIED_ELSEWHERE;
+}
+
+/**
  * Every value src/core/status.ts writes to `applications.status_reason`. The dashboard shows
  * STATUS_REASON_LABELS; the column itself is free TEXT, so this list is the contract.
  */
@@ -226,6 +238,7 @@ export const STATUS_REASONS = [
   "SCORE_SKIP",
   "USER_SKIPPED",
   APPLIED_BY_OWNER,
+  APPLIED_ELSEWHERE,
   "NO_RESPONSE_30_DAYS",
 ] as const;
 export type StatusReason = (typeof STATUS_REASONS)[number];
@@ -255,6 +268,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   SCORE_SKIP: "kriterlere veya puana uymadı",
   USER_SKIPPED: "profil sahibi atladı",
   APPLIED_BY_OWNER: "profil sahibi kendisi başvurdu",
+  APPLIED_ELSEWHERE: "JAT'tan önce, kendin başvurmuşsun",
   NO_RESPONSE_30_DAYS: "30 gündür yanıt yok",
 };
 

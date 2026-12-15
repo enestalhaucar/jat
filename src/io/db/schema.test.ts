@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDb } from "@/io/db/client";
 import { currentVersion, loadMigrations, migrate } from "@/io/db/migrate";
 import {
+  getApplication,
   insertApplication,
   insertEmail,
   insertEvaluation,
@@ -85,7 +86,7 @@ describe("0002_core migration", () => {
       "site_events",
       "status_events",
     ]);
-    expect(currentVersion(t.db)).toBe(4);
+    expect(currentVersion(t.db)).toBe(5);
     expect(migrate(t.db).applied).toEqual([]);
 
     // A second connection to the same file migrates nothing and keeps the data.
@@ -97,7 +98,7 @@ describe("0002_core migration", () => {
   });
 
   it("is followed by the later bundled migrations", () => {
-    expect(loadMigrations().map((m) => m.name)).toEqual(["init", "core", "site_reopened", "submit_safety"]);
+    expect(loadMigrations().map((m) => m.name)).toEqual(["init", "core", "site_reopened", "submit_safety", "applied_elsewhere"]);
   });
 });
 
@@ -316,9 +317,34 @@ describe("0004_submit_safety migration", () => {
     db.prepare(
       `INSERT INTO status_events (application_id, profile, to_status, "by", created_at) VALUES (1, ?, 'applying', 'agent', '2026-12-14T09:00:00.000Z')`,
     ).run(P);
-    expect(migrate(db).applied).toEqual([4]);
+    expect(migrate(db, loadMigrations().filter((m) => m.version <= 4)).applied).toEqual([4]);
     expect(listStatusEvents(db, P, 1)).toMatchObject([{ toStatus: "applying", submitRejected: false }]);
     expect(db.prepare("SELECT cv_pdf_hash FROM applications").get()).toEqual({ cv_pdf_hash: null });
+    db.close();
+  });
+});
+
+describe("0005_applied_elsewhere migration", () => {
+  it("adds an empty column to a database in use, also while another connection has it open", () => {
+    const file = path.join(path.dirname(t.file), "v4.db");
+    const db = openDb(file);
+    migrate(db, loadMigrations().filter((m) => m.version <= 4));
+    const j = insertJob(db, job());
+    db.prepare(
+      `INSERT INTO applications (id, job_id, profile, status, submitted_at, created_at, updated_at)
+       VALUES (1, ?, ?, 'applied', '2026-12-14T09:05:00.000Z', '2026-12-14T09:00:00.000Z', '2026-12-14T09:05:00.000Z')`,
+    ).run(j.id, P);
+    const panel = openDb(file);
+    const read = panel.prepare("SELECT * FROM applications WHERE id = 1");
+    const before = read.get();
+
+    expect(migrate(db).applied).toEqual([5]);
+    expect(read.get()).toEqual({ ...before, applied_elsewhere_at: null });
+    // The build that does not know the column goes on writing.
+    panel.prepare("UPDATE applications SET status = 'seen' WHERE id = 1").run();
+    expect(getApplication(db, P, 1)).toMatchObject({ status: "seen", appliedElsewhereAt: null });
+    expectThrow(() => db.prepare("UPDATE applications SET applied_elsewhere_at = '2026-12-01'").run(), isCheckViolation);
+    panel.close();
     db.close();
   });
 });

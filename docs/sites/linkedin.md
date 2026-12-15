@@ -16,7 +16,7 @@ LinkedIn otomasyonu yasaklıyor; hesap kısıtlanabilir veya kapatılabilir. Bu 
 | `SITE_SEARCH_ONLY` | `EASY_APPLY_OFF`, `CV_NOT_AS_IS` | `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply kapalı: elle başvur'` (`CV_NOT_AS_IS` ise `'LinkedIn Easy Apply uyarlanmış CV ile çalışmaz: elle başvur'`). Özette ilan adresiyle "elle başvurabileceklerin" altında yaz |
 | `LINKEDIN_CV_UNCONFIRMED` | `CV_NEVER_CONFIRMED`, `CV_CHANGED` | Formu açma, **kayıt yapma**: ilan `scored` kalır, sonraki çalıştırmada gelir. Bu çalıştırmada LinkedIn'de başvurma. Profil sahibine bir kez söyle: "Ayarlar > CV kartındaki LinkedIn adımını yap: CV'ni indir, LinkedIn'e yükle, 'LinkedIn'e yükledim' düğmesine bas" (http://127.0.0.1:4317/settings#linkedin-cv). O düğmenin komutu yoktur |
 
-Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya başvurunun sayfası) **"Kendim başvurdum"** düğmesine basar. Basmazsa aynı ilan şirketin kendi sitesinde bulunduğunda JAT ikinci kez başvurabilir ve gelen mailler eşleşmez. Bu düğmenin komutu yoktur: "başvurdum" derse dashboard'a yönlendir, `--to retry` ile çözme.
+Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya başvurunun sayfası) **"Kendim başvurdum"** düğmesine basar. Basmazsa aynı ilan şirketin kendi sitesinde bulunduğunda JAT ikinci kez başvurabilir ve gelen mailler eşleşmez. Bu düğmenin komutu yoktur: "başvurdum" derse dashboard'a yönlendir, `--to retry` ile çözme. İlanda "Applied" yazısını **sen görürsen** durum farklıdır: "Arama" tablosundaki "Zaten başvurulmuş" satırı.
 
 ## "Easy Apply" ile başvuru
 
@@ -115,10 +115,24 @@ https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r6
 | İlan kimliği | Adresteki `currentJobId` |
 | İlan adresi (kaydedilecek) | `https://www.linkedin.com/jobs/view/<kimlik>/` |
 | Kolay başvuru | Kartta "Easy Apply" |
-| **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Applied". Profil sahibi bunu elle yapmıştır: başvurma, kaydetme, özette "zaten başvurmuşsun" altında yaz |
+| **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Applied" (görüldü, 2026-12-15; Türkçe arayüzde "Başvuruldu" beklenir, doğrulanmadı). Başvurma. İlan sayfasını açmadan, karttaki bilgilerle `job applied-elsewhere` çağır (`search.md` §3) ve sonraki ilana geç |
 | Çalışma şekli | Yerin yanındaki parantez: "(Remote)", "(Hybrid)", "(On-site)" |
 
 İlan metnini okumak için `/jobs/view/<kimlik>/` sayfasını aç, "… more"u genişlet.
+
+## Daha önce başvurulanlar listesi (doğrulanmadı)
+
+`/jat-setup` §7 buraya bakar. Henüz kimse görmedi: aşağıdakiler beklentidir, **adresi tahmin edip yazma**, menüden git.
+
+| Yer | Beklenen |
+|---|---|
+| Menü | "Jobs" sayfasında "My jobs" (veya "Job tracker"), içinde "Applied" sekmesi |
+| Satır | Pozisyon, şirket, yer, "Applied … ago" gibi bir süre, ilana bağlantı |
+
+- Yalnızca profil sahibi isterse, yalnızca listeyi oku. **İlan, şirket ve profil sayfası açma.** En fazla 3 liste sayfası, sayfalar arasında 5-10 saniye. Bu sayfalar o günün LinkedIn aramasından düşer: aynı gün başka arama yapma.
+- İlanın adresini bağlantıdaki kimlikle kur: `https://www.linkedin.com/jobs/view/<kimlik>/`. Kimlik görünmüyorsa o satırı atla, sayısını söyle.
+- "Uyarı görürsen" bölümü burada da geçerlidir: dur, kalanını okuma.
+- **İlk gören çalıştırma kaydeder:** gerçek adres, sekmenin adı, satırda ne yazdığı, tarihin biçimi. Özette "LinkedIn el kitabına eklenecek" başlığıyla, tarihle yaz; profil sahibi isterse bu bölümü düzelt ve "doğrulanmadı"yı kaldır.
 
 ## Başvuru düğmesi (`/jobs/view/<kimlik>/`)
 

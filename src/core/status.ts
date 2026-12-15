@@ -18,6 +18,7 @@
  *   scored(auto) / dry(auto) ─agent_skip→ skipped                          (the page contradicts the extraction)
  *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
  *   blocked / queued ─applied_by_owner→ applied                            (the owner applied by hand)
+ *   found / scored / queued / skipped ─applied_elsewhere→ applied          (the site shows it as applied to)
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
  *   any non-terminal ─mark_suspicious→ suspicious
  *
@@ -38,7 +39,8 @@
  * system event leaves them; only the owner's dashboard corrections (`user_set`, and `mark_suspicious`
  * by the user) can. Mail arriving for them is a no-op with a note.
  *  - skipped: the rules engine or the owner decided not to apply; reviving it automatically would
- *    loop against the same rules. The owner can move it back to queued.
+ *    loop against the same rules. The owner can move it back to queued. One event of the agent does
+ *    leave it, `applied_elsewhere`: it revives nothing, it makes the job count as sent.
  *  - suspicious: RULES §10 — never applied to; only the owner can clear it.
  *  - rejected: the outcome; the job is blacklisted (§5). Later mails are noise or misfiled.
  *  - offer: the end of the pipeline; what happens next is the owner's call, not a mail parser's.
@@ -47,6 +49,7 @@
 import {
   APPLICATION_STATUSES,
   APPLIED_BY_OWNER,
+  APPLIED_ELSEWHERE,
   isOwnerOnlyReason,
   UNCERTAIN_SUBMIT,
   type Actor,
@@ -155,6 +158,11 @@ export type TransitionEvent =
     }
   /** The owner applied on the site themselves to a job the agent could not or may not send. */
   | { actor: "user"; kind: "applied_by_owner" }
+  /**
+   * The site displays the job as already applied to, and JAT never worked on its form. It only ever
+   * takes work away: from `applied` no event of the agent leads back to a submit.
+   */
+  | { actor: "agent"; kind: "applied_elsewhere" }
   /** A manual change on the dashboard. */
   | { actor: "user"; kind: "user_set"; status: ApplicationStatus }
   /** A classified mail matched to this application (RULES §12.3). */
@@ -177,6 +185,7 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
   submit_interrupted: ["system"],
   resolve_block: ["agent", "user"],
   applied_by_owner: ["user"],
+  applied_elsewhere: ["agent"],
   user_set: ["user"],
   mail: ["mail"],
   sweep_silent: ["system"],
@@ -239,6 +248,10 @@ export interface TransitionContext {
   statusReason?: string | null;
   /** Whether a submit was pressed before (submitAttemptOf). Missing means never. */
   submitAttempt?: SubmitAttempt;
+  /** Whether JAT ever pressed submit, a visibly refused press included. Missing means never. */
+  pressedBefore?: boolean;
+  /** Whether it is recorded that the application was sent without JAT (isSentOutsideJat). Missing means no. */
+  sentOutsideJat?: boolean;
   /** Whether the row was ever in `queued` (wasQueued). Missing means never. */
   queuedBefore?: boolean;
   /** Last movement of the application (last status change or matched mail). For `sweep_silent`. */
@@ -606,6 +619,18 @@ export function transition(
       if (canMarkAppliedByOwner(current)) return move("applied", APPLIED_BY_OWNER);
       if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
       return fail("ILLEGAL_TRANSITION"); // applying: the agent is pressing submit right now
+    }
+
+    case "applied_elsewhere": {
+      if (OUTCOMES.includes(current)) return ctx.sentOutsideJat ? noop() : fail("ALREADY_APPLIED");
+      if (current === "applying") return fail("ILLEGAL_TRANSITION");
+      // "Applied" may be what JAT's own click left there: that is the owner's or a mail's to settle.
+      if (ctx.submitAttempt || ctx.pressedBefore) return fail("USER_DECISION_REQUIRED");
+      if (current === "found" || current === "scored" || current === "queued" || current === "skipped") {
+        return move("applied", APPLIED_ELSEWHERE);
+      }
+      // blocked, dry: JAT filled this form, the owner says who sent it. suspicious: only the owner clears it.
+      return fail(current === "suspicious" ? "FINAL_STATUS" : "USER_DECISION_REQUIRED");
     }
 
     case "user_set": {
