@@ -16,6 +16,7 @@ export function makeProfile(o: ProfileOverrides = {}): Profile {
   const base: Profile = {
     name: "Test Kişi",
     email: "test.jobs@example.com",
+    email_aliases: [],
     phone: "+90 555 000 00 00",
     city: "İstanbul",
     linkedin: null,

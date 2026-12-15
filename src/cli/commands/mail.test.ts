@@ -19,7 +19,8 @@ import { type TempProfiles, useTempProfiles } from "@/io/profile/testing";
  */
 
 const P = "example";
-const SLOW = 30_000;
+/** Ten CLI starts in one test; parallel arms can make each of them take seconds. */
+const SLOW = 120_000;
 
 // --- certificate ---------------------------------------------------------------------------------
 let certDir: string;
@@ -46,8 +47,11 @@ interface WireMail {
   subject: string;
   type: "plain" | "html";
   body: string;
+  /** IMAP address list; default: the company. */
+  from?: string;
 }
 const MAILS: WireMail[] = [
+  { uid: 10, subject: "Aksam yemegi", type: "plain", body: "private\r\n", from: '(("Zeynep" NIL "zeynep" "gmail.com"))' },
   { uid: 11, subject: "=?UTF-8?Q?Ba=C5=9Fvurunuz?=", type: "plain", body: PLAIN },
   { uid: 12, subject: "Acme: update", type: "html", body: HTML },
 ];
@@ -57,7 +61,7 @@ const encodingOf = (m: WireMail) => (m.type === "plain" ? "quoted-printable" : "
 function fetchLine(m: WireMail, seq: number, items: string): string {
   const out = [`UID ${m.uid}`];
   if (/ENVELOPE/i.test(items)) {
-    const addr = '(("Acme HR" NIL "no-reply" "acme.test"))';
+    const addr = m.from ?? '(("Acme HR" NIL "no-reply" "acme.test"))';
     out.push(`ENVELOPE ("Thu, 10 Dec 2026 09:00:00 +0000" "${m.subject}" ${addr} ${addr} ${addr} NIL NIL NIL NIL "<w${m.uid}@acme.test>")`);
   }
   if (/BODYSTRUCTURE/i.test(items)) {
@@ -213,7 +217,7 @@ describe("jat mail with a server", () => {
 
     expect(await jat("mail", "test", P)).toEqual({ status: 0, json: { ok: true } });
     expect(getMailSync(t.db, P)?.lastTestOkAt).not.toBeNull();
-    expect(await jat("mail", "sync", P)).toEqual({ status: 0, json: { new: 2, last_synced_at: expect.any(String) } });
+    expect(await jat("mail", "sync", P)).toEqual({ status: 0, json: { new: 2, ignored: 1, last_synced_at: expect.any(String) } });
     expect(await jat("mail", "sync", P)).toMatchObject({ status: 0, json: { new: 0 } });
 
     // the wire: only reading commands, the folder opened with EXAMINE, bodies peeked
@@ -222,6 +226,11 @@ describe("jat mail with a server", () => {
     expect([...names].filter((n) => !reading.includes(n!))).toEqual([]);
     expect(names).toContain("EXAMINE");
     const fetches = srv.commands.filter((c) => c.startsWith("UID FETCH"));
+    // the private mail: its envelope was read, its structure and body were not
+    const uidsOf = (c: string) => c.split(" ")[2]!.split(",");
+    const covers10 = fetches.filter((c) => uidsOf(c).some((r) => r === "10" || /^\d+:/.test(r) && Number(r.split(":")[0]) <= 10));
+    expect(covers10).toHaveLength(1);
+    expect(covers10[0]).not.toMatch(/BODY/i);
     expect(fetches.some((c) => c.includes("BODY.PEEK["))).toBe(true);
     expect(fetches.filter((c) => /BODY\[|RFC822(?!\.SIZE)/i.test(c))).toEqual([]);
 

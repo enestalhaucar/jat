@@ -24,6 +24,7 @@ const BLANKS: Partial<Record<ProfileFileKind, readonly (readonly [path: string, 
   profile: [
     ["name", ""],
     ["email", ""],
+    ["email_aliases", []],
     ["phone", ""],
     ["city", ""],
     ["linkedin", ""],

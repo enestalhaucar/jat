@@ -39,6 +39,14 @@ describe("Profile schema", () => {
     expect(Profile.safeParse(raw).success).toBe(true);
   });
 
+  it("email_aliases: optional, addresses only", () => {
+    const raw = clone(example("profile.yaml"));
+    delete raw.email_aliases;
+    expect(Profile.parse(raw).email_aliases).toEqual([]);
+    raw.email_aliases = ["other@example.test", "not an address"];
+    expect(formatIssues(Profile.safeParse(raw).error!)).toEqual([{ path: "email_aliases.1", message: "Expected an e-mail address" }]);
+  });
+
   it("gives a path-precise error for a wrong type", () => {
     const raw = clone(example("profile.yaml")) as { salary: { USD: { net: unknown } } };
     raw.salary.USD.net = "çok";

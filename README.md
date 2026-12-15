@@ -36,7 +36,7 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
 - **Google Chrome** ve **Claude in Chrome** eklentisi. Başvurular Chrome'da yapılır, çünkü CV dosyasını forma yükleyebilen tarayıcı bu (yerleşik tarayıcı yükleyemiyor, bkz. [docs/sites/_capabilities.md](docs/sites/_capabilities.md)).
 - **Node 22.13 veya üstü** (macOS'ta `brew install node`) ve **pnpm** (`npm install -g pnpm@10`).
 - **tectonic** (LaTeX derleyicisi): macOS'ta `brew install tectonic`. Diğer sistemler için: https://tectonic-typesetting.github.io/en-US/install.html
-- **Başvuru e-postası**: kendi adresin olabilir, ayrı kutu açmana gerek yok; yalnızca başvurularla ilgili mailler okunur. Gmail'de 2 adımlı doğrulama açık olmalı. İşverenin verdiği adresi kullanma.
+- **Başvuru e-postası**: kendi adresin olabilir, ayrı kutu açmana gerek yok; yalnızca başvurularla ilgili mailler okunur (başvurduğun şirketlerden ve onların başvuru sistemlerinden gelenler). Gmail'de 2 adımlı doğrulama açık olmalı. İşverenin verdiği adresi kullanma.
 - **CV**: İngilizce ve tek sayfa. LaTeX dosyan varsa onu, yoksa PDF'ini ver. Daha uzunsa `/jat-setup` neyin çıkarılabileceğini önerir, sen seçersin. CV ve ön yazılar ilan hangi dilde olursa olsun İngilizcedir.
 
 ## Kurulum, adım adım
@@ -76,7 +76,7 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
    - ihbar süresi, askerlik durumu, vize desteği ihtiyacı, işe başlama tarihi
    - KVKK/GDPR onayı: formlardaki zorunlu kişisel veri onayı senin adına işaretlensin mi (Hayır dersen o formlar takılır)
    - kara liste (şirketler, kelimeler) ve açılacak siteler, puan eşikleri, günlük limit
-8. **Başvuru e-postası:** Ayarlar'daki **"Başvuru e-postası"** kartına adresini ve Gmail **uygulama şifresini** gir (normal şifren değil; https://myaccount.google.com/apppasswords adresinde "JAT" adıyla oluşturulur). Şifre repo klasörünün dışında, yalnızca bu bilgisayarda saklanır; Claude görmez, sohbete yazma. Bağlantıyı denemek için:
+8. **Başvuru e-postası:** Ayarlar'daki **"Başvuru e-postası"** kartına adresini ve Gmail **uygulama şifresini** gir (normal şifren değil; https://myaccount.google.com/apppasswords adresinde "JAT" adıyla oluşturulur). Şifre repo klasörünün dışında (`~/.config/jat/<isim>.env`), yalnızca bu bilgisayarda saklanır; Claude görmez, sohbete yazma. Bağlantıyı denemek için:
    ```bash
    pnpm -s jat mail test <isim>
    ```

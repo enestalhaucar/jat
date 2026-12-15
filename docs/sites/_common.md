@@ -47,8 +47,20 @@ Gönder düğmesi başvuruyu bitirir, geri dönüşü yoktur. Her sitenin gönde
 | Giriş formu | Profil sahibi giriş yapar, siteyi bu çalıştırmada bırak |
 | "Enter the code we sent" | Profil sahibine söyle, kodu o girer (`apply.md`) |
 
+## E-posta adresi
+
+Elle doldurulan alana her zaman `profile.email` yazılır. Bazı siteler (Indeed) kendi hesabının adresini kullanır ve değiştirtmez. Büyük/küçük harf farkı önemsizdir.
+
+| Formdaki adres | Ne |
+|---|---|
+| `profile.email` | Devam |
+| `email_aliases` listesinden biri | Devam. Özette yaz: "<şirket>: başvuru <adres> ile yapıldı, cevaplar o adrese gider. Yönlendirme açık değilse JAT görmez, durumu elle güncelle" |
+| Başka bir adres | Gönderme: `OTHER_STOP`, metne adresi ve siteyi yaz |
+
+İki değer `app prepare` cevabında (`email`, `email_aliases`) ve `profile show`'da vardır. Listeye kendin adres ekleme, profil sahibi ekler.
+
 ## Kontrol listesi: gönder'e basmadan önce
 
-- E-posta `profile.email` ile aynı mı? Değilse gönderme (bazı siteler kendi hesabındaki adresi kullanır).
+- E-posta "E-posta adresi" kuralına uyuyor mu?
 - CV alanında bu ilan için hazırlanan dosya mı seçili?
 - Zorunlu alanların hepsi dolu mu, cevapları sen mi verdin, yoksa site mi doldurdu? Otomatik doldurulanları da oku.

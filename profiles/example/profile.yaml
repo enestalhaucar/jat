@@ -3,7 +3,8 @@
 # Zorunlu alanlar (RULES.md §2.1) doldurulmadan /jat-run çalışmaz.
 
 name: "Ad Soyad"
-email: "adsoyad.jobs@gmail.com"   # ZORUNLU: sadece iş için açılmış e-posta (RULES §12)
+email: "adsoyad.jobs@gmail.com"   # ZORUNLU: başvuru e-postası, kişisel adresin olabilir (RULES §12). Dashboard > Ayarlar'dan girilir
+email_aliases: []                 # iş sitelerindeki hesaplarında kullandığın diğer adreslerin, ör. Indeed
 phone: "+90 5xx xxx xx xx"
 city: "İstanbul"
 linkedin: "https://www.linkedin.com/in/ornek"

@@ -37,13 +37,58 @@ export function isSubmitUnsettled(app: MailTarget): boolean {
   return app.status === "blocked" && app.statusReason !== null && SUBMIT_PENDING_REASONS.includes(app.statusReason);
 }
 
+/** An answer may still come: submitted and not finished, or the outcome of the submit is unknown. */
+export function awaitsAnswer(app: MailTarget): boolean {
+  return AWAITS_ANSWER.includes(app.status) || isSubmitUnsettled(app);
+}
+
 /**
  * Applications a mail may belong to: everything that was submitted or may have been. Finished ones
  * (rejected, offer, skipped) that were submitted stay in, so a late mail about them is not taken
  * for another application of the same company; the status machine keeps their status.
  */
 export function acceptsMail(app: MailTarget): boolean {
-  return app.submitAttempted || AWAITS_ANSWER.includes(app.status) || isSubmitUnsettled(app);
+  return app.submitAttempted || awaitsAnswer(app);
+}
+
+/** Recruiting systems, by the key docs/sites and core/rules/job-url use for them where there is one. */
+export const ATS_SENDER_DOMAINS: Readonly<Record<string, readonly string[]>> = {
+  greenhouse: ["greenhouse.io", "greenhouse-mail.io"],
+  lever: ["lever.co"],
+  workday: ["myworkday.com", "myworkdayjobs.com", "myworkdaysite.com", "workday.com"],
+  ashby: ["ashbyhq.com"],
+  smartrecruiters: ["smartrecruiters.com"],
+  workable: ["workable.com", "workablemail.com"],
+  teamtailor: ["teamtailor.com", "teamtailor-mail.com"],
+  bamboohr: ["bamboohr.com"],
+  icims: ["icims.com"],
+  jobvite: ["jobvite.com"],
+  recruitee: ["recruitee.com"],
+  breezy: ["breezy.hr"],
+  personio: ["personio.com", "personio.de"],
+  successfactors: ["successfactors.com", "successfactors.eu"],
+  oracle: ["taleo.net", "oraclecloud.com"],
+};
+/** Test platforms: a company sends the invitation through them, no application form lives there. */
+const ASSESSMENT_DOMAINS: readonly string[] = ["hackerrank.com", "codility.com", "testgorilla.com"];
+const JOB_BOARD_DOMAINS: readonly string[] = ["linkedin.com", "indeed.com", "indeedemail.com", "glassdoor.com", "kariyer.net"];
+const MAILBOX_DOMAINS: readonly string[] = [
+  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com",
+  "mac.com", "yandex.com", "yandex.com.tr", "yandex.ru", "proton.me", "protonmail.com",
+];
+
+/** Whose domain a sender uses: the company's own (or an unknown one), or a system many share. */
+export type SenderKind = "own" | "ats" | "assessment" | "board" | "mailbox";
+
+/** The domain's kind, and for a recruiting system its key. Takes a registrable domain. */
+export function senderKind(registrable: string | null): { kind: SenderKind; ats: string | null } {
+  if (registrable !== null) {
+    for (const [ats, domains] of Object.entries(ATS_SENDER_DOMAINS)) if (domains.includes(registrable)) return { kind: "ats", ats };
+    if (ASSESSMENT_DOMAINS.includes(registrable)) return { kind: "assessment", ats: null };
+    if (JOB_BOARD_DOMAINS.includes(registrable)) return { kind: "board", ats: null };
+    if (MAILBOX_DOMAINS.includes(registrable)) return { kind: "mailbox", ats: null };
+  }
+  return { kind: "own", ats: null };
 }
 
 /**
@@ -51,15 +96,10 @@ export function acceptsMail(app: MailTarget): boolean {
  * may still be the local part or the subdomain (acme@myworkday.com, acme.teamtailor-mail.com).
  */
 export const SHARED_SENDER_DOMAINS: readonly string[] = [
-  // ATS
-  "greenhouse.io", "greenhouse-mail.io", "lever.co", "myworkday.com", "myworkdayjobs.com", "workday.com", "ashbyhq.com",
-  "smartrecruiters.com", "workable.com", "workablemail.com", "teamtailor.com", "teamtailor-mail.com", "bamboohr.com",
-  "icims.com", "jobvite.com", "recruitee.com", "breezy.hr", "personio.com", "personio.de", "successfactors.com",
-  "successfactors.eu", "taleo.net", "oraclecloud.com", "hackerrank.com", "codility.com", "testgorilla.com",
-  // job boards
-  "linkedin.com", "indeed.com", "indeedemail.com", "glassdoor.com", "kariyer.net",
-  // mailbox providers
-  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "yandex.com",
+  ...Object.values(ATS_SENDER_DOMAINS).flat(),
+  ...ASSESSMENT_DOMAINS,
+  ...JOB_BOARD_DOMAINS,
+  ...MAILBOX_DOMAINS,
 ];
 
 export interface MailForMatch {
@@ -117,8 +157,10 @@ const POINTS: Record<MatchReason, number> = {
   older_than_application: -40,
 };
 
+const TITLE_SIGNS: readonly MatchReason[] = ["title_in_subject", "title_partly_in_subject", "title_in_text"];
+
 /** Clock differences between the mail server and this machine. */
-const CLOCK_SKEW_MS = 60 * 60 * 1000;
+export const CLOCK_SKEW_MS = 60 * 60 * 1000;
 
 /** Words that appear in most titles; alone they say nothing about which opening is meant. */
 const WEAK_TITLE_WORDS = new Set(["senior", "junior", "mid", "lead", "and", "ve", "of", "the", "remote", "i", "ii", "iii"]);
@@ -148,8 +190,9 @@ function splitSender(from: string | null): { name: string; local: string } {
   return m ? { name: m[1]!, local: m[2]! } : { name: "", local: "" };
 }
 
-interface PreparedMail {
+export interface PreparedMail {
   receivedAt: number;
+  /** matchKey form, like subject and text. */
   senderName: string;
   subject: string;
   text: string;
@@ -157,9 +200,13 @@ interface PreparedMail {
   own: { label: string; registrable: string } | null;
   /** Local part and subdomain labels of a shared sender. */
   tenants: string[];
+  /** Registrable domain of the sender, shared or not. */
+  domain: string | null;
+  /** matchKey of the local part and of every subdomain label ("jobalerts noreply"). */
+  mailboxKey: string;
 }
 
-function prepare(mail: MailForMatch): PreparedMail {
+export function prepareMail(mail: MailForMatch): PreparedMail {
   const { name, local } = splitSender(mail.from);
   const domain = mail.fromDomain ? splitDomain(mail.fromDomain) : null;
   const shared = domain !== null && SHARED_SENDER_DOMAINS.includes(domain.registrable);
@@ -170,6 +217,8 @@ function prepare(mail: MailForMatch): PreparedMail {
     text: matchKey(mail.text ?? ""),
     own: domain && !shared ? { label: squash(domain.label), registrable: domain.registrable } : null,
     tenants: shared && domain ? [local, ...domain.sub].map(squash).filter((t) => t !== "") : [],
+    domain: domain?.registrable ?? null,
+    mailboxKey: matchKey([local, ...(domain?.sub ?? [])].join(" ")),
   };
 }
 
@@ -179,7 +228,7 @@ function urlDomain(url: string | null | undefined): string | null {
   return d && !SHARED_SENDER_DOMAINS.includes(d.registrable) ? d.registrable : null;
 }
 
-function senderReason(mail: PreparedMail, app: ApplicationForMatch, companySquashed: string, firstWord: string): MatchReason | null {
+function senderReason(mail: PreparedMail, app: Pick<ApplicationForMatch, "applyUrl">, companySquashed: string, firstWord: string): MatchReason | null {
   if (companySquashed !== "" && mail.tenants.includes(companySquashed)) return "sender_tenant";
   if (!mail.own) return null;
   if (mail.own.label === companySquashed) return "sender_domain";
@@ -209,7 +258,8 @@ interface Scored {
   at: string;
 }
 
-function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
+/** What in the mail points at the application; its age is not judged here. */
+export function matchSigns(mail: PreparedMail, app: Pick<ApplicationForMatch, "company" | "title" | "applyUrl">): MatchReason[] {
   const companyKey = matchKey(normalizeCompany(app.company));
   const why: MatchReason[] = [];
   const sender = senderReason(mail, app, squash(companyKey), companyKey.split(" ")[0] ?? "");
@@ -218,11 +268,15 @@ function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
   if (hasPhrase(mail.subject, companyKey)) why.push("company_in_subject");
   else if (hasPhrase(mail.senderName, companyKey)) why.push("company_in_sender_name");
   else if (hasPhrase(mail.text, companyKey)) why.push("company_in_text");
-  const companyKnown = why.length > 0;
   const title = titleReason(mail, app.title);
   if (title) why.push(title);
+  return why;
+}
+
+function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
+  const why = matchSigns(mail, app);
   // Without any sign of the company only the full title in the subject is worth showing.
-  if (!companyKnown && title !== "title_in_subject") return null;
+  if (why.every((w) => TITLE_SIGNS.includes(w)) && !why.includes("title_in_subject")) return null;
 
   const since = Date.parse(app.submittedAt ?? app.createdAt);
   if (mail.receivedAt < since - CLOCK_SKEW_MS) why.push("older_than_application");
@@ -236,7 +290,7 @@ function scoreOne(mail: PreparedMail, app: ApplicationForMatch): Scored | null {
 
 /** Best first; equal scores: the most recent application first. */
 function rank(mail: MailForMatch, apps: readonly ApplicationForMatch[]): Scored[] {
-  const prepared = prepare(mail);
+  const prepared = prepareMail(mail);
   return apps
     .flatMap((app) => scoreOne(prepared, app) ?? [])
     .sort(
@@ -270,8 +324,6 @@ export const MATCH_REFUSAL_LABELS: Record<MatchRefusal, string> = {
   WEAK_MATCH: "mailde yalnızca zayıf işaretler var",
   AMBIGUOUS: "mail başka bir başvuruya da ait olabilir",
 };
-
-const TITLE_SIGNS: readonly MatchReason[] = ["title_in_subject", "title_partly_in_subject", "title_in_text"];
 
 /** Signs an unrelated mail also shows: a newsletter names companies, domains look alike, titles repeat. */
 function isWeak(why: readonly MatchReason[]): boolean {

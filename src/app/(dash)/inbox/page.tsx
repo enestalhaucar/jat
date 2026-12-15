@@ -164,7 +164,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             <SyncButton />
           </form>
         </div>
-        <p className="text-xs text-neutral-500">Sınıflamayı Claude yapar: /jat-mail {current}</p>
+        <p className="text-xs text-neutral-500">
+          Yalnızca başvurduğun şirketler ve başvuru sistemleriyle ilgili mailler alınır; diğerleri kaydedilmez. Sınıflamayı Claude yapar: /jat-mail {current}
+        </p>
       </section>
 
       <Flash {...(sp.msg ? { msg: sp.msg } : {})} {...(sp.err ? { err: sp.err } : {})} />

@@ -4,7 +4,10 @@
       "Read(./profiles/*/.env)",
       "Edit(./profiles/*/.env)",
       "Bash(*profiles/*/.env)",
-      "Bash(*profiles/*/.env *)"
+      "Bash(*profiles/*/.env *)",
+      "Read(~/.config/jat/**)",
+      "Edit(~/.config/jat/**)",
+      "Bash(*.config/jat*)"
     ]
   }
 }

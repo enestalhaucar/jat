@@ -1,4 +1,4 @@
-import { PROFILE_SCHEMAS, type ProfileData, type ProfileFileKind, formatIssues } from "@/core/profile/schema";
+import { PROFILE_SCHEMAS, type ProfileData, type ProfileFileKind, formatIssues, isEmailAddress } from "@/core/profile/schema";
 import { type PlaceholderFile, isPlaceholder } from "@/core/profile/placeholders";
 
 /**
@@ -133,7 +133,6 @@ const OPTIONAL_PLACEHOLDER_FIELDS = [
 /** `current_employer: none` means "not employed" (RULES §2.1). */
 export const NO_EMPLOYER = "none";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PHONE_DIGITS = 7;
 
 // ---------------------------------------------------------------------------------------------
@@ -223,7 +222,7 @@ function checkRule(rule: FieldRule, root: unknown, out: FieldCheckResult): void 
         out.problems.push(placeholder(file, path, label, value));
         return;
       }
-      if (kind === "email" && !EMAIL_RE.test(value.trim())) {
+      if (kind === "email" && !isEmailAddress(value.trim())) {
         out.problems.push(issue("INVALID", file, path, `${label} geçerli bir e-posta adresi değil (${where(file, path)}).`));
       }
       if (kind === "phone" && (value.match(/\d/g)?.length ?? 0) < MIN_PHONE_DIGITS) {

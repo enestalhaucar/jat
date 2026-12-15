@@ -176,6 +176,10 @@ export interface PreparedAnswer {
   cover_path: string;
   evidence_path: string;
   salary: ReturnType<typeof salaryDefaults>;
+  /** The address for the form. */
+  email: string;
+  /** Addresses that are also fine when the site fills in its own account's. */
+  email_aliases: string[];
   answers: Answers;
 }
 
@@ -226,6 +230,8 @@ export function prepareApp(
       cover_path: paths.cover,
       evidence_path: paths.evidence,
       salary: salaryDefaults(data.profile),
+      email: data.profile.email,
+      email_aliases: data.profile.email_aliases,
       answers: data.answers,
     };
   });
@@ -604,7 +610,7 @@ export function register(program: Command): void {
     .command("prepare")
     .description(
       "Re-check duplicate and blacklist, create the application folder with cv.tex and job.json → {folder, cv_tex, cv_pdf_target, " +
-        "cover_path, evidence_path, salary, answers}, or {skipped:true, code}. A prepared folder is kept unless --force.",
+        "cover_path, evidence_path, salary, email, email_aliases, answers}, or {skipped:true, code}. A prepared folder is kept unless --force.",
     )
     .argument("<profile>", "profile name")
     .requiredOption("--app <id>", "application_id")

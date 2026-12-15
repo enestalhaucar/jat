@@ -1,5 +1,5 @@
 /**
- * Errors of the job mailbox (RULES §12). Messages are written here and never copied from the IMAP
+ * Errors of the application mailbox (RULES §12). Messages are written here and never copied from the IMAP
  * library or the server: those may quote the command that failed, and the LOGIN command carries the
  * password. Only a short machine code (ECONNREFUSED, AUTHENTICATIONFAILED) is passed on.
  */
@@ -10,12 +10,11 @@ export type MailConnectionCode = (typeof MAIL_CONNECTION_CODES)[number];
 
 /** Turkish dashboard and preflight text. */
 export const MAIL_CONNECTION_LABELS: Record<MailConnectionCode, string> = {
-  MAIL_NOT_CONFIGURED:
-    "Başvuru e-postası ayarlı değil. profiles/example/.env.example dosyasını profil klasörüne .env adıyla kopyala ve doldur.",
+  MAIL_NOT_CONFIGURED: "Başvuru e-postası ayarlı değil. Dashboard > Ayarlar > Başvuru e-postası kartından adresi ve uygulama şifresini gir.",
   MAIL_AUTH_FAILED:
-    "Başvuru e-postasına giriş yapılamadı. .env içindeki kullanıcıyı ve uygulama şifresini kontrol et (Gmail'de normal şifre değil, uygulama şifresi gerekir).",
+    "Başvuru e-postasına giriş yapılamadı. Dashboard > Ayarlar > Başvuru e-postası kartından adresi kontrol et ve uygulama şifresini yeniden gir (Gmail'de normal şifre değil, uygulama şifresi gerekir).",
   MAIL_CONNECT_FAILED:
-    "Başvuru e-postası sunucusuna bağlanılamadı. İnternet bağlantısını ve .env içindeki JAT_IMAP_HOST / JAT_IMAP_PORT değerlerini kontrol et.",
+    "Başvuru e-postası sunucusuna bağlanılamadı. İnternet bağlantısını ve Dashboard > Ayarlar > Başvuru e-postası kartındaki sunucu adresini kontrol et.",
 };
 
 export type MailErrorCode =

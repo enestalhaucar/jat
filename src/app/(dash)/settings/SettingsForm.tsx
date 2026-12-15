@@ -12,6 +12,8 @@ export interface FieldProblem {
 
 interface Props {
   initial: FormValues;
+  /** Shown only: the mailbox card changes it. */
+  email: string;
   problems: FieldProblem[];
   required: string[];
   siteKeys: string[];
@@ -29,7 +31,7 @@ function Section({ id, title, hint, children }: { id?: string; title: string; hi
   );
 }
 
-export function SettingsForm({ initial, problems, required, siteKeys }: Props) {
+export function SettingsForm({ initial, email, problems, required, siteKeys }: Props) {
   const [state, action, pending] = useActionState<SettingsState, FormData>(saveSettingsAction, { status: "idle", errors: {} });
   const values = state.values ?? initial;
   // A fresh key remounts the inputs so server values replace what was typed (the form resets after an action).
@@ -65,8 +67,8 @@ export function SettingsForm({ initial, problems, required, siteKeys }: Props) {
     );
   };
 
-  const text = (name: string, label: string, hint?: string, type = "text") =>
-    labelled(name, label, hint, <input id={name} name={name} type={type} defaultValue={one(name)} className={INPUT} />);
+  const text = (name: string, label: string, hint?: string) =>
+    labelled(name, label, hint, <input id={name} name={name} type="text" defaultValue={one(name)} className={INPUT} />);
   const num = (name: string, label: string, hint?: string) =>
     labelled(name, label, hint, <input id={name} name={name} type="text" inputMode="decimal" defaultValue={one(name)} className={INPUT} />);
   const list = (name: string, label: string, hint = "Virgülle veya satır satır") =>
@@ -94,12 +96,22 @@ export function SettingsForm({ initial, problems, required, siteKeys }: Props) {
 
       <Section title="Kimlik">
         {text("name", "Ad soyad")}
-        {text("email", "Başvuru e-postası", "Sadece iş için açılmış e-posta (RULES §12)", "email")}
         {text("phone", "Telefon")}
         {text("city", "Şehir")}
         {text("linkedin", "LinkedIn")}
         {text("github", "GitHub")}
         {text("current_employer", "Şu anki işveren", "çalışmıyorsan none")}
+        <div>
+          <span className="mb-1 block text-sm text-neutral-700">Başvuru e-postası</span>
+          <p className="text-sm text-neutral-900">{email || "—"}</p>
+          <p className="mt-1 text-xs text-neutral-500">Yukarıdaki Başvuru e-postası kartından değiştirilir.</p>
+          {messages("email")}
+        </div>
+        {list(
+          "email_aliases",
+          "Diğer e-posta adreslerin",
+          "İş sitelerindeki hesapların (ör. Indeed) başvuruya bu adresleri yazabilir. O adrese gelen cevapları görebilmek için oradan başvuru e-postana otomatik yönlendirme aç.",
+        )}
       </Section>
 
       <Section title="Hedef roller">

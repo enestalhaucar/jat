@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeBlacklist, makeProfile } from "@/core/rules/testing";
 import { getApplication, getMailSync, listEmails } from "@/io/db/repo";
 import { type TempDb, openTempDb } from "@/io/db/repo/test-db";
 import { readMailConfig } from "@/io/mail/env";
@@ -102,8 +103,26 @@ describe('preflight check "mail"', () => {
   });
 });
 
+describe('preflight warning "MAIL_ADDRESS_MISMATCH"', () => {
+  const check = (email: string) =>
+    makeMailPreflightCheck({ createClient: fakeImap(box([])).factory })({
+      profile: P,
+      data: { profile: makeProfile({ email }), answers: { custom: [] } as never, blacklist: makeBlacklist() },
+      now: NOW,
+    });
+  it("applications go out with another address than the mailbox that is read", async () => {
+    expect((await check("Other@example.test")).warnings).toMatchObject([{ code: "MAIL_ADDRESS_MISMATCH" }]);
+    expect(await check("Owner.Jobs@example.test")).toEqual({ problems: [] });
+  });
+});
+
 describe("syncMailbox", () => {
-  it("first sync: last 60 days, read-only, text cleaned, cursor stored", async () => {
+  // Every fake mail without a sender comes from jobs@acme.test.
+  beforeEach(() => {
+    seedApplication(t.db, P, { company: "Acme", title: "Backend Engineer", status: "applied" });
+  });
+
+  it("first sync: since the oldest application, read-only, text cleaned, cursor stored", async () => {
     const { imap, result } = sync(
       box([
         { uid: 3, date: new Date("2026-08-01T09:00:00.000Z") },
@@ -117,9 +136,9 @@ describe("syncMailbox", () => {
         { uid: 6, html: "<p>Only <b>HTML</b></p>" },
       ]),
     );
-    expect(await result).toEqual({ new: 2, last_synced_at: NOW.toISOString() });
+    expect(await result).toEqual({ new: 2, ignored: 0, last_synced_at: NOW.toISOString() });
     expect(imap.calls[1]).toBe('mailboxOpen INBOX {"readOnly":true}');
-    expect(imap.calls[2]).toBe('search {"since":"2026-10-15T08:30:00.000Z"} {"uid":true}');
+    expect(imap.calls[2]).toBe('search {"since":"2026-11-30T09:00:00.000Z"} {"uid":true}');
     expect(imap.forbidden).toEqual([]);
     const [html, plain] = listEmails(t.db, P);
     expect(plain).toMatchObject({
@@ -180,13 +199,13 @@ describe("syncMailbox", () => {
   });
 
   it("an interrupted sync keeps the finished batches and continues after them", async () => {
-    const mails = Array.from({ length: 60 }, (_, i) => ({ uid: i + 1 }));
-    const broken = sync(box(mails, { fail: { fetchAll: netError() }, fetchesBeforeFailure: 1 }));
+    const mails = Array.from({ length: 210 }, (_, i) => ({ uid: i + 1 }));
+    const broken = sync(box(mails, { fail: { fetchAll: netError() }, fetchesBeforeFailure: 2 }));
     expect(await caught(broken.result)).toMatchObject({ code: "MAIL_CONNECT_FAILED", details: { reason: "ECONNREFUSED" } });
-    expect(getMailSync(t.db, P)).toMatchObject({ lastUid: 50, lastSyncedAt: null, lastError: "MAIL_CONNECT_FAILED" });
-    expect(listEmails(t.db, P)).toHaveLength(50);
+    expect(getMailSync(t.db, P)).toMatchObject({ lastUid: 200, lastSyncedAt: null, lastError: "MAIL_CONNECT_FAILED" });
+    expect(listEmails(t.db, P)).toHaveLength(200);
     expect(await sync(box(mails)).result).toMatchObject({ new: 10 });
-    expect(getMailSync(t.db, P)).toMatchObject({ lastUid: 60, lastError: null });
+    expect(getMailSync(t.db, P)).toMatchObject({ lastUid: 210, lastError: null });
   });
 
   it("a refused search is an error, not an empty mailbox", async () => {
@@ -198,6 +217,13 @@ describe("syncMailbox", () => {
   it("a mail whose body cannot be read is stored without text", async () => {
     expect(await sync(box([{ uid: 5, broken: true }, { uid: 6, plain: "ok" }])).result).toMatchObject({ new: 2 });
     expect(listEmails(t.db, P).map((m) => m.text).sort()).toEqual(["", "ok"]);
+  });
+
+  it("looks back 60 days at most", async () => {
+    seedApplication(t.db, P, { company: "Globex", title: "Dev", status: "applied", now: new Date("2026-03-01T09:00:00.000Z") });
+    const { imap, result } = sync(box([]));
+    await result;
+    expect(imap.calls[2]).toBe('search {"since":"2026-10-15T08:30:00.000Z"} {"uid":true}');
   });
 
   it("a successful sync sweeps applications silent for 30 days; a failed one does not", async () => {
