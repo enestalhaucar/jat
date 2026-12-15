@@ -316,7 +316,7 @@ Durum kimliği her zaman `application_id`'dir (`job add`, `run start`, `app list
 
 ```
 pnpm -s jat run start enes --mode real --max 15
-→ {"run_id":4,"mode":"real","max":15,"started_at":"…","remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
+→ {"run_id":4,"mode":"real","max":15,"started_at":"…","today_total":3,"remaining":{"total":12,"per_site":{"indeed":0,"glassdoor":10,"kariyer_net":10,"company_ats":10,"default":10}},
    "resume":[{"application_id":7,"job_id":7,"company":"Acme","title":"Backend Developer","location":"İstanbul","source_site":"linkedin","url":"…","apply_url":"…","ats":"greenhouse","status":"scored","status_reason":null,"decision":"auto","score":84,"prepared":false}],
    "rechecked":[{"application_id":5,…,"status":"queued","status_reason":"CRITERIA_CHANGED","codes":["SCORE_REVIEW"]}],
    "approved_queue":[],"uncertain":[],"silent_swept":0,"sites_closed":[{"site":"indeed","code":"SITE_CLOSED_CAPTCHA","reset_at":"…","closed_at":"…","reopenable":true}],"superseded_runs":[]}
@@ -325,6 +325,7 @@ pnpm -s jat run start enes --mode real --max 15
 → {"error":"the last preflight failed; run: pnpm -s jat preflight enes","code":"PREFLIGHT_REQUIRED","state":"red","checked_at":"…","problems":[…]}
 ```
 
+- `today_total`: bugün (Europe/Istanbul) gerçek modda gönder'e basılan başvurular; sonucu belirsiz olanlar dahil, deneme hariç. Günlük limit de bunu sayar.
 - `remaining.total`: günlük kalan hak ile `--max`'ın küçüğü. `per_site`: açık siteler; `default`: listede olmayan site anahtarları (ATS adları). Kesin cevap her zaman `limits check`'tir. Deneme modunda günlük sayı düşülmez.
 - `resume`: önceki çalıştırmalardan kalan, kararı `auto`, ilanı açık işler (puana göre). Gerçek modda `deneme` durumundakiler de gelir; deneme modunda gelmez.
 - `approved_queue`: profil sahibinin dashboard'dan onayladığı kuyruk ilanları. **Yalnızca başlatma komutu bunları açıkça kapsıyorsa** işlenir (RULES §8); kapsamıyorsa özette listelenir. Onay **tek bir gönderim** içindir: başvuru `başvuruluyor` olunca, CAPTCHA, test veya başka bir nedenle durunca ya da kuyruğa geri dönünce silinir, profil sahibi yeniden onaylar. Yalnızca deneme çalıştırması onayı korur.
@@ -343,11 +344,11 @@ pnpm -s jat run end 4 --reason limit --note "Günlük limit doldu"
 
 ### `run status <profil>`
 
-Son çalıştırma. Açıksa (`open:true`) `counts` ve `skip_reasons` canlıdır; `remaining` ve `sites_closed` de gelir. Hiç yoksa `{"run":null}`.
+Son çalıştırma. Açıksa (`open:true`) `counts` ve `skip_reasons` canlıdır; `remaining` ve `sites_closed` de gelir. `today_total` her durumda gelir. Hiç çalıştırma yoksa `{"run":null,"today_total":0}`.
 
 ```
 pnpm -s jat run status enes
-→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"skip_reasons":{"SENIORITY_ABOVE_RANGE":2},"open":true},"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
+→ {"run":{"run_id":4,…,"counts":{"applied":3,…},"skip_reasons":{"SENIORITY_ABOVE_RANGE":2},"open":true},"today_total":3,"remaining":{"total":9,"per_site":{…}},"sites_closed":[]}
 ```
 
 ### `limits check <profil> --site <site> [--company <şirket>]`
@@ -356,12 +357,12 @@ Bu sitede şimdi başvurulabilir mi (RULES §9)? İki cevap da çıkış 0'dır.
 
 ```
 pnpm -s jat limits check enes --site greenhouse --company "Acme"
-→ {"allowed":true,"wait_seconds":140,"delay_seconds":251}
-→ {"allowed":false,"code":"COMPANY_DAILY_REACHED","reset_at":"2026-12-15T21:00:00.000Z"}
-→ {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"}}
+→ {"allowed":true,"wait_seconds":140,"delay_seconds":251,"today_total":3}
+→ {"allowed":false,"code":"COMPANY_DAILY_REACHED","reset_at":"2026-12-15T21:00:00.000Z","today_total":3}
+→ {"allowed":false,"code":"DAILY_TOTAL_REACHED","reset_at":"…","site_closed":{"code":"SITE_CLOSED_CAPTCHA","reset_at":"…"},"today_total":15}
 
 pnpm -s jat limits check enes --site linkedin
-→ {"allowed":false,"code":"SITE_SEARCH_ONLY"}
+→ {"allowed":false,"code":"SITE_SEARCH_ONLY","today_total":3}
 ```
 
 `SITE_SEARCH_ONLY`: LinkedIn'de yalnızca arama yapılır, başvuru gönderilmez (RULES §4). Site bugün kapalıysa onun yerine `SITE_CLOSED_…` döner: o zaman arama da yapılmaz.

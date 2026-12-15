@@ -18,7 +18,7 @@ Sırası gelince oku: [references/search.md](references/search.md), [references/
 | Profil adı | `common.md` §6 |
 | `--dry`, "deneme", "göndermeden" | Deneme modu: `--mode dry`, hiçbir form gönderilmez |
 | Diğer | Gerçek mod: `--mode real` |
-| "en fazla N" | `--max N`. Sayı yoksa `--max` verme. "**Bugün** en fazla N" ise ve bugün daha önce başvurulduysa N'den bugünküleri düş (`app list --status applied`, `submitted_at`): `--max` yalnızca bu çalıştırmayı sayar. Sonuç 0 ise başlatma, söyle |
+| "en fazla N" | `--max N`. Sayı yoksa `--max` verme. "**Bugün** en fazla N" ise önce `run status <profil>` çağır ve N'den `today_total`'ı düş: `--max` yalnızca bu çalıştırmayı sayar. `today_total` sonucu belirsiz gönderimleri de içerir; `app list`'ten sayma. Sonuç 0 veya altıysa başlatma, söyle |
 | "onayladıklarımı da gönder" gibi **açık** ifade | Onaylı kuyruk bu çalıştırmaya dahil |
 | "sadece kariyer.net" gibi sınır | Yalnızca o siteler. Profilde kapalı bir siteyi açmaz |
 

@@ -110,6 +110,14 @@ export function closedSites(db: Db, profile: string, now: Date): ClosedSite[] {
   return out;
 }
 
+/**
+ * Real submit attempts of the local day, uncertain ones included: what "at most N today" in the
+ * owner's command is compared with, and what the daily limit counts.
+ */
+export function todayTotal(db: Db, profile: string, now: Date): number {
+  return countApplicationsToday(db, { profile, now, timeZone: DEFAULT_TIME_ZONE });
+}
+
 export interface Remaining {
   total: number;
   /** Enabled sites, plus `default`: the limit of any other site key (an ATS name). Closed and search-only sites are 0. */

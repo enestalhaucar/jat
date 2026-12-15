@@ -195,7 +195,7 @@ describe("run start", () => {
 
 describe("run end and status", () => {
   it("counts what happened in the run, not the owner's dashboard changes; ending twice keeps the first end", () => {
-    expect(runStatus(fx.db, P, fx.data())).toEqual({ run: null });
+    expect(runStatus(fx.db, P, fx.data())).toEqual({ run: null, today_total: 0 });
     const run = fx.start("real");
     const a = fx.posting({ now: minutes(1) });
     const b = fx.posting({ now: minutes(1), score: 60 });

@@ -12,7 +12,7 @@ import { getDb } from "@/io/db/client";
 import { applicationsByStatus, type Db, endRun, getApplication, insertRun, kvGet, latestRun, openRuns, type Run } from "@/io/db/repo";
 import { loadProfileOrThrow } from "@/io/profile/load";
 import { existingProfileDir } from "@/io/profile/names";
-import { closedSites, findRun, remainingFor, runCounts, skipReasons } from "@/io/runs";
+import { closedSites, findRun, remainingFor, runCounts, skipReasons, todayTotal } from "@/io/runs";
 
 /**
  * `jat run start | end | status` (plan P9b, RULES §8): one daily run of the agent. `run start` is
@@ -105,6 +105,7 @@ export function startRun(db: Db, profile: string, data: ProfileData, input: Star
       mode: run.mode,
       max: run.maxApplications,
       started_at: run.startedAt,
+      today_total: todayTotal(db, profile, now),
       remaining: remainingFor(db, run, data.profile, now),
       resume,
       rechecked,
@@ -152,13 +153,18 @@ export function finishRun(db: Db, id: number, input: { reason: EndReason; note?:
   });
 }
 
-/** The latest run; while it is open its counts and the remaining quota are computed live. */
+/**
+ * The latest run; while it is open its counts and the remaining quota are computed live. The day's
+ * total is always there: the skill needs it before a run starts.
+ */
 export function runStatus(db: Db, profile: string, data: ProfileData, now: Date = new Date()) {
   const run = latestRun(db, profile);
-  if (!run) return { run: null };
-  if (run.endedAt !== null) return { run: { ...runAnswer(db, run, now), open: false } };
+  const today_total = todayTotal(db, profile, now);
+  if (!run) return { run: null, today_total };
+  if (run.endedAt !== null) return { run: { ...runAnswer(db, run, now), open: false }, today_total };
   return {
     run: { ...runAnswer(db, run, now), counts: runCounts(db, run, now), open: true },
+    today_total,
     remaining: remainingFor(db, run, data.profile, now),
     sites_closed: closedSites(db, profile, now),
   };
@@ -179,7 +185,7 @@ export function register(program: Command): void {
     .command("start")
     .description(
       "Start a run. Needs a green preflight of the last 24 h. Flags submits an earlier run left unfinished (uncertain, never retried), " +
-        "sweeps silent applications, decides old automatic work again with the current settings and lists the work → {run_id, mode, remaining, resume, rechecked, approved_queue, uncertain, silent_swept, sites_closed}.",
+        "sweeps silent applications, decides old automatic work again with the current settings and lists the work → {run_id, mode, today_total, remaining, resume, rechecked, approved_queue, uncertain, silent_swept, sites_closed}.",
     )
     .argument("<profile>", "profile name")
     .addOption(new Option("--mode <mode>", "real submits; dry prepares everything but never submits").choices(MODES).makeOptionMandatory())
@@ -207,7 +213,7 @@ export function register(program: Command): void {
 
   run
     .command("status")
-    .description("The latest run with its counts and skip reasons; while it is open also the remaining quota and the closed sites.")
+    .description("The latest run with its counts and skip reasons, and today_total (real submits today, also without a run); while it is open also the remaining quota and the closed sites.")
     .argument("<profile>", "profile name")
     .action((profile: string) =>
       profileAction(() => {

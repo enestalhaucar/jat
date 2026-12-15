@@ -10,6 +10,7 @@ import { getDb } from "@/io/db/client";
 import type { Db } from "@/io/db/repo";
 import { limitsInputFor } from "@/io/limits";
 import { loadProfileOrThrow } from "@/io/profile/load";
+import { todayTotal } from "@/io/runs";
 
 /** RULES §4: no application is ever sent on this site, so there is no time when it opens. */
 export interface SearchOnlyDenial {
@@ -44,7 +45,7 @@ export function register(program: Command): void {
   limits
     .command("check")
     .description(
-      "→ {allowed:true, wait_seconds, delay_seconds} or {allowed:false, code, reset_at}. Both exit 0: a denial is an answer. " +
+      "→ {allowed:true, wait_seconds, delay_seconds} or {allowed:false, code, reset_at}, with today_total. Both exit 0: a denial is an answer. " +
         "DAILY_TOTAL_REACHED also carries site_closed when the site itself is closed today; SITE_SEARCH_ONLY (linkedin) has no reset_at.",
     )
     .argument("<profile>", "profile name")
@@ -53,7 +54,9 @@ export function register(program: Command): void {
     .action((profile: string, opts: { site: string; company?: string }) =>
       profileAction(() => {
         const data = loadProfileOrThrow(profile);
-        printJson(limitsFor(getDb(), profile, { site: opts.site, company: opts.company ?? null, limits: data.profile.limits }));
+        const [db, now] = [getDb(), new Date()];
+        const answer = limitsFor(db, profile, { site: opts.site, company: opts.company ?? null, limits: data.profile.limits, now });
+        printJson({ ...answer, today_total: todayTotal(db, profile, now) });
       }),
     );
 }
