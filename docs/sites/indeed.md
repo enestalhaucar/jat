@@ -45,4 +45,4 @@ Adımlar ilana göre değişir. Üstte yüzde gösterir.
 
 Sayfadan çıkarken "Leave site?" uyarısı çıkabilir; gönderilmemiş formda `navigate` ile `force: true` kullan.
 
-**Onay ekranı:** görülmedi (başvuru gönderilmedi). İlk gerçek başvuruda metnini ve adresini buraya ekle.
+**Onay ekranı** (ilk gerçek başvuru, 2026-12-15): adres `…/indeedapply/form/post-apply`, sayfa başlığı "Başvurun gönderildi | Indeed", büyük yazıyla "Başvurunuz gönderildi!" ve "… adresine bir onay e-mail'i göndereceğiz". CAPTCHA veya kod çıkmadı. "Önerilen işleri etkinleştir"e basma.
