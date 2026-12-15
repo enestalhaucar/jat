@@ -112,7 +112,7 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 | LinkedIn | kapalı (profil sahibi açar) | Kullanım şartları otomasyonu yasaklar, hesap riski sıfır değildir. Açılırsa düşük günlük limit uygulanır |
 | Indeed | açık | CAPTCHA ve Cloudflare çıkarsa o gün için site bırakılır |
 | Glassdoor | açık | Indeed ile aynı kural |
-| Kariyer.net | açık | |
+| Kariyer.net | kapalı | El kitabı yok (Enes, 2026-12-15: şimdilik kullanılmıyor). İsteyen el kitabı yazıp açabilir |
 | Şirket ATS sayfaları (Greenhouse, Lever, Workday, Ashby, SmartRecruiters, şirketin kendi kariyer sayfası) | açık | İş sitesindeki ilan şirket sayfasına yönlendirirse başvuru orada yapılır |
 
 Her site profilde ayrı ayrı açılıp kapatılır.

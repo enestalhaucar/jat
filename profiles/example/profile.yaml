@@ -47,7 +47,7 @@ sites:
   linkedin: false
   indeed: true
   glassdoor: true
-  kariyer_net: true
+  kariyer_net: false
   company_ats: true
 
 thresholds:

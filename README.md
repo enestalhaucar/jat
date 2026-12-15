@@ -4,7 +4,7 @@ Claude Code ile yazılım işlerine yerelde, kendi Claude aboneliğinle başvura
 
 ## Ne yapar?
 
-- İlanları açık sitelerde (Indeed, Glassdoor, Kariyer.net, şirketlerin ATS sayfaları; LinkedIn varsayılan olarak kapalı) bulur ve profiline göre puanlar.
+- İlanları açık sitelerde (Indeed, Glassdoor, şirketlerin ATS sayfaları; LinkedIn varsayılan olarak kapalı) bulur ve profiline göre puanlar.
 - Uyanlar için CV'ni ilana göre uyarlar (sadece sıralar ve vurgular, uydurmaz), gerekirse kısa bir ön yazı yazar, formu doldurur ve gönderir.
 - Her şeyi `localhost`'taki bir dashboard'da takip edersin. İş e-postana gelen red, mülakat ve test mailleri başvurularla eşleşir.
 
@@ -66,7 +66,7 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Kurulumdan önce oku. Komut
    pnpm -s jat mail test <isim>
    ```
    `{"ok":true}` görmelisin.
-9. Chrome'da kullanacağın iş sitelerine (Indeed, Glassdoor, Kariyer.net ve işine yarayan ATS sayfaları) **kendin giriş yap** ve Claude in Chrome eklentisinin bağlı olduğunu kontrol et. Claude şifre girmez, mevcut oturumu kullanır.
+9. Chrome'da kullanacağın iş sitelerine (Indeed, Glassdoor ve işine yarayan ATS sayfaları) **kendin giriş yap** ve Claude in Chrome eklentisinin bağlı olduğunu kontrol et. Claude şifre girmez, mevcut oturumu kullanır.
 10. Ön kontrolü yeşile getir:
     ```bash
     pnpm -s jat preflight <isim>

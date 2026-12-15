@@ -315,10 +315,10 @@ Kollar `.talha/` dosyalarına yazmaz. Kararları ve komutları dönüş özetind
     - Skill'lerde `.env` okuma veya YAML'ı elle düzenleme talimatı yok (test)
   - Bağımlılık: P2, P3, P9b, P10 · Alan: skills
 - [ ] **P12 [main] Site el kitapları** (Claude in Chrome'da, Enes'in oturumlarıyla, yalnızca okuma, gönderim yok)
-  - Dosyalar: `docs/sites/{_common,indeed,glassdoor,kariyer-net,linkedin,greenhouse,lever,workday,ashby}.md`
+  - Dosyalar: `docs/sites/{_common,indeed,glassdoor,linkedin,greenhouse,lever,workday,ashby}.md` (Kariyer.net çıkarıldı, Enes 2026-12-15)
   - Her el kitabında: arama URL kalıbı, listeden alan okuma, başvuru akışı, CV yükleme yeri, durma işaretleri, doğrulama tarihi
   - Kabul:
-    - 8 sitenin hepsinde başlıklar dolu
+    - 7 sitenin hepsinde başlıklar dolu
     - En az 5'inde akış gönderim öncesine kadar yürünmüş
   - Bağımlılık: P2 · Alan: sites
 
