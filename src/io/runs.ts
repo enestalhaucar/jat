@@ -1,6 +1,6 @@
 import { DEFAULT_TIME_ZONE, type SiteClosure, siteClosure } from "@/core/limits";
 import { type Profile, SITE_KEYS } from "@/core/profile/schema";
-import { siteDailyLimit } from "@/core/sites";
+import { isSearchOnly, siteDailyLimit } from "@/core/sites";
 import type { SiteEventType, StatusReason } from "@/core/status-values";
 import { localDayRange } from "@/core/time";
 import {
@@ -112,7 +112,7 @@ export function closedSites(db: Db, profile: string, now: Date): ClosedSite[] {
 
 export interface Remaining {
   total: number;
-  /** Enabled sites, plus `default`: the limit of any other site key (an ATS name). Closed sites are 0. */
+  /** Enabled sites, plus `default`: the limit of any other site key (an ATS name). Closed and search-only sites are 0. */
   per_site: Record<string, number>;
 }
 
@@ -132,7 +132,7 @@ export function remainingFor(db: Db, run: Run, profile: Profile, now: Date): Rem
   for (const site of SITE_KEYS) {
     if (!profile.sites[site]) continue;
     const limit = siteDailyLimit(limits, site);
-    per_site[site] = closed.has(site) ? 0 : Math.max(0, Math.min(total, limit - count(site)));
+    per_site[site] = closed.has(site) || isSearchOnly(site) ? 0 : Math.max(0, Math.min(total, limit - count(site)));
   }
   per_site.default = Math.min(total, limits.per_site_per_day.default);
   return { total, per_site };

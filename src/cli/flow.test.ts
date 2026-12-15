@@ -538,7 +538,7 @@ describe("limits check", () => {
     submit(fx.posting({ company: "Acme" }), run.run_id, minutes(19));
     expect(check("greenhouse")).toEqual({ allowed: true, wait_seconds: 180, delay_seconds: 240 });
     expect(check("indeed")).toMatchObject({ allowed: true, wait_seconds: 0 });
-    submit(fx.posting({ company: "Acme Teknoloji", title: "Java Developer" }), run.run_id, minutes(19));
+    submit(fx.posting({ company: "Acme Teknoloji", title: "Java Developer" }), run.run_id, minutes(19), "indeed");
     expect(check("indeed", "ACME A.Ş.")).toMatchObject({ allowed: false, code: "COMPANY_DAILY_REACHED", reset_at: "2026-12-15T21:00:00.000Z" });
   });
 

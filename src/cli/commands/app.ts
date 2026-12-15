@@ -9,6 +9,7 @@ import { acceptedOrThrow, appSummary, cliTx, jobOf, requireApp, requireOpenRun, 
 import { CliError, printJson } from "@/cli/output";
 import type { Answers, Profile, ProfileData } from "@/core/profile/schema";
 import { chooseSalary } from "@/core/salary";
+import { formSite, isSearchOnly, isSiteEnabled } from "@/core/sites";
 import type { TransitionEvent } from "@/core/status";
 import {
   type AgentSkipReason,
@@ -313,7 +314,7 @@ export function markApplying(
   input: { appId: number; runId: number; site: string; now?: Date },
 ) {
   const now = input.now ?? new Date();
-  const site = checkSite(input.site);
+  const site = formSite(checkSite(input.site));
   const result = cliTx(db, () => {
     const run = requireOpenRun(db, profile, input.runId);
     const app = requireApp(db, profile, input.appId);
@@ -323,6 +324,12 @@ export function markApplying(
       return { ok: true, already: true, application_id: app.id, status: app.status, apply_site: app.applySite };
     }
 
+    if (isSearchOnly(site)) {
+      throw new CliError("SITE_SEARCH_ONLY", `${site} is only for finding jobs (RULES §4); apply on the company's own site or leave it to the owner`);
+    }
+    if (!isSiteEnabled(data.profile.sites, site)) {
+      throw new CliError("SITE_DISABLED", `${site} is switched off in profile.yaml > sites`, { site });
+    }
     const job = jobOf(db, app);
     const stop = recheck(db, data, app, job, now);
     if (stop) return { stop, application_id: app.id };
@@ -338,9 +345,15 @@ export function markApplying(
     if (run.maxApplications !== null && runAttempts(db, run) >= run.maxApplications) {
       throw new CliError("RUN_MAX_REACHED", `run ${run.id} was started with --max ${run.maxApplications}`, { max: run.maxApplications });
     }
-    const limit = limitsFor(db, profile, { site, company: job.company, limits: data.profile.limits, now });
+    const limit = limitsFor(db, profile, { site, company: job.company, limits: data.profile.limits, now, random: () => 0 });
     if (!limit.allowed) {
-      throw new CliError(limit.code, `${site} does not allow another application now (${limit.code})`, { reset_at: limit.reset_at });
+      const reset_at = "reset_at" in limit ? limit.reset_at : undefined;
+      throw new CliError(limit.code, `${site} does not allow another application now (${limit.code})`, { reset_at });
+    }
+    // `wait` sleeps a random time inside the profile's range; here the shortest one is the limit (RULES §9).
+    if (limit.wait_seconds > 0) {
+      const { wait_seconds } = limit;
+      throw new CliError("PACING", `the last application at ${site} was too recent; wait ${wait_seconds} s more`, { wait_seconds });
     }
 
     updateApplication(
@@ -573,12 +586,13 @@ export function register(program: Command): void {
   app
     .command("applying")
     .description(
-      "Real run only: call it immediately BEFORE pressing submit. Checks the CV build and the limits, then uses up one application of today's quota.",
+      "Real run only: call it immediately BEFORE pressing submit. Checks duplicates, the blacklist, the site, the CV, the limits and the pause since " +
+        "the last submit there, then uses up one application of today's quota.",
     )
     .argument("<profile>", "profile name")
     .requiredOption("--app <id>", "application_id")
     .requiredOption("--run <id>", "run_id from run start")
-    .requiredOption("--site <site>", "site where the form is submitted (greenhouse, linkedin, …)")
+    .requiredOption("--site <site>", "site where the form is submitted (greenhouse, indeed, …); glassdoor means Indeed's form")
     .action((profile: string, opts: { app: string; run: string; site: string }) =>
       profileAction(() => {
         const data = loadProfileOrThrow(profile);

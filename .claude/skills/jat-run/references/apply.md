@@ -19,8 +19,9 @@ pnpm -s jat limits check <profil> --site <form sitesi> --company '<şirket>'
 - `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`). Cevapta `site_closed` varsa site de kapalıdır, özette yaz.
 - `SITE_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` → bu siteyi bugün bırak.
 - `COMPANY_DAILY_REACHED` → bu ilanı bugün bırak.
+- `SITE_SEARCH_ONLY` (LinkedIn) → bu sitede başvurulmaz. İlan "Easy Apply" ise `OTHER_STOP` (metin: `docs/sites/linkedin.md`); şirket sitesine gidiyorsa oranın anahtarıyla devam et.
 
-Son iki durumda kayıt yapma: ilan `scored` kalır, sonraki çalıştırmanın `resume` listesinde gelir.
+Site ve şirket limitinde kayıt yapma: ilan `scored` kalır, sonraki çalıştırmanın `resume` listesinde gelir.
 
 Deneme modunda günlük limit sayılmaz; yalnızca `run status` içindeki `sites_closed`'a bak.
 
@@ -190,7 +191,9 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 |---|---|
 | `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
-| `SITE_…`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
+| `PACING` | `pnpm -s jat wait --seconds <wait_seconds>`, formu yerinde bırak, komutu tekrarla |
+| `SITE_DISABLED` | Profil sahibi siteyi kapatmış: `OTHER_STOP`, metne siteyi yaz |
+| `SITE_SEARCH_ONLY`, `SITE_CLOSED_…`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
 | `RUN_ENDED` | Başka bir oturum devraldı. Her şeyi durdur, profil sahibine söyle |
 | `DUPLICATE`, `POSSIBLE_DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED` | Hazırlıktan sonra değişmiş. Kayıt yapıldı (`status`), başka komut çağırma, sekmeyi göndermeden kapat, sonraki ilana geç |
 | Diğer | Bu ilanı bırak, özette yaz |
