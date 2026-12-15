@@ -55,7 +55,7 @@ Her çalıştırmadan önce (`/jat-run`, `/jat-scan`) bir **ön kontrol** yapıl
 | | `salary.EUR.net`, `salary.EUR.gross` | Yıllık |
 | | `sites` | En az 1 site açık |
 | `answers.yaml` | `notice_period`, `military_service`, `requires_visa_sponsorship`, `earliest_start_date` | |
-| `cv/main.tex` | Dosya var, **örnek CV değil**, derleniyor, **tek sayfa** | Ön kontrolde derlenip kontrol edilir |
+| CV | Dosya var, **örnek CV değil**, metni okunabiliyor, en fazla `cv.max_pages` sayfa (varsayılan 2); uyarlama açıksa `cv/main.tex` derleniyor | Ön kontrolde bakılır (§6) |
 | Başvuru e-postası şifresi | Ayarlar'dan girilmiş, bağlantı çalışıyor | Ön kontrolde bağlantı denenir (§12) |
 
 İsteğe bağlı alanlar (`linkedin`, `github`, `onsite_cities`, `custom` cevaplar vb.) boş kalabilir.
@@ -143,7 +143,18 @@ Ek kurallar:
 
 ## 6. CV ve ön yazı
 
-### 6.1 CV uyarlama
+### 6.0 Hangi CV gönderilir
+
+`profile.yaml > cv.mode` belirler, Ayarlar'dan değiştirilir:
+
+| Ayar | Ne gönderilir |
+|---|---|
+| `as_is` (varsayılan) | Profil sahibinin yüklediği CV, **hiç değiştirilmeden**. PDF yüklediyse o PDF'in kendisi, `.tex` yüklediyse derlenmiş hâli. Her ilana aynı CV gider, ilana göre yalnızca ön yazı ve form cevapları değişir |
+| `tailored` | Ana CV (`cv/main.tex`) her ilana göre uyarlanır (§6.1) |
+
+Her iki durumda da gönderilen PDF'in bir kopyası başvurunun klasöründe saklanır. Uydurma yasağı (§1.1) ön yazı ve form cevapları için aynen geçerlidir; karşılaştırma yüklenen CV'nin metniyle yapılır.
+
+### 6.1 CV uyarlama (`tailored`)
 - Kaynak her zaman `cv/main.tex` dosyasıdır. Kaynak dosya değiştirilmez. Uyarlanmış CV başvurunun klasörüne yazılır.
 - Yapılabilenler:
   - Madde ve bölüm sırasını değiştirmek
@@ -154,7 +165,7 @@ Ek kurallar:
   - Yeni deneyim, proje, yetenek, sertifika veya rakam eklemek
   - Tarih ve unvan değiştirmek
   - Bir teknolojiyi "kullandım" demek (CV'de yoksa)
-- **CV tek sayfa kalır.** Derleme sonrası sayfa sayısı kontrol edilir. 1 sayfayı aşarsa kısaltılır.
+- Uyarlanmış CV `cv.max_pages` sınırını (varsayılan 2) aşmaz. Derleme sonrası sayfa sayısı kontrol edilir, aşarsa kısaltılır.
 - PDF derlenemezse başvuru yapılmaz, başvuru `takıldı` durumuna alınır.
 - CV her zaman İngilizcedir. İlanın dilinden bağımsızdır.
 
@@ -177,6 +188,7 @@ Ek kurallar:
   - Dönem dönüşümü: TRY aylık, USD ve EUR yıllık tutulur. Form farklı bir dönem soruyorsa ×12 veya ÷12 ile çevrilir.
   - Form tek bir rakam yerine aralık istiyorsa alt sınır olarak profildeki değer, üst sınır olarak %15 fazlası girilir.
 - **Bankada olmayan soru:** cevap uydurulmaz. Başvuru `takıldı` durumuna alınır, soru dashboard'da gösterilir. Profil sahibi cevap verdiğinde cevap `answers.yaml`'a eklenir ve başvuru tekrar denenir.
+- **Vize sponsorluğu:** ilanın ülkesi `work_authorization` listesindeyse cevap "hayır"dır. Değilse profildeki `requires_visa_sponsorship` değeri kullanılır. Ülke anlaşılamıyorsa bilinmeyen sorudur.
 - **Evet/hayır tipi yeterlilik soruları** ("X yıl Y deneyiminiz var mı?") CV'deki gerçeğe göre cevaplanır. Cevap "hayır" olmak zorundaysa ve bu yüzden ilan elenecekse yine de doğru cevap verilir.
 - İsteğe bağlı demografik sorular (cinsiyet, etnik köken, engellilik) için `answers.yaml > demographics` kullanılır. Varsayılan değer "belirtmek istemiyorum"dur.
 
@@ -241,7 +253,7 @@ Aşağıdaki durumlarda başvuru gönderilmez. İlan `takıldı` veya `kuyrukta`
 | Maaş TRY / USD / EUR dışında bir para biriminde soruldu | Kuyruğa alınır |
 | Kimlik, pasaport, adli sicil veya ödeme istendi | Başvurulmaz, ilan `şüpheli` olarak işaretlenir |
 | Başvuru ücreti, Telegram/WhatsApp'a yönlendirme, kişisel e-postaya CV isteme | Başvurulmaz, `şüpheli` olarak işaretlenir |
-| CV derlenemedi veya tek sayfaya sığmadı | `takıldı` |
+| CV derlenemedi veya sayfa sınırını aştı | `takıldı` |
 | İlan kapanmış | `atlandı (kapalı)` |
 
 ---
