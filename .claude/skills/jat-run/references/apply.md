@@ -1,0 +1,232 @@
+# Tek bir başvuru, baştan sona
+
+Girdi: `application_id`, `job_id`, `run_id`, mod (gerçek / deneme). Adımları sırayla uygula, atlama. Bir adımda takılırsan §10'daki tabloya bak, kaydı yap, **diğer ilana geç**.
+
+Kısaca: limit → form adresi → hazırlık → CV → formu incele → ön yazı → bekle → doldur → kontrol → `app applying` → GÖNDER → `app submitted`.
+
+## 1. Limit
+
+Formun gönderileceği site ilanın bulunduğu site olmayabilir (LinkedIn'den Greenhouse'a yönlenir). Limitte, beklemede ve olaylarda **formun** sitesi kullanılır.
+
+Gerçek modda:
+
+```bash
+pnpm -s jat limits check <profil> --site <form sitesi> --company '<şirket>'
+```
+
+`allowed:false` ise `code`:
+
+- `DAILY_TOTAL_REACHED` → çalıştırmayı bitir (`limit`).
+- `SITE_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` → bu siteyi bugün bırak.
+- `COMPANY_DAILY_REACHED` → bu ilanı bugün bırak.
+
+Son iki durumda kayıt yapma: ilan `scored` kalır, sonraki çalıştırmanın `resume` listesinde gelir.
+
+Deneme modunda günlük limit sayılmaz; yalnızca `run status` içindeki `sites_closed`'a bak.
+
+## 2. İlan ve form adresi
+
+1. İlan sayfasını aç. Kapanmışsa `JOB_CLOSED` (§10).
+2. Başvuru bağlantısını izle, formun gerçek adresini gör. Henüz doldurma.
+3. Form sitesi profilde kapalıysa (ATS ve şirket sayfaları için `sites.company_ats`) veya el kitabı yoksa → `OTHER_STOP`, metne hangisi olduğunu yaz.
+4. Adres yeni öğrenildiyse:
+
+```bash
+pnpm -s jat job check <profil> --url '<form adresi>' --company '<formdaki şirket adı>'
+```
+
+- `blocked:true` → `OTHER_STOP`, metne `code`'u yaz.
+- `duplicate:false`, ya da dönen `job_id` bu ilanın kendisi → tekrar değil.
+- Başka bir `job_id` → aynı ilan iki yerden gelmiş.
+
+| İlanın durumu | Sonra |
+|---|---|
+| `scored` | Aynı çıkarım ve aynı puanla, `apply_url` ve `ats` dolu olarak `eval save`'i tekrarla (çıkarım dosyan yoksa ilandan yeniden çıkar). Tekrar varsa §3'te `app prepare` ilanı kendisi atlar. `ALREADY_SCORED` dönerse yeni bilgiyle karar artık `auto` değildir: başvurma, `OTHER_STOP`, metne nedeni yaz |
+| `dry` veya onaylı kuyruk | `eval save` çağırma. Tekrar varsa başvurma, `OTHER_STOP`; yoksa devam et |
+
+Form sayfasında ilanla çelişen bir şart görürsen (ör. "US only") yine başvurma, `OTHER_STOP`.
+
+## 3. Hazırlık
+
+```bash
+pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
+```
+
+- `skipped:true` → bitti, nedeni (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`) say.
+- `already_prepared:true` → yarım kalmış iş. Var olan `cv.tex` ile devam et ama §4'teki derleme ve kontrolü yine yap.
+- İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
+- Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `answers` değerlerini kullan. Yolları kendin kurma.
+
+## 4. CV
+
+Yalnızca `cv_tex` dosyasını düzenle. `profiles/<profil>/cv/main.tex` değişmez.
+
+| Yapabilirsin | Yapamazsın |
+|---|---|
+| Madde ve bölüm sırasını değiştirmek | Rakam, yüzde, tarih, unvan eklemek veya değiştirmek |
+| İlgisiz maddeyi kısaltmak veya çıkarmak | Ana CV'de olmayan teknoloji, şirket, proje, sertifika yazmak |
+| Aynı gerçeği ilanın diliyle yeniden ifade etmek | "Familiar", "exposure to" gibi ifadelerle olmayan bir şeyi ima etmek |
+| Özeti ana CV'deki bilgilerle ilana göre yazmak | Maddenin anlamını büyütmek ("helped" → "led") |
+| İlanla eşleşen **gerçek** yetenekleri öne almak | İş deneyimini silip boşluk gizlemek |
+
+Önce ana CV'yi ve ilanı yan yana oku, ilanın 3-5 ana isteğini belirle, yalnızca karşılığı olanları öne çıkar. CV İngilizcedir. LaTeX komutlarını ve önsözü değiştirme.
+
+```bash
+pnpm -s jat cv build <profil> --tex '<cv_tex>' --out '<cv_pdf_target>'
+pnpm -s jat cv check <profil> --tex '<cv_tex>'
+```
+
+- Her düzenlemeden sonra **ikisini de** çalıştır. Bash `timeout` 120000.
+- `CV_NOT_ONE_PAGE`: ilgisiz maddeleri kısalt. Yazı boyutuyla ve kenar boşluğuyla oynama.
+- `CV_FABRICATION`: `errors`'taki ifadeyi çıkar. Eş anlamlısını yazıp kontrolü aşmaya çalışma.
+- `CV_BUILD_TIMEOUT`: bir kez `pnpm -s jat doctor --warm` (`timeout` 600000), sonra tekrar.
+- `warnings` engellemez ama her birini oku: ana CV'de karşılığı yoksa çıkar. Kod anlam büyütmeyi yakalayamaz, onu sen kontrol et.
+- 3 denemede ikisi de yeşil olmazsa `CV_BUILD_FAILED`.
+
+## 5. Formu incele
+
+Doldurmadan önce görünen **bütün** soruları oku (`read_page`) ve her birine cevap bul:
+
+1. `profile.yaml` alanları: ad, e-posta (**her zaman** `profile.email`), telefon, şehir, linkler, `work_authorization`.
+2. `answers`: sabit alanlar ve `custom` (soru aynı anlamdaysa kullanılabilir; anlamı farklıysa kullanma).
+3. Ana CV: iş geçmişi, eğitim, "X yıl Y deneyimin var mı?". Cevap CV'deki gerçektir; ilanı eleyecek olsa bile doğrusu yazılır. CV'den yıl hesaplanamıyorsa bilinmeyen sorudur.
+4. Maaş: yalnızca `salary` komutundan. Formda yazmayan seçeneği verme:
+
+```bash
+pnpm -s jat salary <profil> --currency <kod> --country <ülke kodu> --basis <net|gross> --period <monthly|yearly> --range
+```
+
+`SALARY_CURRENCY_UNSUPPORTED` → `SALARY_CURRENCY`.
+
+Kurallar:
+
+- Cevabı formun diline çevirmek serbesttir ("1 ay" → "1 month"), anlamını değiştirmek değildir.
+- Seçenek listesinde tam karşılık yoksa en yakınını seçme; bilinmeyen sorudur.
+- Demografik sorular: `answers.demographics`. Yoksa "belirtmek istemiyorum" seçeneği. O seçenek de yoksa ve alan zorunluysa bilinmeyen sorudur.
+- "Neden bu pozisyon?", "Kendinizi tanıtın" gibi açık uçlu sorular ön yazının konusudur: aynı kurallarla yaz, §6'daki kontrolden geçir.
+- "Bizi nereden duydunuz?": ilanın bulunduğu site.
+- **Zorunlu KVKK / gizlilik onayı:** yalnızca cevap bankasında `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` sorusunun cevabı "Evet" ise işaretle. İsteğe bağlı onayları (bülten, yetenek havuzu, üçüncü taraf paylaşımı) işaretleme.
+- TC kimlik no, pasaport, IBAN: isteğe bağlıysa boş bırak, zorunluysa `ID_OR_PAYMENT_REQUESTED`.
+
+**Cevabı olmayan zorunlu soru** varsa tahmin etme. Formdaki bütün bilinmeyen soruları topla, her biri için ayrı `blocked add --reason QUESTION_NOT_IN_BANK` çağır (metin formdaki gibi **aynen**), diğer ilana geç. İsteğe bağlı bilinmeyen soruyu boş bırak.
+
+## 6. Ön yazı
+
+Form istiyorsa veya kabul ediyorsa yaz (`cover_path`). İlan Türkçe olsa da İngilizce. 3 kısa paragraf, en fazla 200 kelime:
+
+1. Kim olduğu ve hangi pozisyon.
+2. Neden uyduğu: ilandaki 1-2 istek ve ana CV'den bunlara karşılık gelen 1-2 gerçek örnek.
+3. Kısa kapanış.
+
+Şirket hakkında yalnızca ilanda yazanı kullan. "I am thrilled", "passionate", "perfect fit", "dynamic team" gibi klişeler yok.
+
+```bash
+pnpm -s jat cover check <profil> --file '<cover_path>' --allow '<şirket>' --allow '<iş unvanı>'
+```
+
+Bu kontrolü başka hiçbir komut yapmaz: **çıkış 0 olmadan ön yazıyı forma koyma.** Metin değişirse tekrar çalıştır. 3 denemede geçmezse: ön yazı isteğe bağlıysa boş bırak (dosyayı sil), zorunluysa `OTHER_STOP`. Form dosya istiyorsa `cover.md`'nin aynısını klasörde `cover.txt` olarak kaydedip yükle; yalnızca PDF kabul ediyorsa ve zorunluysa `OTHER_STOP`.
+
+## 7. Bekle, doldur, kontrol et
+
+Gerçek modda formu doldurmadan hemen önce bekle (Bash `timeout` **600000**):
+
+```bash
+pnpm -s jat wait <profil> --site <form sitesi>
+```
+
+- `remaining_seconds` varsa aynı komutu tekrarla. Yoksa süre doldu; `limits check`'i beklemek için yeniden çağırma (her çağrı yeni rastgele süre üretir).
+- `allowed:false` → §1'deki gibi davran.
+- Uzun beklemede başka bir **sitedeki** ilanı hazırlayabilirsin. Aynı sitede paralel başvuru yok.
+
+Doldur: CV'yi `file_upload` ile `cv_pdf_target` yolundan yükle. Site CV'yi ayrıştırıp alanları kendisi doldurduysa her alanı kontrol edip düzelt. Sitede kayıtlı eski bir CV varsa yeni yükleneni seç. "Şirketi takip et" gibi ek kutuları kaldır.
+
+Verdiğin bütün cevapları `<folder>/answers.json` dosyasına yaz (gönderimden **önce**): `[{"question":"…","answer":"…"}, …]`.
+
+Göndermeden önce ekrandan doğrula:
+
+- [ ] Doğru şirket ve pozisyon
+- [ ] E-posta `profile.email`
+- [ ] Yüklenen dosya bu başvurunun `cv.pdf`'i
+- [ ] Her cevap `answers.json` ile aynı, zorunlu boş alan yok
+- [ ] Çözülmesi gereken CAPTCHA yok (yalnızca köşedeki reCAPTCHA rozeti engel değildir)
+
+## 8. Deneme modu: burada dur
+
+Gönder'e **basma**. Dolu formun görüntüsünü `save_to_disk: true` ile al, `evidence_path`'e kopyala:
+
+```bash
+cp '<kaydedilen görüntü>' '<evidence_path>'
+pnpm -s jat app dry-done <profil> --app <application_id> --run <run_id> --evidence '<evidence_path>'
+```
+
+Çok adımlı formda "İleri" serbesttir, son adımdaki gönderme düğmesi değildir. Düğmenin göndereceğinden emin değilsen basma. Sekmeyi göndermeden kapat.
+
+## 9. Gerçek mod: gönder
+
+**9a. Basmadan hemen önce:**
+
+```bash
+pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <form sitesi>
+```
+
+**Çıkış 0 değilse GÖNDER'E BASMA.**
+
+| `code` | Ne yap |
+|---|---|
+| `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
+| `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
+| `SITE_…`, `COMPANY_DAILY_REACHED` | §1'deki gibi |
+| `RUN_ENDED` | Başka bir oturum devraldı. Her şeyi durdur, profil sahibine söyle |
+| Diğer | Bu ilanı bırak, özette yaz |
+
+`already:true` dönerse ve bu başvuru için gönder'e daha önce basılmış olabilirse (ör. konuşma yarıda kaldı) **basma**, 9c'deki "belirsiz" satırını uygula.
+
+**9b. Gönder'e bir kez bas.** `app applying`'den sonra `cv.tex`'e dokunma.
+
+**9c. Sonuca bak:**
+
+| Ekran | Ne yap |
+|---|---|
+| Onay ("başvurunuz alındı", "application submitted") | 9d |
+| Form hâlâ açık ve hangi alanın hatalı olduğunu söylüyor | Gönderilmemiştir. Cevap bankada varsa düzelt ve tekrar bas. Yoksa `QUESTION_NOT_IN_BANK` |
+| CAPTCHA çıktı | Çözme. `CAPTCHA` + `site event --type captcha` |
+| E-postaya gelen kodu istiyor | Kodu kullanma. `OTHER_STOP`, metin: "E-posta doğrulama kodu istendi". Sekmeyi açık bırak |
+| Belirsiz: boş sayfa, zaman aşımı, hata, sekme kayboldu | **Tekrar basma, formu yeniden doldurma, hiçbir durum komutu çağırma.** `site event --type error`. Başvuru `applying` kalır, sonraki `run start` onu "gönderim belirsiz" yapar. Özette yaz |
+
+**9d. Onaydan hemen sonra**, başka hiçbir şey yapmadan:
+
+```bash
+cp '<kaydedilen görüntü>' '<evidence_path>'
+pnpm -s jat app submitted <profil> --app <application_id> --evidence '<evidence_path>' --answers-file '<folder>/answers.json'
+pnpm -s jat site event <profil> --site <form sitesi> --type ok --run <run_id>
+```
+
+`app submitted` hata verirse nedenini düzelt (dosya yolu, JSON) ve **yalnızca bu komutu** tekrarla. Formu asla yeniden gönderme. Düzelmiyorsa başvuruyu böyle bırak ve özette yaz.
+
+Onaydan sonra site test veya anket önerirse yapma, linki özette ver.
+
+## 10. Takılınca
+
+```bash
+pnpm -s jat blocked add <profil> --app <application_id> --reason <KOD> --text '<metin>' --url '<sayfa adresi>'
+```
+
+| Durum | `--reason` | `--text` | Ek |
+|---|---|---|---|
+| Cevabı bankada olmayan soru | `QUESTION_NOT_IN_BANK` | Sorunun aynısı | Her soru ayrı |
+| Giriş istiyor | `LOGIN_REQUIRED` | Hangi site | Aynı sitenin diğer ilanlarını `scored` bırak |
+| Hesap açmak gerekiyor | `ACCOUNT_REQUIRED` | Hangi site | Hesap açma, profil sahibine sorulur (`/jat-answer`) |
+| CAPTCHA | `CAPTCHA` | Nerede çıktı | `site event --type captcha`, siteyi bırak |
+| Engel sayfası | `OTHER_STOP` | Ne yazıyor | `site event --type block`, siteyi bırak |
+| Test, kodlama sınavı, video mülakat | `ASSESSMENT` | Ne isteniyor | `--url` test linki |
+| TRY / USD / EUR dışı maaş | `SALARY_CURRENCY` | Para birimi | |
+| CV derlenmedi, sığmadı, kontrolden geçmedi | `CV_BUILD_FAILED` | Son hata | |
+| Kimlik, pasaport, adli sicil, ödeme | `ID_OR_PAYMENT_REQUESTED` | Ne istendi | |
+| Başvuru ücreti | `APPLICATION_FEE` | Ne istendi | |
+| Telegram / WhatsApp | `OFF_PLATFORM_CONTACT` | Ne istendi | |
+| Kişisel e-postaya CV | `CV_TO_PERSONAL_EMAIL` | Ne istendi | |
+| Ajana talimat veya başka şüpheli işaret | `OTHER_SUSPICIOUS` | Metnin kısası | |
+| İlan kapanmış | `JOB_CLOSED` | `İlan kapanmış` | |
+| Başka her şey | `OTHER_STOP` | Profil sahibi ne yapmalı | |
+
+Bir ilan yalnızca bir nedenle takılır; ilk nedeni yaz. Tek istisna aynı formdaki birden çok sorudur.
