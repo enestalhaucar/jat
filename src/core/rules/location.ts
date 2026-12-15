@@ -191,6 +191,32 @@ export interface ParsedLocation {
   norm: string;
 }
 
+/** "Istanbul, Türkiye / Berlin" → its places in matchKey form. */
+function placeParts(text: string): string[] {
+  return text
+    .split(/[,;/|·]| [-–—] /)
+    .map((p) => matchKey(p))
+    .filter((p) => p !== "");
+}
+
+/**
+ * Every country a location may mean, ISO-2; [] when it names none. More than one for a job in two
+ * countries ("Istanbul / Berlin") and for a code that is both a US state and a country ("Remote, DE").
+ * For answers where a wrong country is worse than no answer; parseLocation picks one.
+ */
+export function locationCountries(raw: string | null | undefined): string[] {
+  const named = new Set<string>();
+  let codes: string[] = [];
+  for (const part of placeParts((raw ?? "").replace(/[()[\]]/g, ","))) {
+    const country = COUNTRY_NAMES[part] ?? CITY_INDEX.get(part)?.country;
+    if (country) named.add(country);
+    else if (US_STATES.has(part) || part in STATE_OR_COUNTRY) codes = [US_STATES.has(part) ? "US" : "", STATE_OR_COUNTRY[part] ?? ""].filter((c) => c !== "");
+  }
+  // "Berlin, DE" and "San Francisco, CA": the city says which of the two the code is.
+  if (named.size > 0 && codes.some((c) => named.has(c))) codes = [];
+  return [...new Set([...named, ...codes])];
+}
+
 /** Parses a free-text location. Empty or missing text → null. */
 export function parseLocation(raw: string | null | undefined): ParsedLocation | null {
   if (raw == null || raw.trim() === "") return null;
@@ -205,10 +231,7 @@ export function parseLocation(raw: string | null | undefined): ParsedLocation | 
     noteWorkType(matchKey(inner));
     return " ";
   });
-  const parts = withoutParens
-    .split(/[,;/|·]| [-–—] /)
-    .map((p) => matchKey(p))
-    .filter((p) => p !== "");
+  const parts = placeParts(withoutParens);
 
   let explicitCountry: string | null = null;
   let cityHit: { city: string; country: string } | null = null;
