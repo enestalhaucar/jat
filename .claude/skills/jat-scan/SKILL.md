@@ -38,6 +38,18 @@ Atlanma nedenleri: …
 Atlanan siteler: …
 ```
 
+**Az ilan çıktıysa nedenini söyle ve tek bir somut öneri ver.** "Uygun ilan yok" deyip bırakma. Sayılara bak:
+
+| En çok eleyen | Öneri |
+|---|---|
+| `SENIORITY_ABOVE_RANGE` | Kaç ilanın bir yıl farkla kaçtığını say. "Deneyim payını 2'den 3'e çıkarırsan bu 4 ilan da girer." Aradaki fark büyükse önerme |
+| `TECH_NO_OVERLAP` | CV'de olup profilde olmayan teknoloji var mı bak, varsa eklemeyi öner |
+| `LANGUAGE_NOT_ALLOWED` | Hangi dil olduğunu yaz. Profil sahibi o dili bilmiyorsa önerme |
+| `REMOTE_REGION_UNKNOWN` (kuyrukta) | Dashboard'dan bakıp onaylayabileceğini söyle |
+| Arama zaten az sonuç döndürdü | Aranmayan rol adını (ör. "Mobile Engineer") veya daha geniş uzaktan bölgeyi öner |
+
+Ayarı kendin değiştirme. Profil sahibi "olur" derse `profile set` ile yaz.
+
 Uygun ilanların bir sonraki gerçek `/jat-run`'da tek tek sorulmadan gönderileceğini söyle. Profil sahibi bir ilanı istemiyorsa `blacklist add` ile ekle:
 
 ```bash

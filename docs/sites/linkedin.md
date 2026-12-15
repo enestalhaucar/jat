@@ -18,11 +18,23 @@ Profil sahibi elle başvurduktan sonra dashboard'da (Takılanlar, Kuyruk veya ba
 ## Arama
 
 ```
-https://www.linkedin.com/jobs/search/?keywords=<sorgu>&location=Turkey&f_TPR=r604800&sortBy=DD
+https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r604800&f_WT=2&sortBy=DD
 ```
 
+- **Yeri `geoId` ile ver.** `location=European Union` gibi bir metin yok sayılıyor, LinkedIn hesabın kendi ülkesinde arıyor. Sonuçların üstünde yazan yeri (ör. "European Union") mutlaka kontrol et.
+
+| Yer | `geoId` | Durum |
+|---|---|---|
+| Avrupa Birliği | `91000000` | Denendi, 2026-12-15 |
+| Türkiye | `102105699` | Denenmedi. Hesap Türkiye'deyse `location=Turkey` çalışıyor |
+| Dünya geneli | `92000000` | Denenmedi |
+
+  Başka ülke için yeri sayfadaki yer kutusundan seç, adreste oluşan `geoId`'yi bu tabloya ekle.
+- `f_WT`: `2` uzaktan, `1` ofis, `3` hibrit. Yalnızca `2` denendi. Profil uzaktan çalışmaya açıksa önce kendi ülkesinde, sonra `f_WT=2` ile daha geniş bir bölgede ara.
 - `f_TPR`: `r86400` (24 saat), `r604800` (hafta).
-- Adres `/jobs/search-results/` olarak değişir ve "AI-powered job search" açılır; filtrelerin bir kısmı kaybolabilir. "Remote" ve bölge için sayfadaki "Workplace type" filtresini kullan (denenmedi).
+- "We had trouble finding exact matches" veya "may not be exact matches" yazısının altındakiler aramanın sonucu değildir.
+- Adres `/jobs/search-results/` olarak değişir ve "AI-powered job search" açılır, bu normaldir.
+- İlan başka bir dildeyse (İtalyanca, Almanca) `posting_language`'a o dili yaz, kararı kod verir.
 - Az gez: çalıştırma başına en fazla 2 sorgu, sorgu başına 1-2 sayfa, ilanlar arasında birkaç saniye. Profil sayfalarına, "People you can reach out to"ya girme.
 - "Get job alerts", "Show match details", "Tailor my resume" ve diğer Premium düğmelerine dokunma.
 
