@@ -1,0 +1,94 @@
+# Arama, kayıt ve puanlama
+
+`/jat-run` ve `/jat-scan` aynı adımları kullanır.
+
+## 1. Hangi siteler
+
+`pnpm -s jat profile show <profil>` çıktısında `profile.sites` altında `true` olanlar. Bugün kapalı olanları (`sites_closed`) atla.
+
+| `--site` anahtarı | El kitabı |
+|---|---|
+| `linkedin` | `docs/sites/linkedin.md` |
+| `indeed` | `docs/sites/indeed.md` |
+| `glassdoor` | `docs/sites/glassdoor.md` |
+| `kariyer_net` | `docs/sites/kariyer-net.md` |
+| `greenhouse`, `lever`, `workday`, `ashby` | `docs/sites/<anahtar>.md` (`sites.company_ats` açıksa) |
+| Başka ATS | ATS'in adı (`smartrecruiters`); şirketin kendi formuysa `company_ats` |
+
+- Siteye gitmeden önce `docs/sites/_common.md` (varsa) ve sitenin el kitabını oku; arama adresi, alanların yeri ve durma işaretleri oradadır.
+- **El kitabı yoksa o siteyi atla** ve özette "el kitabı yok" diye yaz. Adresleri ve akışı tahmin etme.
+- ATS'ler genelde arama yeri değil, başvuru yeridir. El kitabında arama bölümü yoksa orada arama yapma.
+- Anahtarı her komutta aynı yaz: limitler ve site olayları bu anahtarla eşleşir.
+
+## 2. Arama
+
+- Sorgular: önce `roles.primary`, sonra `roles.secondary`; her biri için remote ve `location.onsite_countries` / `onsite_cities`. Önce yeni ilanlar.
+- İnsan temposu: aynı anda tek sekmede tek site. Sorgu başına en fazla 3 sonuç sayfası. Bir sayfadaki ilanların hepsi tanıdıksa o sorguyu bitir.
+- Bir turda en fazla ~25 yeni ilan topla, puanla, sonra (`/jat-run`'da) başvurulara geç. Hak kaldıysa yeni tura başla.
+- Yazılımla hiç ilgisi olmayan sonuçları (satış, muhasebe) kaydetmeden geç, sayısını tut. Yazılımla ilgili her ilanı kaydet: atlanma nedeni kayda girsin.
+
+Sitede sorun çıkarsa:
+
+| Durum | Komut | Sonra |
+|---|---|---|
+| CAPTCHA, "insan mısın" ekranı | `site event --type captcha` | O siteyi bugün bırak |
+| Engel / "access denied" / Cloudflare duvarı | `site event --type block` | O siteyi bugün bırak |
+| Hata sayfası, yüklenmeyen sayfa | `site event --type error` | Bir kez daha dene; kod 3 ardışık hatada siteyi kapatır |
+| Giriş istiyor | — | Siteyi bu çalıştırmada bırak, profil sahibine hangi siteye giriş yapacağını söyle |
+
+```bash
+pnpm -s jat site event <profil> --site <site> --type captcha --detail '<ne gördün>' --run <run_id>
+```
+
+`/jat-scan`'de çalıştırma yoktur, `--run` verme.
+
+## 3. Kayıt
+
+**Listeden hızlı kontrol** (sayfayı açmadan, kayıt eklemez):
+
+```bash
+pnpm -s jat job check <profil> --url '<ilan URL>' --company '<şirket>' --title '<başlık>' --location '<lokasyon>'
+```
+
+- `blocked:true` → bırak, `code`'u say.
+- `duplicate:true` ve `application_status` `found` dışında → bırak, zaten biliniyor.
+- `duplicate:true` ve `application_status:"found"` → kaydedilmiş ama puanlanmamış. Dönen `job_id` ile §4'ten devam et.
+- İkisi de `false` → ilanı aç.
+
+**Kaydet:** ilanın tam metnini (`get_page_text`, "devamını göster" açık) menü ve benzer ilanlar olmadan geçici dosyaya yaz:
+
+```bash
+pnpm -s jat job add <profil> --site <site> --url '<ilan URL>' --company '<şirket>' --title '<başlık>' --location '<lokasyon>' --raw-text-file '<metin dosyası>'
+```
+
+Aynı cevapları verebilir (ör. metinde yasaklı kelime); kurallar aynıdır. Yeni kayıtta `job_id` ve `application_id` döner, ikisini de not et.
+
+## 4. Çıkar ve puanla
+
+1. Alanları `extraction.md`'ye göre çıkar, JSON'u geçici dosyaya yaz.
+2. Aşağıdaki tabloya göre puan ver.
+3. Kaydet, kararı koddan al:
+
+```bash
+pnpm -s jat eval save <profil> --job <job_id> --extracted-file '<json dosyası>' --score <0-100> --reasons '<2-3 cümle>'
+```
+
+| Ölçüt | Ağırlık | Tam puan | Orta | Düşük |
+|---|---|---|---|---|
+| Rol uyumu | 35 | `roles.primary` ile aynı iş: 30-35 | `roles.secondary`: 20-29 | Uzak veya karışık rol: 0-19 |
+| Teknoloji örtüşmesi | 30 | Zorunluların çoğu `tech.core`'da: 24-30 | Yarısı, veya çoğu `tech.familiar`: 12-23 | Tek bir ortak teknoloji: 0-11 |
+| Kıdem | 15 | `experience.years` istenen aralığın içinde: 13-15 | Esneme payıyla içinde: 7-12 | Sınırda: 0-6 |
+| Lokasyon / remote | 10 | Remote (izin uygun) veya kendi şehri: 9-10 | Başka şehir, hibrit: 5-8 | Belirsiz: 0-4 |
+| Şirket ve ilan | 10 | Görev, ekip ve ürün net: 8-10 | Normal: 5-7 | Belirsiz, kopyala-yapıştır ilan: 0-4 |
+
+- Puan bu beş sayının toplamıdır. Eşiği bilerek puanı ayarlama; eşik kodun işidir.
+- `--reasons`: neden uyduğu ve en zayıf yanı, Türkçe. Örn. `'Rol 33, teknoloji 26, kıdem 13, lokasyon 10, şirket 6. Java ve Spring Boot ana yığın. Kubernetes isteniyor, CV'\''de yok.'`
+
+| `outcome` | Anlam | Ne yap |
+|---|---|---|
+| `auto` | Filtreler ve eşik geçildi (`scored`) | Başvuru listesine al |
+| `queue` | Sınırda veya bilinmeyen var (`queued`) | Başvurma. Kuyrukta kalır |
+| `skip` | Filtre veya puan eledi | Bırak, `codes`'u say |
+| `suspicious` | Şüpheli işaret | Bırak, özette yaz |
+
+Kararı beğenmediğin için alanları veya puanı değiştirip tekrar çağırma. Tekrar çağrı yalnızca gerçek bir okuma hatasını düzeltmek ya da `apply_url` eklemek içindir. `ALREADY_SCORED` veya `FINAL_STATUS` dönerse hiçbir şey yazılmamıştır.

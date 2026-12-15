@@ -166,7 +166,7 @@ pnpm -s jat job add enes --site indeed --url "https://indeed.com/viewjob?jk=9" -
 → {"duplicate":false,"blocked":true,"code":"CURRENT_EMPLOYER","detail":"Şu Anki Şirket A.Ş."}
 ```
 
-`match`: `canonical_url` | `apply_url` | `dedupe_key`. Tekrar cevabı, kara liste cevabından önce gelir. Ajan `duplicate` veya `blocked` görünce ilanı bırakır.
+`match`: `canonical_url` | `apply_url` | `dedupe_key`. Tekrar cevabı, kara liste cevabından önce gelir. Ajan `duplicate` veya `blocked` görünce ilanı bırakır; tek istisna `application_status: "found"` olan tekrardır (kaydedilmiş ama puanlanmamış, ör. çalıştırma yarıda kaldı): ajan dönen `job_id` ile `eval save`'e devam eder.
 
 ### `job check <profil> --url <url> [--company <şirket>] [--title <başlık>] [--location <lokasyon>]`
 
