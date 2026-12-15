@@ -58,10 +58,11 @@ pnpm -s jat <komut> [argümanlar]
 | `APPLICATION_NOT_FOUND` | eval save, app, blocked add | Bu profilde böyle bir başvuru yok |
 | `STALE_WRITE` | eval save, run, app, blocked | Durum aynı anda başka yerden (dashboard) değişti; hiçbir şey yazılmadı, tekrar dene |
 | `PATH_NOT_ALLOWED` | cv, cover, app submitted, app dry-done | Yol `data/` veya `profiles/<isim>/` dışında; `--evidence` için başvuru klasörünün dışında (sembolik linkler çözülerek bakılır) |
-| `CV_MISSING` | cv build, cv check, cover check, preflight, app | CV dosyası (`cv/main.tex` veya başvurunun `cv.tex`'i) yok |
-| `CV_IS_EXAMPLE` | preflight, cv import | `cv/main.tex` hâlâ `profiles/example`'ın örnek CV'si (boşluk farkları sayılmaz) |
+| `CV_MISSING` | cv build, cv check, cover check, preflight, app | CV dosyası (`cv/source.pdf`, `cv/main.tex` veya başvurunun `cv.tex`'i) yok. `app applying`'de: başvuru başka bir `cv.mode` ile hazırlanmış olabilir, `app prepare`'i tekrarla |
+| `CV_IS_EXAMPLE` | preflight, cv import, app prepare | CV hâlâ `profiles/example`'ın örnek CV'si (boşluk farkları sayılmaz; derlenmiş PDF'i de tanınır) |
+| `CV_TEXT_UNREADABLE` | preflight, cover check, app prepare, app applying | Gönderilecek PDF'te okunabilir yazı yok (taranmış): ön yazı karşılaştırılamaz. Profil sahibi yazısı seçilebilen bir PDF yükler |
 | `CV_FILE_EMPTY`, `CV_FILE_TOO_BIG`, `CV_FILE_TYPE` | cv import | Dosya boş, 5 MB'tan büyük ya da uzantısı `.tex` / `.pdf` değil. Hiçbir şey yazılmadı |
-| `CV_NOT_TEX`, `CV_NOT_UTF8`, `CV_NOT_PDF` | cv import | İçerik uzantıya uymuyor (tam bir LaTeX belgesi değil, UTF-8 değil, PDF değil veya bozuk) |
+| `CV_NOT_TEX`, `CV_NOT_UTF8`, `CV_NOT_PDF` | cv import (PDF için preflight ve app prepare de) | İçerik uzantıya uymuyor (tam bir LaTeX belgesi değil, UTF-8 değil, PDF değil veya bozuk) |
 | `CV_PDF_LOCKED`, `CV_PDF_TOO_LONG` | cv import | PDF şifreli ya da 20 sayfadan uzun |
 | `CV_TEMPLATE_PROFILE`, `CV_FOLDER_UNSAFE` | cv import | `example` profiline CV konmaz (git'te izlenir); profilin `cv` klasörü dışarıya giden bir bağ |
 | `CV_SOURCE_MISSING` | cv compare-source | `cv/source.pdf` yok; önce `cv import` |
@@ -69,9 +70,9 @@ pnpm -s jat <komut> [argümanlar]
 | `CV_SOURCE_UNREADABLE` | cv compare-source | PDF'in metni karşılaştırmaya yetmiyor (taranmış, başka dilde, başka CV); tek güvence profil sahibinin kontrolüdür |
 | `CV_BUILD_FAILED` | cv build, preflight | Derlenemedi; cv build'de `log` son ~30 satır. `tool_missing:true`: tectonic yok |
 | `CV_BUILD_TIMEOUT` | cv build, preflight | 60 sn'de bitmedi; önce `jat doctor --warm` |
-| `CV_TOO_MANY_PAGES` | cv build, preflight | CV bir sayfadan uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
+| `CV_TOO_MANY_PAGES` | cv build, preflight, app prepare, app applying | CV `profile.yaml > cv.max_pages`'ten (1-3, varsayılan 2) uzun; cv build'de `pages` sayfa sayısı. PDF kopyalanmaz |
 | `CV_FABRICATION` | cv check, app applying | Uyarlanmış CV'de ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
-| `COVER_FABRICATION` | cover check, app applying | Ön yazıda ana CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
+| `COVER_FABRICATION` | cover check, app applying | Ön yazıda gönderilen CV'de olmayan bilgi var; `errors` listesi aynı JSON'da |
 | `COVER_TOO_LONG` | cover check, app applying | 200 kelimeden uzun |
 | `COVER_NOT_ENGLISH` | cover check, app applying | Türkçe harf oranı %2'den fazla |
 | `RUN_NOT_FOUND` | site event, run end, app | Böyle bir çalıştırma yok (veya başka profilin) |
@@ -81,8 +82,8 @@ pnpm -s jat <komut> [argümanlar]
 | `PREFLIGHT_REQUIRED` | run start | Son 24 saatte tam ve yeşil ön kontrol yok. `state`: `missing` \| `red` \| `incomplete` (`--skip` kullanılmış) \| `stale` |
 | `MAIL_SYNC_REQUIRED` | run start | Son 2 saatte başarılı bir `mail sync` yok (RULES §8, deneme modu dahil). `state`: `missing` \| `error` (`last_error`) \| `stale` |
 | `NOT_PREPARED` | app applying, dry-done | Başvuru klasörü yok; önce `app prepare` |
-| `CV_NOT_BUILT` | app applying | `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
-| `CV_PDF_STALE` | app applying, app submitted | Klasördeki `cv.pdf`, `cv.tex`'in son derlemesinin yazdığı dosya değil (submitted'da: kontrolden geçen dosya değil). applying'de yeniden derle ve **yeni** dosyayı forma yükle |
+| `CV_NOT_BUILT` | app applying | Yalnızca `tailored`. `cv.tex` hiç başarıyla derlenmemiş veya PDF klasörün `cv.pdf`'ine yazılmamış |
+| `CV_PDF_STALE` | app applying, app submitted | `as_is`: hazırlanan PDF, profil sahibinin şu anki CV'si değil (yenisini yüklemiş ya da `.tex`'i değiştirmiş); `app prepare`'i tekrarla ve **yeni** `cv_pdf_target`'ı forma yükle. `tailored`: klasördeki `cv.pdf`, `cv.tex`'in son derlemesinin yazdığı dosya değil (submitted'da: kontrolden geçen dosya değil). applying'de yeniden derle ve **yeni** dosyayı forma yükle |
 | `CV_BUILD_STALE` | app applying, app submitted | `cv.tex` son başarılı derlemeden (submitted'da: gönderimden) sonra değişmiş |
 | `DAILY_TOTAL_REACHED`, `SITE_DAILY_REACHED`, `COMPANY_DAILY_REACHED`, `SITE_CLOSED_CAPTCHA`, `SITE_CLOSED_ERRORS` | app applying | Limit dolu veya site bugün kapalı; `reset_at` ile döner. `limits check` ve `wait`'te bunlar hata değil, cevaptır |
 | `DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`, `POSSIBLE_DUPLICATE`, `CRITERIA_CHANGED` | app applying | Hazırlıktan sonra değişen bir şey var; başvuru `atlandı` veya `kuyrukta` yapıldı (`status`). **Gönderme.** `app prepare`'de bunlar hata değil, `skipped:true` cevabıdır |
@@ -101,9 +102,10 @@ Kural motorunun neden kodları (`SCORE_AUTO`, `COMPANY_BLACKLISTED`, `REMOTE_REG
 
 ### `doctor`
 
-Node sürümü, tectonic, `data/` yazılabilirliği ve git'te izlenen kişisel dosya (`personal_data`: `profiles/*`, `data/`, `.env`, `*.db`).
+Node sürümü, tectonic (isteğe bağlı), `data/` yazılabilirliği ve git'te izlenen kişisel dosya (`personal_data`: `profiles/*`, `data/`, `.env`, `*.db`).
 
 - Başarısız `node` ve `tectonic` kontrollerinde `fix`: bu işletim sisteminde neyin nasıl kurulacağı (Türkçe).
+- `tectonic` yoksa ve hiçbir profilin ihtiyacı yoksa `ok:true, optional:true` döner. İhtiyacı olan profil: `cv.mode: tailored` ya da gönderdiği CV `.tex` olan; o zaman `ok:false` ve `detail`'de profilin adı.
 - `--warm`: tectonic paket önbelleğini ısıtır (en fazla 10 dk); örnek CV şablonunu da derler, böylece ilk CV derlemesi paket indirmeye takılmaz.
 - `--staged`: yalnızca commit için stage'lenmiş dosyalarda kişisel veri arar, diğer kontrolleri yapmaz. pre-commit kancası bunu çağırır.
 
@@ -188,7 +190,10 @@ pnpm -s jat preflight example        # çıkış 2
 → {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields","cv"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
 ```
 
-`cv` kontrolü ana CV'yi (`cv/main.tex`) geçici klasörde derler; profil klasörüne PDF yazmaz. Dosya örnek CV ile aynıysa derlemeden `CV_IS_EXAMPLE` verir (`example` profilinin kendisi hariç). Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_TOO_MANY_PAGES` (`file`: `cv/main.tex`).
+`cv` kontrolü `profile.yaml > cv.mode`'a göredir (RULES §2.1, §6.0); profil klasörüne hiçbir şey yazmaz:
+
+- `as_is`: gönderilecek dosyaya bakar (hangisi olduğu: `cv import`). PDF ise gerçek bir PDF mi, örnek CV mi, yazısı okunuyor mu, en fazla `cv.max_pages` sayfa mı; **tectonic gerekmez**. `.tex` ise `data/<profil>/cv/cv.pdf`'e derler; son hâli zaten derlenmişse yeniden derlemez, gönderilen dosya değişmesin diye. Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_NOT_PDF`, `CV_PDF_LOCKED`, `CV_PDF_TOO_LONG`, `CV_TEXT_UNREADABLE`, `CV_TOO_MANY_PAGES`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT` (`file`: `cv/source.pdf` veya `cv/main.tex`).
+- `tailored`: `cv/main.tex`'i geçici klasörde derler. Sorun kodları: `CV_MISSING`, `CV_IS_EXAMPLE`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`, `CV_TOO_MANY_PAGES`.
 
 Kırmızıysa çalıştırma başlamaz (RULES §2.1).
 
@@ -280,15 +285,17 @@ pnpm -s jat site event enes --site indeed --type captcha --detail "Cloudflare ch
 
 Profil sahibinin kendi CV'sini profile alır. `--file` bilgisayarın herhangi bir yerinde olabilir; yolu profil sahibi verir. Dosya adı değil içerik kontrol edilir, hedef adlar sabittir, önceki dosya `cv/backup/<ad>-<zaman>` olarak saklanır. Dashboard'daki CV kartı aynı kodu kullanır.
 
+**Gönderilen CV, son alınan dosyadır** (`cv.mode: as_is`): bu komut ve dashboard yüklemesi onu `cv/active.json`'a yazar, dosya tarihlerine bakılmaz. Tek istisna profilin kendi `cv/draft.tex`'idir: PDF'ten çevrilmiş taslak `main.tex` olur ama gönderilen dosyanın yerine geçmez. Kayıt yoksa (eski profil) ve iki dosya da varsa PDF gönderilir.
+
 - `.tex` → `cv/main.tex`, hemen derlenir. Sonuç `build`'dedir: `problem` `null` ise hazır, değilse ön kontroldeki gibi `{code, message_tr}` (`CV_TOO_MANY_PAGES`, `CV_BUILD_FAILED`, `CV_BUILD_TIMEOUT`). **Derlenmeyen dosya da yazılır ve çıkış 0'dır**: alındı, ama ön kontrol kırmızıdır. `commented_out`: Jake's Resume'nin tectonic'te çalışmayan pdfTeX satırlarından (`\input{glyphtounicode}`, `\pdfgentounicode=1`) kaçının yorum satırı yapıldığı. Önizleme PDF'i `data/<profil>/cv/cv.pdf`'tir.
-- `.pdf` → `cv/source.pdf`. `/jat-setup` bunu `.tex`'e çevirir. `readable_text:false`: PDF'te seçilebilir metin yok.
+- `.pdf` → `cv/source.pdf`, bayt bayt aynı. `problem`: bu hâliyle neden gönderilemeyeceği (`{code, message_tr}`; `null`: gönderilebilir); dosya yine de alınır. `readable_text:false`: PDF'te seçilebilir metin yok. `cv.mode: tailored` ise `/jat-setup` bunu `.tex`'e çevirir.
 
 ```
 pnpm -s jat cv import ayse --file "~/Downloads/cv.tex"
-→ {"ok":true,"kind":"tex","backup":null,"commented_out":2,"build":{"hash":"9f2c…","pages":1,"problem":null,"log":[],"built_at":"…"}}
+→ {"ok":true,"kind":"tex","mode":"as_is","backup":null,"commented_out":2,"build":{"hash":"9f2c…","pages":1,"problem":null,"pdf_hash":"51d0…","log":[],"built_at":"…"}}
 
 pnpm -s jat cv import ayse --file "~/Downloads/cv.pdf"
-→ {"ok":true,"kind":"pdf","pages":2,"readable_text":true,"backup":null}
+→ {"ok":true,"kind":"pdf","mode":"as_is","pages":2,"readable_text":true,"backup":null,"problem":null}
 ```
 
 ### `cv compare-source <profil> [--tex <yol>]`
@@ -307,14 +314,14 @@ pnpm -s jat cv compare-source ayse --tex profiles/ayse/cv/draft.tex
 
 ### `cv build <profil> --tex <yol> --out <pdf yolu>`
 
-Uyarlanmış CV'yi tectonic ile geçici klasörde derler, tek sayfa olduğunu doğrular, PDF'i `--out`'a yazar. `--out`, `--tex` ile **aynı klasörde** olmalıdır (`PATH_NOT_ALLOWED`): bir başvurunun CV'si başka başvurunun klasörüne yazılamaz. `hash` derlenen `.tex`'in, `pdf_hash` PDF'in sha256'sıdır; `app applying` ve `app submitted` diskteki dosyaları bunlarla karşılaştırır. Son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
+Uyarlanmış CV'yi tectonic ile geçici klasörde derler, en fazla `cv.max_pages` sayfa olduğunu doğrular, PDF'i `--out`'a yazar. `--out`, `--tex` ile **aynı klasörde** olmalıdır (`PATH_NOT_ALLOWED`): bir başvurunun CV'si başka başvurunun klasörüne yazılamaz. `hash` derlenen `.tex`'in, `pdf_hash` PDF'in sha256'sıdır; `app applying` ve `app submitted` diskteki dosyaları bunlarla karşılaştırır. Son başarılı derleme `kv`'ye (`cv_build:<tex yolu>`) yazılır. CV tek dosya olmalıdır (`\input` ile komşu dosya okunmaz).
 
 ```
 pnpm -s jat cv build enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex --out data/enes/applications/2026-12-14-acme-1/cv.pdf
 → {"ok":true,"pages":1,"hash":"9f2c…","pdf":"/…/data/enes/applications/2026-12-14-acme-1/cv.pdf","pdf_hash":"51d0…"}
 
-# iki sayfa (çıkış 2)
-→ {"error":"the CV is 2 pages; it must fit on 1 page","code":"CV_TOO_MANY_PAGES","ok":false,"hash":"…","pages":2}
+# üç sayfa (çıkış 2)
+→ {"error":"the CV is 3 pages; it must fit on 2 pages","code":"CV_TOO_MANY_PAGES","ok":false,"hash":"…","pages":3}
 ```
 
 ### `cv check <profil> --tex <yol>`
@@ -331,7 +338,7 @@ pnpm -s jat cv check enes --tex data/enes/applications/2026-12-14-acme-1/cv.tex
 
 ### `cover check <profil> --file <yol> [--allow <metin>]…`
 
-Ön yazıya (`.md` / `.txt`) aynı kontrolü uygular; ayrıca en fazla 200 kelime ve İngilizce olmalıdır (RULES §6.2). İlandaki şirket adı ve iş unvanı `--allow` ile verilir (tekrarlanabilir). İzin yalnızca metnin aynen geçtiği yer içindir: unvandaki bir teknoloji başka cümlede yine hatadır. Uydurma varsa `code` `COVER_FABRICATION`'dır; diğer sorunlar `problems`'ta kalır.
+Ön yazıya (`.md` / `.txt`) aynı kontrolü, **gönderilen CV'nin metniyle** uygular: PDF gönderiliyorsa PDF'in metni (satır sonunda bölünen kelimeler, bitişik harfler ve aksanlar sorun olmaz), `.tex` gönderiliyorsa veya CV uyarlanıyorsa `cv/main.tex`. Metin okunamıyorsa kontrol geçmez: `CV_TEXT_UNREADABLE`. Ayrıca en fazla 200 kelime ve İngilizce olmalıdır (RULES §6.2). İlandaki şirket adı ve iş unvanı `--allow` ile verilir (tekrarlanabilir). İzin yalnızca metnin aynen geçtiği yer içindir: unvandaki bir teknoloji başka cümlede yine hatadır. Uydurma varsa `code` `COVER_FABRICATION`'dır; diğer sorunlar `problems`'ta kalır.
 
 ```
 pnpm -s jat cover check enes --file data/enes/applications/2026-12-14-acme-1/cover.md --allow "Acme" --allow "Backend Engineer"
@@ -344,7 +351,7 @@ pnpm -s jat cover check enes --file data/enes/applications/2026-12-14-acme-1/cov
 ### Bir başvurunun sırası
 
 ```
-run start → limits check (gerekirse wait) → app prepare → cv.tex'i düzenle → cv build → cv check → (cover check) → formu doldur
+run start → limits check (gerekirse wait) → app prepare → [yalnızca cv_mode tailored: cv.tex'i düzenle → cv build → cv check] → (cover check) → formu doldur
   gerçek:  app applying → GÖNDER → app submitted
   deneme:  app dry-done (gönder'e basılmaz)
   takıldı: blocked add
@@ -456,19 +463,28 @@ Başvuruyu hazırlar. Önce son bir kontrol yapar; takılan başvuru iş listesi
 
 Yer, ilan listesinden değil **çıkarımdan** hesaplanır. Aynı adresi kullanan iki ilandan yalnızca birine başvurulur: daha önce gönderilmiş olan, yoksa eski olan kazanır.
 
-Sonra `data/<profil>/applications/<YYYY-AA-GG>-<şirket>-<id>/` klasörünü açar, `cv/main.tex`'i `cv.tex` olarak kopyalar, `job.json`'ı yazar.
+Sonra `data/<profil>/applications/<YYYY-AA-GG>-<şirket>-<id>/` klasörünü açar, `job.json`'ı yazar ve CV'yi koyar. `cv_mode` (`profile.yaml > cv.mode`) ne yapılacağını söyler:
+
+| `cv_mode` | `cv_pdf_target` | `cv_tex` |
+|---|---|---|
+| `as_is` | Profil sahibinin CV'sinin bayt bayt kopyası, yüklemeye hazır. Adı işverenin göreceği addır: `Ad-Soyad-CV.pdf` (ASCII'ye çevrilemeyen adlarda `cv.pdf`). `cv_source`: `pdf` veya `tex` (derlenmiş), `cv_pages`: sayfa sayısı. Hash'i kaydedilir (`app show`: `cv_pdf_hash`) | `null`: uyarlama, `cv build` ve `cv check` yok |
+| `tailored` | `cv build --out` için `cv.pdf`; henüz yoktur | `cv/main.tex`'in kopyası, uyarlanacak dosya |
+
+CV kullanılamıyorsa ön kontroldeki kodla (`CV_TOO_MANY_PAGES`, `CV_TEXT_UNREADABLE`, …) çıkış 2 verir ve klasör açmaz; bu her ilan için geçerlidir.
+
+`visa`: sponsorluk sorusunun bu ilan için cevabı (RULES §7). `requires_sponsorship`: ilanın ülkesi `work_authorization`'daysa `false`, değilse profildeki `requires_visa_sponsorship`, ülke belli değilse (yazmıyor, "Remote, DE" gibi iki anlama geliyor ya da cevabı farklı iki ülke var) `null`: bilinmeyen soru. `country` tek bir ülke anlaşıldıysa koddur.
 
 ```
 pnpm -s jat app prepare enes --app 7 --run 4
-→ {"skipped":false,"application_id":7,"already_prepared":false,"folder":"/…/2026-12-15-acme-7","cv_tex":"/…/cv.tex","cv_pdf_target":"/…/cv.pdf","cover_path":"/…/cover.md","evidence_path":"/…/confirmation.png",
-   "salary":{"TRY":{"amount":100000,"basis":"net","period":"monthly"},"USD":{"amount":60000,"basis":"gross","period":"yearly"},"EUR":{"amount":55000,"basis":"gross","period":"yearly"}},"email":"enes@example.com","email_aliases":[],"answers":{…answers.yaml…}}
+→ {"skipped":false,"application_id":7,"already_prepared":false,"folder":"/…/2026-12-15-acme-7","cv_mode":"as_is","cv_source":"pdf","cv_pages":2,"cv_tex":null,"cv_pdf_target":"/…/Ayse-Kaya-CV.pdf","cover_path":"/…/cover.md","evidence_path":"/…/confirmation.png",
+   "salary":{"TRY":{"amount":100000,"basis":"net","period":"monthly"},"USD":{"amount":60000,"basis":"gross","period":"yearly"},"EUR":{"amount":55000,"basis":"gross","period":"yearly"}},"email":"enes@example.com","email_aliases":[],"answers":{…answers.yaml…},"visa":{"country":"TR","requires_sponsorship":false}}
 
 → {"skipped":true,"application_id":8,"status":"skipped","code":"DUPLICATE","duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
 → {"skipped":true,"application_id":9,"status":"skipped","code":"BLACKLISTED","reason_code":"COMPANY_BLACKLISTED","detail":"Acme"}
 → {"skipped":true,"application_id":10,"status":"queued","code":"POSSIBLE_DUPLICATE","possible_duplicate_of":{"job_id":7,"application_id":7,"application_status":"applied"}}
 ```
 
-- Klasör zaten varsa (yarıda kalan iş) `cv.tex` ve `job.json`'a dokunulmaz, `already_prepared:true` döner. `--force` ikisini yeniden yazar, diğer dosyalara dokunmaz. `deneme`den gerçek başvuruya geçerken CV yeniden hazırlanacağı için `--force` verilir (RULES §8).
+- Klasör zaten varsa (yarıda kalan iş) `cv.tex` ve `job.json`'a dokunulmaz, `already_prepared:true` döner; `as_is`'te CV her seferinde yeniden kopyalanır, araya giren yüklemeden sonra aynı komut yeterlidir. `--force` `job.json` ile `cv.tex`'i yeniden yazar, diğer dosyalara dokunmaz. `deneme`den gerçek başvuruya geçerken CV yeniden hazırlanacağı için `--force` verilir (RULES §8).
 - Onaysız kuyruk ilanı, takılı veya sonuçlanmış başvuru hazırlanmaz: `QUEUE_NOT_APPROVED`, `ILLEGAL_TRANSITION`, `ALREADY_APPLIED`, …
 
 ### `app skip <profil> --app <id> --reason posting_contradicts|job_closed [--note "<metin>"]`
@@ -489,7 +505,7 @@ pnpm -s jat app skip enes --app 7 --reason posting_contradicts --note "Formda: U
 
 ### `app applying <profil> --app <id> --run <run_id> --site <site>`
 
-Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi, CV'de uydurma yok, klasörde `cover.md` veya `cover.txt` varsa `cover check`'ten geçiyor (ilanın şirket adı ve başlığına izin verilir), `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
+Yalnızca gerçek modda, **gönder butonuna basmadan hemen önce** çağrılır. Çıkış 0 değilse gönder'e **basılmaz**. Kontroller: `app prepare`'deki son kontrolün aynısı (hazırlıktan bu yana kara listeye eklenmiş veya ikizi gönderilmiş olabilir; durum değişir ve aynı `code` çıkış 2 ile döner), site profilde açık ve başvuruya uygun (`SITE_DISABLED`, `SITE_SEARCH_ONLY`), klasör var, CV doğru (`as_is`: hazırlanan PDF profil sahibinin **şu anki** CV'siyle bayt bayt aynı, LaTeX ve `cv check` gerekmez; `tailored`: `cv.pdf` mevcut `cv.tex`'in son başarılı derlemesinin yazdığı dosyanın kendisi ve CV'de uydurma yok), klasörde `cover.md` veya `cover.txt` varsa `cover check`'ten geçiyor (ilanın şirket adı ve başlığına izin verilir), `--max` ve limitler aşılmıyor, o sitedeki son gönderimden bu yana en kısa bekleme doldu (`PACING`). `--site glassdoor`, Indeed'in formu demektir ve `indeed` olarak sayılır. Geçerse durum `başvuruluyor` olur ve günlük haktan bir tane düşer.
 
 ```
 pnpm -s jat app applying enes --app 7 --run 4 --site greenhouse
@@ -500,7 +516,7 @@ Deneme çalıştırmasında `REAL_RUN_REQUIRED`. Gönder'e bastıktan sonra tak�
 
 ### `app submitted <profil> --app <id> --evidence <yol> --answers-file <json>`
 
-Site gönderimi onayladıktan hemen sonra çağrılır. `--evidence` başvuru klasörünün **içinde** var olan bir dosya olmalıdır (ekran görüntüsü önce `evidence_path`'e kopyalanır). `--answers-file`: forma yazılan bütün cevaplar, JSON nesne veya dizi; klasöre `answers.json` olarak yazılır. `cover.md` varsa kaydedilir. İkinci çağrı no-op'tur (`already:true`).
+Site gönderimi onayladıktan hemen sonra çağrılır. `--evidence` başvuru klasörünün **içinde** var olan bir dosya olmalıdır (ekran görüntüsü önce `evidence_path`'e kopyalanır). `--answers-file`: forma yazılan bütün cevaplar, JSON nesne veya dizi; klasöre `answers.json` olarak yazılır. `cover.md` varsa kaydedilir. Klasördeki CV, `app applying`'de kontrol edilen dosya olmalıdır; profil sahibi gönderimden sonra başka bir CV yüklediyse bu kaydı engellemez. İkinci çağrı no-op'tur (`already:true`).
 
 "Başvurunuz alındı" maili daha hızlı gelip başvuruyu `başvuruldu` yapmışsa komut yine çağrılır: eksik kanıt ve cevaplar kaydedilir (`already:true`, `stored:["evidence","answers"]`), kayıtlı olan değişmez.
 

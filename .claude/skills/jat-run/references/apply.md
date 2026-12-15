@@ -69,11 +69,19 @@ pnpm -s jat app prepare <profil> --app <application_id> --run <run_id>
 ```
 
 - `skipped:true` → bu ilanı bırak, sonraki ilana geç. `status:"skipped"` ise atlandı (`DUPLICATE`, `BLACKLISTED`, `JOB_CLOSED`), nedeni `run end` sayar. `status:"queued"` ise karar profil sahibinin: `POSSIBLE_DUPLICATE` (aynı şirkete aynı başlıkla başka bir yer için başvurulmuş), özette kuyruktakiler arasında yaz. `CRITERIA_CHANGED`: ayarlar değişmiş, ilan artık otomatik değil; nedenleri `codes`'ta.
-- `already_prepared:true` → yarım kalmış iş. Var olan `cv.tex` ile devam et ama §4'teki derleme ve kontrolü yine yap.
+- `already_prepared:true` → yarım kalmış iş. §4'ü yine uygula.
 - İlan `dry` durumundaysa ve mod gerçekse `--force` ekle: CV yeniden hazırlanır.
-- Cevaptaki `folder`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `email`, `email_aliases`, `answers` değerlerini kullan. Yolları kendin kurma.
+- Çıkış 2 ve `code` "CV_" ile başlıyor (`CV_MISSING`, `CV_TOO_MANY_PAGES`, `CV_TEXT_UNREADABLE`, …) → sorun bu ilanda değil, profil sahibinin CV'sinde: hiçbir başvuru yapılamaz. İlana kayıt yazma, çalıştırmayı bitir (`error`) ve mesajı ilet.
+- Cevaptaki `folder`, `cv_mode`, `cv_tex`, `cv_pdf_target`, `cover_path`, `evidence_path`, `salary`, `email`, `email_aliases`, `answers`, `visa` değerlerini kullan. Yolları kendin kurma.
 
 ## 4. CV
+
+`cv_mode`'a bak (RULES §6.0; profil sahibi Ayarlar'dan seçer):
+
+- **`as_is`**: `cv_pdf_target`, profil sahibinin CV'sinin kendisidir ve **hazırdır**. Dokunma: düzenleme, yeniden adlandırma, derleme, dönüştürme yok; `cv build` ve `cv check` çağırma. Ön yazıda ve cevaplarda kullanacağın gerçekler bu dosyadadır: Read ile oku (çalıştırma başına bir kez yeter), sonra §5'e geç.
+- **`tailored`**: bu bölümün gerisini uygula.
+
+### Uyarlama (yalnızca `tailored`)
 
 Yalnızca `cv_tex` dosyasını düzenle. `profiles/<profil>/cv/main.tex` değişmez.
 
@@ -93,7 +101,7 @@ pnpm -s jat cv check <profil> --tex '<cv_tex>'
 ```
 
 - Her düzenlemeden sonra **ikisini de** çalıştır. Bash `timeout` 120000.
-- `CV_TOO_MANY_PAGES`: ilgisiz maddeleri kısalt. Yazı boyutuyla ve kenar boşluğuyla oynama.
+- `CV_TOO_MANY_PAGES` (sınır `profile.cv.max_pages`): ilgisiz maddeleri kısalt. Yazı boyutuyla ve kenar boşluğuyla oynama.
 - `CV_FABRICATION`: `errors`'taki ifadeyi çıkar. Eş anlamlısını yazıp kontrolü aşmaya çalışma.
 - `CV_BUILD_TIMEOUT`: bir kez `pnpm -s jat doctor --warm` (`timeout` 600000), sonra tekrar.
 - `warnings` engellemez ama her birini oku: ana CV'de karşılığı yoksa çıkar. Kod anlam büyütmeyi yakalayamaz, onu sen kontrol et.
@@ -105,7 +113,7 @@ Doldurmadan önce görünen **bütün** soruları oku (`read_page`) ve her birin
 
 1. `profile.yaml` alanları: ad, e-posta (**her zaman** `profile.email`; site hesabının adresini kendisi yazıyorsa `docs/sites/_common.md`, "E-posta adresi"), telefon, şehir, linkler, `work_authorization`.
 2. `answers`: sabit alanlar ve `custom` (soru aynı anlamdaysa kullanılabilir; anlamı farklıysa kullanma).
-3. Ana CV: iş geçmişi, eğitim, "X yıl Y deneyimin var mı?". Cevap CV'deki gerçektir; ilanı eleyecek olsa bile doğrusu yazılır. CV'den yıl hesaplanamıyorsa bilinmeyen sorudur.
+3. CV (`as_is`: `cv_pdf_target`; `tailored`: `cv/main.tex`): iş geçmişi, eğitim, "X yıl Y deneyimin var mı?". Cevap CV'deki gerçektir; ilanı eleyecek olsa bile doğrusu yazılır. CV'den yıl hesaplanamıyorsa bilinmeyen sorudur.
 4. Maaş: yalnızca `salary` komutundan. Formda yazmayan seçeneği verme:
 
 ```bash
@@ -113,6 +121,8 @@ pnpm -s jat salary <profil> --currency <kod> --country <ülke kodu> --basis <net
 ```
 
 `SALARY_CURRENCY_UNSUPPORTED` → `SALARY_CURRENCY`.
+
+5. **Vize sponsorluğu** ("Will you now or in the future require sponsorship?"): `app prepare` cevabındaki `visa.requires_sponsorship`. Bu, ilanın ülkesine göre hesaplanmış cevaptır (RULES §7); `answers.requires_visa_sponsorship`'i doğrudan kullanma. `null` ise ülke belli değildir: form ülkeyi açıkça yazıyorsa ve o ülke `work_authorization` listesindeyse "hayır", listede değilse `answers.requires_visa_sponsorship`; form da yazmıyorsa bilinmeyen sorudur. Form `visa.country`'den **başka** bir ülkeyi soruyorsa aynı kuralı o ülkeyle uygula.
 
 Kurallar:
 
@@ -131,7 +141,7 @@ Kurallar:
 Form istiyorsa veya kabul ediyorsa yaz (`cover_path`). İlan Türkçe olsa da İngilizce. 3 kısa paragraf, en fazla 200 kelime:
 
 1. Kim olduğu ve hangi pozisyon.
-2. Neden uyduğu: ilandaki 1-2 istek ve ana CV'den bunlara karşılık gelen 1-2 gerçek örnek.
+2. Neden uyduğu: ilandaki 1-2 istek ve CV'den bunlara karşılık gelen 1-2 gerçek örnek.
 3. Kısa kapanış.
 
 Şirket hakkında yalnızca ilanda yazanı kullan. "I am thrilled", "passionate", "perfect fit", "dynamic team" gibi klişeler yok.
@@ -139,6 +149,8 @@ Form istiyorsa veya kabul ediyorsa yaz (`cover_path`). İlan Türkçe olsa da İ
 ```bash
 pnpm -s jat cover check <profil> --file '<cover_path>' --allow '<şirket>' --allow '<iş unvanı>'
 ```
+
+Kontrol, gönderilen CV'nin metniyle yapılır (PDF gönderiliyorsa PDF'in metni). `COVER_FABRICATION`: `errors`'taki ifadeyi çıkar, eş anlamlısını yazıp kontrolü aşma. `CV_TEXT_UNREADABLE`: CV'den yazı okunamıyor, §3'teki gibi çalıştırmayı bitir.
 
 **Çıkış 0 olmadan ön yazıyı forma koyma**; forma, kontrolden geçen dosyadaki metnin aynısını yapıştır. Metin değişirse tekrar çalıştır. `app applying` klasördeki `cover.md` ve `cover.txt`'yi yeniden kontrol eder: kullanmadığın ön yazının dosyasını bırakma. Açık uçlu cevapları hiçbir komut yeniden kontrol etmez, onları sen kontrol et. 3 denemede geçmezse: ön yazı isteğe bağlıysa boş bırak (dosyayı sil), zorunluysa `OTHER_STOP`. Form dosya istiyorsa `cover.md`'nin aynısını klasörde `cover.txt` olarak kaydedip yükle; yalnızca PDF kabul ediyorsa ve zorunluysa `OTHER_STOP`.
 
@@ -162,7 +174,7 @@ Göndermeden önce ekrandan doğrula:
 
 - [ ] Doğru şirket ve pozisyon
 - [ ] E-posta `profile.email` (site kendi hesabınınkini yazdıysa `email_aliases` listesinde; özette belirt)
-- [ ] Yüklenen dosya bu başvurunun `cv.pdf`'i
+- [ ] Yüklenen dosya `cv_pdf_target` (sayfada görünen ad aynı)
 - [ ] Her cevap `answers.json` ile aynı, zorunlu boş alan yok
 - [ ] Çözülmesi gereken CAPTCHA yok (yalnızca köşedeki reCAPTCHA rozeti engel değildir)
 
@@ -189,7 +201,9 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 
 | `code` | Ne yap |
 |---|---|
-| `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_PDF_STALE`, `CV_FABRICATION`, `CV_MISSING` | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
+| `CV_PDF_STALE`, `cv_mode` `as_is` | Profil sahibi bu arada başka bir CV yüklemiş. `app prepare`'i tekrarla, formdaki CV'yi kaldırıp yeni `cv_pdf_target`'ı yükle, ön yazıyı §6'daki komutla yeniden kontrol et, komutu tekrarla |
+| `CV_MISSING`, `CV_TOO_MANY_PAGES`, `CV_TEXT_UNREADABLE`, … ve `cv_mode` `as_is` | `app prepare`'i tekrarla. O da aynı hatayı verirse §3'teki gibi çalıştırmayı bitir |
+| `CV_NOT_BUILT`, `CV_BUILD_STALE`, `CV_PDF_STALE`, `CV_FABRICATION`, `CV_MISSING` (`tailored`) | §4'e dön, düzelt, CV'yi yeniden yükle, komutu tekrarla |
 | `COVER_FABRICATION`, `COVER_TOO_LONG`, `COVER_NOT_ENGLISH` | §6'ya dön, dosyayı **ve formdaki metni** düzelt (isteğe bağlıysa ikisini de sil), komutu tekrarla |
 | `RUN_MAX_REACHED`, `DAILY_TOTAL_REACHED` | Çalıştırmayı bitir (`limit`) |
 | `PACING` | Formu yerinde bırak. §7'deki `wait <profil> --site <form sitesi>` komutunu, cevapta `remaining_seconds` oldukça tekrarla; `allowed:false` gelirse §1. Sonra `app applying`'i tekrarla. `wait --seconds` kullanma: tek çağrı en fazla 540 saniyedir, `wait_seconds` daha uzun olabilir |
@@ -201,7 +215,7 @@ pnpm -s jat app applying <profil> --app <application_id> --run <run_id> --site <
 
 `already:true` dönerse ve bu başvuru için gönder'e daha önce basılmış olabilirse (ör. konuşma yarıda kaldı) **basma**, 9c'deki "belirsiz" satırını uygula.
 
-**9b. Gönder'e bir kez bas.** `app applying`'den sonra `cv.tex` ve `cv.pdf`'e dokunma.
+**9b. Gönder'e bir kez bas.** `app applying`'den sonra `cv_tex` ve `cv_pdf_target`'a dokunma.
 
 **9c. Sonuca bak:**
 
@@ -246,7 +260,7 @@ Gönder'e **basıldıktan sonra** ve form hatalı alanı açıkça yazıyorsa ay
 | Test, kodlama sınavı, video mülakat | `ASSESSMENT` | Ne isteniyor | `--url` test linki |
 | Gönder'den sonra e-postadaki kodu istiyor | `AWAITING_CODE` | `Site e-postaya gelen kodu istiyor` | Kodu kullanma, sekmeyi açık bırak, profil sahibine söyle |
 | TRY / USD / EUR dışı maaş | `SALARY_CURRENCY` | Para birimi | |
-| CV derlenmedi, sığmadı, kontrolden geçmedi | `CV_BUILD_FAILED` | Son hata | |
+| Uyarlanan CV derlenmedi, sığmadı, kontrolden geçmedi | `CV_BUILD_FAILED` | Son hata | Yalnızca `tailored` |
 | Kimlik, pasaport, adli sicil, ödeme | `ID_OR_PAYMENT_REQUESTED` | Ne istendi | |
 | Başvuru ücreti | `APPLICATION_FEE` | Ne istendi | |
 | Telegram / WhatsApp | `OFF_PLATFORM_CONTACT` | Ne istendi | |

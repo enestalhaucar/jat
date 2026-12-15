@@ -8,7 +8,7 @@ Anahtar: `linkedin`. Doğrulama: 2026-12-15. "Easy Apply" 5 sayfalık formun 2. 
 
 "Easy Apply" ilanlarına başvurma, nedeni:
 
-- Formda dosya alanı yok. "Upload resume" düğmesi yalnızca yerel dosya seçiciyi açıyor, `file_upload` kullanılamıyor. Geriye eski bir CV'yi seçmek kalıyor, o da ilana göre uyarlanmış CV kuralına aykırı (RULES §6).
+- Formda dosya alanı yok. "Upload resume" düğmesi yalnızca yerel dosya seçiciyi açıyor, `file_upload` kullanılamıyor. Geriye LinkedIn'de kayıtlı eski bir CV'yi seçmek kalıyor; onun profil sahibinin şu anki CV'si olduğu doğrulanamaz (RULES §6.0).
 - LinkedIn otomasyonu yasaklıyor; hesabın kısıtlanma riski en çok burada.
 
 Uygun bir "Easy Apply" ilanı `auto` çıkarsa: `blocked add --reason OTHER_STOP --text 'LinkedIn Easy Apply: CV yüklenemiyor, elle başvur'`. Özette ilan adresiyle "elle başvurabileceklerin" altında yaz.

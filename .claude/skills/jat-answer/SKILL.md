@@ -51,7 +51,7 @@ Profil sahibi "bu ilandan vazgeç" derse `--to skipped` (cevapsız).
 |---|---|---|
 | `login` | Chrome'da siteye kendisi giriş yapar | "Yaptım" derse `--to retry` |
 | `account` | Hesap açılsın mı karar verir | Aşağıya bak |
-| `cv` | Ana CV'yi (`cv/main.tex`) düzeltir veya kısaltır | `preflight` yeşilse `--to retry` |
+| `cv` | CV'sini düzeltip dashboard'daki CV kartından yeniden yükler (`/jat-setup` yardım eder) | `preflight` yeşilse `--to retry` |
 | `captcha` | Siteye girip CAPTCHA'yı kendisi çözer | Aşağıya bak |
 | `assessment` | Testi linkten kendisi yapar | Başvuruyu da kendisi bitirdiyse dashboard'da "Kendim başvurdum" |
 | `salary` | Başvuruyu kendisi yapar veya vazgeçer | Dashboard: "Kendim başvurdum" veya "Reddet" |

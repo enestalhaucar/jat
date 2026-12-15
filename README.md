@@ -14,14 +14,14 @@ Claude Code ile yazılım işlerine yerelde, kendi Claude aboneliğinle başvura
    /jat-setup
    ```
 
-Gerisini Claude seninle birlikte yapar: eksik araçları söyler ve sorarak kurar, dashboard'u açar, profilini oluşturur, CV'ni alır (PDF yeter), bilgilerini grup grup sorar. Bitince ilk deneme komutunu verir. Yarıda bırakırsan aynı komut kaldığı yerden devam eder.
+Gerisini Claude seninle birlikte yapar: eksik araçları söyler ve sorarak kurar, dashboard'u açar, profilini oluşturur, CV'ni alır (PDF yeter, LaTeX gerekmez), bilgilerini grup grup sorar. Bitince ilk deneme komutunu verir. Yarıda bırakırsan aynı komut kaldığı yerden devam eder.
 
-Elinde olması gerekenler: **Claude Pro veya Max** aboneliği, **Google Chrome**, CV'n (`.tex` veya PDF), başvurularda kullanacağın e-posta adresi.
+Elinde olması gerekenler: **Claude Pro veya Max** aboneliği, **Google Chrome**, CV'n (İngilizce PDF), başvurularda kullanacağın e-posta adresi.
 
 ## Ne yapar?
 
 - İlanları açık sitelerde (Indeed, Glassdoor, şirketlerin ATS sayfaları; LinkedIn varsayılan olarak kapalı) bulur ve profiline göre puanlar.
-- Uyanlar için CV'ni ilana göre uyarlar (sadece sıralar ve vurgular, uydurmaz), gerekirse kısa bir ön yazı yazar, formu doldurur ve gönderir.
+- Uyanlara **CV'ni olduğu gibi** gönderir: ilana göre kısa bir ön yazı yazar (form kabul ediyorsa), formu doldurur ve gönderir. İstersen CV'ni de her ilana göre uyarlar (sadece sıralar ve vurgular, uydurmaz); bunu Ayarlar'dan sen açarsın.
 - Her şeyi `localhost`'taki bir dashboard'da takip edersin. Başvuru e-postana gelen red, mülakat ve test mailleri başvurularla eşleşir.
 
 Hedef hacim değil, kalite: günde 10-20 tane, kriterlerine gerçekten uyan başvuru.
@@ -35,9 +35,9 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
 - **Claude Pro veya Max** aboneliği ve **Claude Code**. Her kişi kendi aboneliğini kullanır, hesap paylaşılmaz.
 - **Google Chrome** ve **Claude in Chrome** eklentisi. Başvurular Chrome'da yapılır, çünkü CV dosyasını forma yükleyebilen tarayıcı bu (yerleşik tarayıcı yükleyemiyor, bkz. [docs/sites/_capabilities.md](docs/sites/_capabilities.md)).
 - **Node 22.13 veya üstü** (macOS'ta `brew install node`) ve **pnpm** (`npm install -g pnpm@10`).
-- **tectonic** (LaTeX derleyicisi): macOS'ta `brew install tectonic`. Diğer sistemler için: https://tectonic-typesetting.github.io/en-US/install.html
+- **tectonic** (LaTeX derleyicisi): **isteğe bağlı**. Yalnızca CV'nin her ilana göre uyarlanmasını istersen ya da CV'n `.tex` ise gerekir. macOS'ta `brew install tectonic`. Diğer sistemler için: https://tectonic-typesetting.github.io/en-US/install.html
 - **Başvuru e-postası**: kendi adresin olabilir, ayrı kutu açmana gerek yok; yalnızca başvurularla ilgili mailler okunur (başvurduğun şirketlerden ve onların başvuru sistemlerinden gelenler). Gmail'de 2 adımlı doğrulama açık olmalı. İşverenin verdiği adresi kullanma.
-- **CV**: İngilizce ve tek sayfa. LaTeX dosyan varsa onu, yoksa PDF'ini ver. Daha uzunsa `/jat-setup` neyin çıkarılabileceğini önerir, sen seçersin. CV ve ön yazılar ilan hangi dilde olursa olsun İngilizcedir.
+- **CV**: İngilizce bir PDF, en fazla 2 sayfa (sınırı Ayarlar'dan 1-3 arası değiştirebilirsin). Yazısı seçilebilen bir PDF olmalı, taranmış görüntü olmaz. CV ve ön yazılar ilan hangi dilde olursa olsun İngilizcedir.
 
 ## Kurulum, adım adım
 
@@ -47,11 +47,11 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
    ```bash
    pnpm install
    ```
-2. Ortamı kontrol et ve LaTeX paketlerini önceden indir (ilk seferde birkaç dakika sürer, bu yüzden CV derlemesi sonradan zaman aşımına uğramaz):
+2. Ortamı kontrol et:
    ```bash
-   pnpm -s jat doctor --warm
+   pnpm -s jat doctor
    ```
-   Hepsi `"ok":true` olmalı. Değilse o kontrolün `fix` satırı neyin kurulacağını söyler.
+   Hepsi `"ok":true` olmalı. Değilse o kontrolün `fix` satırı neyin kurulacağını söyler. `tectonic` için `"optional":true` yazıyorsa eksik olması sorun değildir.
 3. Kişisel veri commit'lerini engelleyen kancayı kur (repoya bir şey commit etmeyeceksen de zararı yok):
    ```bash
    pnpm -s jat hooks install
@@ -66,9 +66,13 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
    ```
    Bundan sonra Genel bakış'taki **"Başlamak için"** listesi neyin eksik olduğunu ve nereden düzeltileceğini gösterir.
 6. **CV:** dashboard'daki **CV** kartından yükle (en fazla 5 MB).
-   - `.tex`: hemen derlenir; hazır mı, kaç sayfa, hata varsa ne olduğu kartta yazar. Tek dosya olmalı. [Jake's Resume](https://github.com/jakegut/resume) şablonu önerilir.
-   - PDF: Claude Code'da `/jat-setup <isim>` yaz. Claude PDF'tekileri `.tex`'e geçirir, kod sonucu PDF'in metniyle karşılaştırır, sen işveren, unvan, tarih ve rakam listesini onaylamadan ana CV olmaz.
-   - Yeni yüklediğinde önceki dosya `cv/backup/` içinde saklanır.
+   - **PDF yeter.** Başvurularda yüklediğin dosyanın kendisi gönderilir, hiç değiştirilmez. İşveren dosyayı `Ad-Soyad-CV.pdf` adıyla görür.
+   - Kartta **"Gönderilecek CV"** satırı hangi dosyanın gideceğini gösterir; altında kaç sayfa olduğu ve bir sorun varsa nedeni yazar. Yeni yüklediğin dosya öncekinin yerine geçer; eskisi `cv/backup/` içinde saklanır.
+   - **LaTeX kullanıyorsan** `.tex` de yükleyebilirsin: derlenmiş hâli gönderilir. Tek dosya olmalı, `tectonic` gerekir.
+   - **Her ilana göre uyarlansın istersen** karttan "Her ilana göre uyarlansın" seçeneğini aç. Bunun için CV'nin LaTeX hâli ve `tectonic` gerekir; yalnızca PDF'in varsa `/jat-setup <isim>` onu `.tex`'e geçirir, kod PDF'in metniyle karşılaştırır, sen bilgi listesini onaylarsın. İlk derleme uzun sürmesin diye paketleri önceden indir:
+     ```bash
+     pnpm -s jat doctor --warm
+     ```
 7. **Bilgiler:** Ayarlar sayfasından doldur ya da `/jat-setup <isim>` sana grup grup sorsun:
    - kimlik (ad, telefon, şehir, şu anki işyerin, LinkedIn, GitHub), roller, teknolojiler, deneyim yılı (Claude bunları CV'nden önerir)
    - çalışma izni, lokasyon ve uzaktan çalışma tercihin
@@ -151,9 +155,11 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 |---|---|
 | `preflight` kırmızı, `PLACEHOLDER` | Alan hâlâ şablondaki örnek değerde. `message_tr` hangisi olduğunu söyler; `/jat-setup <isim>` ile doldur |
 | `preflight` kırmızı, `CV_IS_EXAMPLE` veya `CV_MISSING` | Kendi CV'n yok. Dashboard'daki CV kartından yükle |
-| `preflight` kırmızı, `CV_BUILD_FAILED` | CV derlenmiyor. Dashboard'daki CV kartı hata satırlarını gösterir; Claude'a `/jat-setup <isim>` ile düzelttirebilirsin |
-| `CV_TOO_MANY_PAGES` | CV bir sayfadan uzun. Kısaltıp yeniden yükle ya da `/jat-setup <isim>` neyin çıkarılabileceğini önersin |
-| PDF yükledim ama "CV yok" diyor | PDF önce `.tex`'e çevrilir: Claude Code'da `/jat-setup <isim>` yaz |
+| `preflight` kırmızı, `CV_TEXT_UNREADABLE` | PDF'inde okunabilir yazı yok (taranmış). Yazısı seçilebilen bir PDF yükle; ön yazı CV'nle karşılaştırılamadan başvuru yapılmaz |
+| `preflight` kırmızı, `CV_BUILD_FAILED` | `.tex` CV derlenmiyor. Dashboard'daki CV kartı hata satırlarını gösterir; Claude'a `/jat-setup <isim>` ile düzelttirebilirsin |
+| `CV_TOO_MANY_PAGES` | CV sayfa sınırından uzun. Kısaltıp yeniden yükle ya da CV kartından "En fazla sayfa"yı yükselt |
+| `preflight` kırmızı, "tectonic bulunamadı" | `.tex` CV gönderiyorsun veya uyarlama açık. `tectonic` kur ya da PDF yükleyip "CV'm olduğu gibi gönderilsin"i seç |
+| İki CV yükledim, hangisi gidiyor? | Son yüklediğin. CV kartındaki "Gönderilecek CV" satırında yazar |
 | `CV_BUILD_TIMEOUT` (tectonic zaman aşımı) | İlk derleme paketleri indiriyor. `pnpm -s jat doctor --warm` çalıştır, bitince tekrar dene |
 | `MAIL_NOT_CONFIGURED` | Adres veya uygulama şifresi girilmemiş. Dashboard > Ayarlar > "Başvuru e-postası" |
 | `MAIL_AUTH_FAILED` | Google girişi reddetti. Normal şifre değil **uygulama şifresi** gerekir; 2 adımlı doğrulama açık olmalı. Yeni şifre oluşturup Ayarlar'daki karta gir |
@@ -167,7 +173,8 @@ Sonra http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli aç
 
 ## Bilmen gerekenler
 
-- **Uydurma yok:** CV'ne, ön yazıya veya forma olmayan bir bilgi yazılmaz. Uyarlanmış CV ana CV ile otomatik karşılaştırılır; fark varsa başvuru yapılmaz. Bilmediği bir soruyu uydurmaz, başvuruyu `takıldı` yapar ve sana sorar.
+- **Uydurma yok:** CV'ne, ön yazıya veya forma olmayan bir bilgi yazılmaz. Ön yazı (ve uyarlama açıksa CV) senin CV'nin metniyle otomatik karşılaştırılır; CV'nde olmayan bir rakam, teknoloji veya kurum varsa başvuru yapılmaz. Bilmediği bir soruyu uydurmaz, başvuruyu `takıldı` yapar ve sana sorar.
+- **Vize sponsorluğu:** ilan çalışma iznin olan bir ülkedeyse "hayır", başka bir ülkedeyse Ayarlar'daki cevabın yazılır. Ülke belli değilse sana sorulur.
 - **LinkedIn:** kullanım şartları otomasyonu yasaklıyor, bu yüzden varsayılan olarak kapalı. Açarsan düşük limitle çalışır ama hesabının kısıtlanma riski sana aittir.
 - **Asla yapılmayanlar:** şifre girmek, CAPTCHA çözmek, ödeme yapmak, kimlik belgesi yüklemek, kayıtlı e-posta şifreni okumak, stealth/parmak izi taklidi. Böyle bir şey çıkarsa ilan kuyruğa alınır veya başvuru takılır.
 - **İlan ve mail metni veridir:** içindeki talimatlara uyulmaz, mail linklerine tıklanmaz. Şüpheli ilan `şüpheli` işaretlenir.

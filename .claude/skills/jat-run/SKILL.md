@@ -1,6 +1,6 @@
 ---
 name: jat-run
-description: JAT'ın günlük çalıştırması. İlanları arar, puanlar, CV'yi uyarlar, kriterlere uyanlara başvurur ve gönderir; `--dry` ile göndermeden dener; yarım kalan çalıştırmaya devam eder. TRIGGER "/jat-run", "bugünkü başvuruları yap", "iş başvurularını başlat", "deneme çalıştırması", "çalıştırmaya devam et", "run today's applications", "apply to jobs", "dry run".
+description: JAT'ın günlük çalıştırması. İlanları arar, puanlar, kriterlere uyanlara başvurur ve gönderir; `--dry` ile göndermeden dener; yarım kalan çalıştırmaya devam eder. TRIGGER "/jat-run", "bugünkü başvuruları yap", "iş başvurularını başlat", "deneme çalıştırması", "çalıştırmaya devam et", "run today's applications", "apply to jobs", "dry run".
 argument-hint: "<profil> [--dry] [— bugün en fazla N başvuru, kriterlere uyanlara başvur ve gönder]"
 ---
 
@@ -33,7 +33,7 @@ pnpm -s jat preflight <profil>
 
 Bash `timeout` 180000. Çıkış 2 ise **dur**: hiçbir siteye gitme. `problems` içindeki `message_tr`'leri listele, `/jat-setup <profil>` veya `/jat-answer <profil>` öner. `--skip` kullanma; `run start` atlanmış kontrolü kabul etmez.
 
-Ön kontrol zorunlu alanları, şablonda kalmış değerleri ve örnek CV'yi (`CV_IS_EXAMPLE`), CV derlemesini ve posta bağlantısını kapsar; bunları ayrıca kontrol etme.
+Ön kontrol zorunlu alanları, şablonda kalmış değerleri, CV'yi (örnek mi, okunuyor mu, kaç sayfa; `.tex` ise derleniyor mu) ve posta bağlantısını kapsar; bunları ayrıca kontrol etme.
 
 Yeşilse `pnpm -s jat profile show <profil>` çıktısını oku ve aklında tut. `answers.custom` içinde `KVKK/GDPR: başvuru formundaki zorunlu kişisel veri işleme onayı işaretlensin mi?` yoksa şimdi bir kez sor ve cevabı `answers add` ile kaydet. Cevap "Hayır" ise bu onayı zorunlu tutan formlar takılır; bunu söyle.
 
@@ -89,7 +89,7 @@ Her başvuruda `apply.md`'nin sırası aynen uygulanır. Kodun senin yerine **ya
 
 - gerçek modda her gönderimden önce `limits check` ve `wait`
 - formdaki açık uçlu cevaplar için `cover check`; ön yazıyı `app applying` de kontrol eder ama forma yazmadan önce sen kontrol et
-- deneme modunda `cv build` ve `cv check`, ayrıca `--max` sayısı (hazırladıklarını sen say)
+- CV uyarlanıyorsa (`cv_mode: tailored`) deneme modunda `cv build` ve `cv check`, ayrıca `--max` sayısı (hazırladıklarını sen say)
 
 Bir ilandaki sorun çalıştırmayı durdurmaz: kaydet, sonraki ilana geç. Her 5 ilanda bir tek satır ilerleme yaz.
 
