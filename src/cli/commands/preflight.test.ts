@@ -42,12 +42,13 @@ const EXAMPLE_PROBLEMS = [
   "ZERO_SALARY salary.EUR.gross",
 ];
 
+// The registered "cv" check compiles LaTeX; it is skipped here and tested in src/io/cv/preflight.test.ts.
 describe("runPreflight (in process)", () => {
   it("example fails with the full list and caches the report in kv", async () => {
-    const report = await runPreflight("example", { now: NOW, db: tdb.db });
+    const report = await runPreflight("example", { now: NOW, db: tdb.db, skip: ["cv"] });
     expect(report.ok).toBe(false);
     expect(keys(report.problems)).toEqual(EXAMPLE_PROBLEMS);
-    expect(report).toMatchObject({ profile: "example", checked_at: NOW.toISOString(), checks: ["fields"], skipped: [] });
+    expect(report).toMatchObject({ profile: "example", checked_at: NOW.toISOString(), checks: ["fields"], skipped: ["cv"] });
 
     const cached = kvGet<PreflightReport>(tdb.db, "example", PREFLIGHT_KV_KEY);
     expect(cached?.value).toEqual(report);
@@ -55,15 +56,15 @@ describe("runPreflight (in process)", () => {
   });
 
   it("filled fixture passes; kv is per profile and overwritten by the next run", async () => {
-    await runPreflight("example", { now: NOW, db: tdb.db });
-    expect((await runPreflight("filled", { now: NOW, db: tdb.db })).ok).toBe(true);
+    await runPreflight("example", { now: NOW, db: tdb.db, skip: ["cv"] });
+    expect((await runPreflight("filled", { now: NOW, db: tdb.db, skip: ["cv"] })).ok).toBe(true);
     expect(kvGet<PreflightReport>(tdb.db, "filled", PREFLIGHT_KV_KEY)?.value.ok).toBe(true);
     expect(kvGet<PreflightReport>(tdb.db, "example", PREFLIGHT_KV_KEY)?.value.ok).toBe(false);
 
     const later = new Date(NOW.getTime() + 60_000);
     const file = path.join(tmp.dir("filled"), "profile.yaml");
     writeFileSync(file, readFileSync(file, "utf8").replace(/^name: .*$/m, "name:"));
-    const report = await runPreflight("filled", { now: later, db: tdb.db });
+    const report = await runPreflight("filled", { now: later, db: tdb.db, skip: ["cv"] });
     expect(keys(report.problems)).toEqual(["MISSING name"]);
     expect(kvGet<PreflightReport>(tdb.db, "filled", PREFLIGHT_KV_KEY)).toMatchObject({
       value: { ok: false, checked_at: later.toISOString() },
@@ -89,7 +90,7 @@ describe("runPreflight (in process)", () => {
     const raw = readRawProfileFiles("filled");
     expect(raw.answers.status).toBe("missing");
     expect(raw.blacklist.status).toBe("yaml_error");
-    const report = await runPreflight("filled", { now: NOW, db: tdb.db });
+    const report = await runPreflight("filled", { now: NOW, db: tdb.db, skip: ["cv"] });
     expect(keys(report.problems)).toEqual(["FILE_MISSING ", "YAML_ERROR "]);
   });
 
@@ -102,7 +103,7 @@ describe("runPreflight (in process)", () => {
 
 describe("jat preflight (CLI)", () => {
   it("example exits 2 and lists every problem at once", () => {
-    const r = jat(["preflight", "example"], tmp.profilesDir);
+    const r = jat(["preflight", "example", "--skip", "cv"], tmp.profilesDir);
     expect(r.status).toBe(2);
     expect(r.json).toMatchObject({ ok: false, profile: "example", code: "PREFLIGHT_FAILED" });
     expect(keys(r.json.problems as PreflightIssue[])).toEqual(EXAMPLE_PROBLEMS);
