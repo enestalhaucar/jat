@@ -6,6 +6,7 @@
 set -u
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+README_FILE="${README_FILE:-$SRC/README.md}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/jat-smoke.XXXXXX")"
 CLONE="$TMP/jat"
 RESULTS=()
@@ -74,7 +75,7 @@ CHECKED=0
 SEEN="$TMP/seen.txt"
 : >"$SEEN"
 # one candidate per line: the text after "pnpm -s jat " up to a backtick / end of line
-grep -oE 'pnpm -s jat [^`]+' "$SRC/README.md" | sed -E 's/^pnpm -s jat //' | while IFS= read -r line; do
+grep -oE 'pnpm -s jat [^`]+' "$README_FILE" | sed -E 's/^pnpm -s jat //' | while IFS= read -r line; do
   words=()
   flags=()
   for tok in $line; do
@@ -100,7 +101,7 @@ while IFS= read -r entry; do
   for n in 2 1; do
     [ "${#words[@]}" -lt "$n" ] && continue
     cmd=("${words[@]:0:$n}")
-    if out="$(cd "$CLONE" && pnpm -s jat "${cmd[@]}" --help 2>&1)" && echo "$out" | grep -qiE 'usage:'; then
+    if out="$(cd "$CLONE" && pnpm -s jat "${cmd[@]}" --help 2>&1)" && echo "$out" | grep -qE "^Usage: jat ${cmd[*]}( |\$)"; then
       help="$out"; used="${cmd[*]}"; break
     fi
   done
@@ -127,7 +128,7 @@ else
 fi
 
 # README scripts: pnpm dev / build / start must be package.json scripts
-for s in $(grep -oE 'pnpm (dev|build|start|test|lint|typecheck)\b' "$SRC/README.md" | awk '{print $2}' | sort -u); do
+for s in $(grep -oE 'pnpm (dev|build|start|test|lint|typecheck)\b' "$README_FILE" | awk '{print $2}' | sort -u); do
   if ! (cd "$CLONE" && node -e "process.exit(require('./package.json').scripts['$s'] ? 0 : 1)"); then
     FAILED=1
     RESULTS+=("FAIL  README mentions missing script: pnpm $s")
