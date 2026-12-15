@@ -17,6 +17,7 @@
  *   scored / dry ─recheck→ skipped                                         (the settings changed: a filter fails now)
  *   scored(auto) / dry(auto) ─agent_skip→ skipped                          (the page contradicts the extraction)
  *   blocked ─resolve_block→ scored (retry, auto) | queued | applied | skipped
+ *   blocked / queued ─applied_by_owner→ applied                            (the owner applied by hand)
  *   applied → seen → interview → offer | rejected;  applied/seen ─30 days→ silent
  *   any non-terminal ─mark_suspicious→ suspicious
  *
@@ -45,6 +46,7 @@
  */
 import {
   APPLICATION_STATUSES,
+  APPLIED_BY_OWNER,
   isOwnerOnlyReason,
   UNCERTAIN_SUBMIT,
   type Actor,
@@ -151,6 +153,8 @@ export type TransitionEvent =
        */
       to: "retry" | "queued" | "applied" | "skipped";
     }
+  /** The owner applied on the site themselves to a job the agent could not or may not send. */
+  | { actor: "user"; kind: "applied_by_owner" }
   /** A manual change on the dashboard. */
   | { actor: "user"; kind: "user_set"; status: ApplicationStatus }
   /** A classified mail matched to this application (RULES §12.3). */
@@ -172,6 +176,7 @@ const EVENT_ACTORS: Record<TransitionEventKind, readonly Actor[]> = {
   submitted: ["agent"],
   submit_interrupted: ["system"],
   resolve_block: ["agent", "user"],
+  applied_by_owner: ["user"],
   user_set: ["user"],
   mail: ["mail"],
   sweep_silent: ["system"],
@@ -596,6 +601,13 @@ export function transition(
       return move(event.to, event.to === "skipped" ? "USER_SKIPPED" : null);
     }
 
+    case "applied_by_owner": {
+      if (current === "applied") return noop();
+      if (canMarkAppliedByOwner(current)) return move("applied", APPLIED_BY_OWNER);
+      if (OUTCOMES.includes(current)) return fail("ALREADY_APPLIED");
+      return fail("ILLEGAL_TRANSITION"); // applying: the agent is pressing submit right now
+    }
+
     case "user_set": {
       const to = event.status;
       if (current === to) return noop(undefined, to === "rejected");
@@ -673,6 +685,11 @@ export function silentSweep<T extends { status: ApplicationStatus; lastMovementA
     if (r.ok && !r.noop) out.push({ row, from: row.status, to: r.to, statusReason: r.statusReason, by: "system" });
   }
   return out;
+}
+
+/** Whether the dashboard offers "I applied myself" for a row in `current`. */
+export function canMarkAppliedByOwner(current: ApplicationStatus): boolean {
+  return current === "blocked" || current === "queued";
 }
 
 /** Statuses the dashboard may offer for a row in `current` (P14's status picker). */

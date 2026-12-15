@@ -530,6 +530,8 @@ pnpm -s jat blocked resolve enes --item 3 --to retry --answer "No"
 → {"error":"…","code":"USER_DECISION_REQUIRED","application_id":12,"status":"blocked","status_reason":"UNCERTAIN_SUBMIT"}
 ```
 
+**Profil sahibi kendisi başvurduysa** CLI'da karşılığı yoktur (`--to applied` yok). Takılı veya kuyruktaki her ilanda dashboard'daki "Kendim başvurdum" düğmesi durumu `başvuruldu (APPLIED_BY_OWNER)` yapar ve açık kayıtları kapatır. O andan sonra ilan gönderilmiş sayılır: ikizi `DUPLICATE` / `POSSIBLE_DUPLICATE` olur, alındı ve red mailleri eşleşir. `submitted_at` boş kalır ve günlük limitlere sayılmaz.
+
 ### `queue list <profil> [--approved]`
 
 Kuyruktaki ilanlar, puana göre. **Salt okunurdur ve CLI'da onay komutu yoktur**: kuyruğu yalnızca profil sahibi dashboard'dan onaylar (RULES §8).

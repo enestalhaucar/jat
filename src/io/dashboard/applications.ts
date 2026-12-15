@@ -1,7 +1,7 @@
 import type { SQLInputValue } from "node:sqlite";
 import { REASON_CODE_LABELS, type ReasonCode } from "@/core/rules/codes";
 import { localDayRange } from "@/core/time";
-import { userTargets } from "@/core/status";
+import { canMarkAppliedByOwner, userTargets } from "@/core/status";
 import {
   ACTOR_LABELS,
   APPLICATION_STATUS_LABELS,
@@ -208,6 +208,8 @@ export interface ApplicationDetail {
   targets: { status: ApplicationStatus; label: string }[];
   /** Blocked after the submit was pressed: the owner decides between the three resolutions. */
   uncertainSubmit: boolean;
+  /** Offer "Kendim başvurdum" (markAppliedByOwner). */
+  canMarkApplied: boolean;
 }
 
 export function reasonLabel(reason: string | null): string | null {
@@ -239,6 +241,9 @@ export function loadApplicationDetail(db: Db, profile: string, id: number): Appl
       reasonLabel: reasonLabel(e.reason),
     }))
     .reverse();
+  const canMarkApplied = canMarkAppliedByOwner(application.status);
+  // Blocked rows have their own choices; `applied` has its own button where the owner can apply by hand.
+  const targets = application.status === "blocked" ? [] : userTargets(application.status).filter((s) => !(canMarkApplied && s === "applied"));
   return {
     application,
     job,
@@ -260,8 +265,9 @@ export function loadApplicationDetail(db: Db, profile: string, id: number): Appl
     history,
     blocked: listBlockedItems(db, profile, { state: "all", applicationId: id }),
     files: existingFiles(profile, application.folder),
-    targets: (application.status === "blocked" ? [] : userTargets(application.status)).map((status) => ({ status, label: APPLICATION_STATUS_LABELS[status] })),
+    targets: targets.map((status) => ({ status, label: APPLICATION_STATUS_LABELS[status] })),
     uncertainSubmit: isUncertainSubmit(db, application),
+    canMarkApplied,
   };
 }
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { NoProfile, Flash, PostingLink, fmtDate } from "@/app/(dash)/queue/shared";
-import { approveQueueAction, rejectQueueAction, unapproveQueueAction } from "@/app/actions/queue";
+import { AppliedByOwnerForm, NoProfile, Flash, PostingLink, fmtDate } from "@/app/(dash)/queue/shared";
+import { approveQueueAction, markQueuedAppliedAction, rejectQueueAction, unapproveQueueAction } from "@/app/actions/queue";
 import { getProfileContext } from "@/app/current-profile";
 import { getDb } from "@/io/db/client";
 import { loadQueue, type QueueItem } from "@/io/dashboard/queue";
@@ -68,6 +68,7 @@ function Item({ item }: { item: QueueItem }) {
             Reddet
           </button>
         </form>
+        <AppliedByOwnerForm appId={item.applicationId} action={markQueuedAppliedAction} />
       </div>
     </li>
   );
@@ -86,7 +87,7 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
       </h1>
       <p className="text-sm text-neutral-600">
         Sınırda kalan ilanlar burada bekler. Onay yalnızca bu sayfadan verilir; onaylananlar, bir sonraki /jat-run komutunda kuyruktakileri de göndermesini
-        istersen gönderilir.
+        istersen gönderilir. Bir ilana sitede kendin başvurduysan &quot;Kendim başvurdum&quot; de; aynı ilan bir daha gönderilmez.
       </p>
       <Flash msg={msg} err={err} />
 

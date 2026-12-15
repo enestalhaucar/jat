@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getProfileContext } from "@/app/current-profile";
 import { getDb } from "@/io/db/client";
 import { approveQueued, rejectQueued, unapproveQueued } from "@/io/dashboard/queue-actions";
-import type { ActionOutcome } from "@/io/dashboard/application-actions";
+import { markAppliedByOwner, type ActionOutcome } from "@/io/dashboard/application-actions";
 
 async function finish(formData: FormData, run: (profile: string, id: number) => Promise<ActionOutcome> | ActionOutcome): Promise<never> {
   const raw = formData.get("app");
@@ -31,4 +31,9 @@ export async function unapproveQueueAction(formData: FormData): Promise<void> {
 
 export async function rejectQueueAction(formData: FormData): Promise<void> {
   await finish(formData, (profile, id) => rejectQueued(getDb(), profile, id));
+}
+
+/** "Kendim başvurdum": stays on the queue page, like the other two decisions. */
+export async function markQueuedAppliedAction(formData: FormData): Promise<void> {
+  await finish(formData, (profile, id) => markAppliedByOwner(getDb(), profile, id));
 }

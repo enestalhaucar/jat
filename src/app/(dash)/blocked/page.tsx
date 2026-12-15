@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { NoProfile, PostingLink, fmtDate, safeHttpUrl } from "@/app/(dash)/queue/shared";
-import { resolveUncertainAction } from "@/app/actions/applications";
+import { AppliedByOwnerForm, NoProfile, PostingLink, fmtDate, safeHttpUrl } from "@/app/(dash)/queue/shared";
+import { markAppliedAction, resolveUncertainAction } from "@/app/actions/applications";
 import { getProfileContext } from "@/app/current-profile";
 import { getDb } from "@/io/db/client";
 import { UNCERTAIN_CHOICES, UNCERTAIN_CHOICE_LABELS } from "@/io/dashboard/application-actions";
@@ -100,6 +100,10 @@ export default async function BlockedPage() {
 
               <div className="mt-3">
                 <Todo row={row} profile={current} />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+                <span>Bu ilana sitede kendin başvurduysan:</span>
+                <AppliedByOwnerForm appId={row.applicationId} action={markAppliedAction} />
               </div>
               <p className="mt-3 text-sm">
                 <Link href={`/applications/${row.applicationId}`} className="text-indigo-700 hover:underline">

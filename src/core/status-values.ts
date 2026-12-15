@@ -207,6 +207,12 @@ export const RECHECK_REASONS = ["POSSIBLE_DUPLICATE", "CRITERIA_CHANGED"] as con
 export type RecheckReason = (typeof RECHECK_REASONS)[number];
 
 /**
+ * The owner applied on the site themselves. The row counts as sent from that moment (duplicates,
+ * mail), but JAT pressed nothing, so it uses no daily limit. Only the dashboard sets it.
+ */
+export const APPLIED_BY_OWNER = "APPLIED_BY_OWNER" as const;
+
+/**
  * Every value src/core/status.ts writes to `applications.status_reason`. The dashboard shows
  * STATUS_REASON_LABELS; the column itself is free TEXT, so this list is the contract.
  */
@@ -219,6 +225,7 @@ export const STATUS_REASONS = [
   ...RECHECK_REASONS,
   "SCORE_SKIP",
   "USER_SKIPPED",
+  APPLIED_BY_OWNER,
   "NO_RESPONSE_30_DAYS",
 ] as const;
 export type StatusReason = (typeof STATUS_REASONS)[number];
@@ -247,6 +254,7 @@ export const STATUS_REASON_LABELS: Record<StatusReason, string> = {
   CRITERIA_CHANGED: "ayarlar değişti, artık otomatik başvurulmuyor",
   SCORE_SKIP: "kriterlere veya puana uymadı",
   USER_SKIPPED: "profil sahibi atladı",
+  APPLIED_BY_OWNER: "profil sahibi kendisi başvurdu",
   NO_RESPONSE_30_DAYS: "30 gündür yanıt yok",
 };
 

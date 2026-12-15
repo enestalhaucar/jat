@@ -63,6 +63,7 @@ const EVENTS: TransitionEvent[] = [
     { actor: "agent", kind: "resolve_block", to } as const,
     { actor: "user", kind: "resolve_block", to } as const,
   ]),
+  { actor: "user", kind: "applied_by_owner" },
   ...APPLICATION_STATUSES.map((status) => ({ actor: "user", kind: "user_set", status }) as const),
   ...MAIL_CLASSES.map((mailClass) => ({ actor: "mail", kind: "mail", mailClass }) as const),
   { actor: "system", kind: "sweep_silent", now: NOW },
@@ -158,6 +159,9 @@ const EXPECTED_EDGES = [
   "blocked -> queued user:resolve_block",
   "blocked -> applied user:resolve_block",
   "blocked -> skipped user:resolve_block",
+  // the owner applied by hand
+  "blocked -> applied user:applied_by_owner",
+  "queued -> applied user:applied_by_owner",
   "applied -> silent system:sweep_silent",
   "seen -> silent system:sweep_silent",
   // mail (RULES §12.3)

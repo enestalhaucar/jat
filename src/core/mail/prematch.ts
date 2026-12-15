@@ -15,7 +15,7 @@ export const MAX_CANDIDATES = 3;
 export interface MailTarget {
   status: ApplicationStatus;
   statusReason: string | null;
-  /** The row entered `applying` at least once: submit was pressed, so the site may have taken it. */
+  /** The row was in `applying` or `applied` at least once: the company may have the application. */
   submitAttempted: boolean;
 }
 

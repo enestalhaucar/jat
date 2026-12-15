@@ -148,6 +148,9 @@ Senden beklenenler
 - Gönderimi belirsiz: Beta, Java Developer → dashboard'dan karar ver
 - Onayladığın ama bu komutun kapsamadığı: 2 ilan (adları)
 
+Elle başvurabileceklerin (başvurunca dashboard'da "Kendim başvurdum" de, yoksa aynı ilan başka siteden gönderilebilir)
+- Delta, Backend Developer (LinkedIn Easy Apply): https://www.linkedin.com/jobs/view/…
+
 Başvurulanlar
 | Şirket | Pozisyon | Site | Puan |
 
@@ -157,6 +160,7 @@ Mail: 1 mülakat daveti (Gamma), 2 red
 ```
 
 - Boş bölümü yazma. Deneme modunda "Başvurulan" yerine "Denenen (gönderilmedi)" yaz (`counts.dry`).
+- "Elle başvurabileceklerin": formu uygun olduğu hâlde senin gönderemediğin ilanlar (`docs/sites/linkedin.md`'deki "Easy Apply"), ilan adresiyle. Bu ilanları "Takılan" satırlarında tekrarlama. "Kendim başvurdum"a yalnızca profil sahibi basar, komutu yoktur.
 - "Başvurulan" yalnızca `app submitted` çıkış 0 verenlerdir. Belirsiz gönderimi başvuru diye sayma.
 - Atlanma nedenleri: `skip_reasons` içindeki kodları çoktan aza, kodun adını değil kısa Türkçe karşılığını yaz. Bir ilan birden çok nedene sayılabilir; toplamı "Atlanan" sayısına eşitlemeye çalışma. `CLOSED` ile `JOB_CLOSED` aynı şeydir, topla. Kaydedilmeden elenenler (`job check` / `job add`'de tekrar veya kara liste) burada yoktur; onlar için sayı yazma.
 - Oturum yarıda kaldıysa veya özetlendiyse aynı alanlar `run status`'ta da vardır.
