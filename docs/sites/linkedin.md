@@ -51,6 +51,7 @@ Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya
 | "Review your application" | İletişim, CV adı, cevaplar. İşveren profilinin kopyasını da alır | Hepsini `answers.json` ile karşılaştır. En alta kaydır: **"Follow <şirket>" kutusu işaretli gelir, kaldır** |
 | Gönder düğmesi | **"Submit application"**, son sayfanın altında | Adı tam olarak bu değilse basma: `OTHER_STOP`. `app applying` çıkış 0 vermeden basma |
 
+- **Onay ekranı** (ilk gerçek başvuru, 2026-12-15): pencerede "Your application was sent to <şirket>!", arkadaki ilan sayfasında "Application status: Application submitted, now". Penceredeki "Update profile"e basma, "Not now" veya çarpı. Bunlardan hiçbiri yoksa `apply.md` §9c, "belirsiz".
 - Alanın altında kırmızı "Invalid input" çıkarsa biçim yanlıştır. Maaş alanı çoğunlukla yalnızca rakam ister: `120000` yaz, para birimi ve "net" yazma. Form para birimini söylemiyorsa ilanın ülkesinin para birimiyle aylık veya yıllık tutarı ver.
 - Sayfa dili karışık olabilir ("Özgeçmiş", "Ek Sorular" ile "Next", "Review" yan yana).
 - "Tailor resume with AI" düğmesine basma: CV değişir.
@@ -60,7 +61,6 @@ Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya
 | Yer | Beklenen | Kural |
 |---|---|---|
 | Ön yazı alanı | Olabilir | Alanı görünce yaz ve `cover check`'ten geçir. Alan yoksa ön yazı dosyası bırakma |
-| Onay ekranı | "Your application was sent" benzeri | Açık bir onay yazısı görmüyorsan `apply.md` §9c, "belirsiz" |
 
 - Sayfalar arasında yalnızca "Next", "Review" ve "Back" düğmelerini kullan.
 - **Bu tablodan bir şeyi ilk kez gören çalıştırma onu kaydeder:** düğmenin, sayfanın ve onay yazısının tam metnini özette "LinkedIn el kitabına eklenecek" başlığıyla, tarihle yaz. Profil sahibi isterse bu dosyaya işle ve satırı "görülen" tablosuna taşı.
