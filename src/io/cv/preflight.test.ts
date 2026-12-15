@@ -32,7 +32,7 @@ const ctx = { profile: "example", data: undefined, now: NOW };
 
 describe.skipIf(!HAS_TECTONIC)('preflight check "cv" with tectonic', () => {
   it("is registered, passes for the example and leaves no PDF in the profile", async () => {
-    const report = await runPreflight("example", { now: NOW, db: tdb.db });
+    const report = await runPreflight("example", { now: NOW, db: tdb.db, skip: ["mail"] });
     expect(report.checks).toEqual(["fields", "cv"]);
     expect(cvIssues(report.problems)).toEqual([]);
     expect(report.problems).toHaveLength(10); // the field problems are still listed
@@ -44,13 +44,13 @@ describe.skipIf(!HAS_TECTONIC)('preflight check "cv" with tectonic', () => {
     ["two-page.tex", "CV_NOT_ONE_PAGE"],
   ])("%s as main.tex is %s", async (fixture, code) => {
     copyFileSync(path.join(FIXTURES, fixture), path.join(cvDir(), "main.tex"));
-    const report = await runPreflight("example", { now: NOW, db: tdb.db });
+    const report = await runPreflight("example", { now: NOW, db: tdb.db, skip: ["mail"] });
     expect(cvIssues(report.problems)).toEqual([{ code, file: "cv/main.tex", path: "", message_tr: expect.any(String) }]);
     expect(readdirSync(cvDir()).sort()).toEqual(["README.md", "main.tex"]);
   }, SLOW);
 
   it("jat preflight example lists only field problems", () => {
-    const r = runJat(["preflight", "example"], tmp.profilesDir);
+    const r = runJat(["preflight", "example", "--skip", "mail"], tmp.profilesDir);
     expect(r.status).toBe(2);
     expect(r.json.checks).toEqual(["fields", "cv"]);
     expect(cvIssues(r.json.problems as PreflightIssue[])).toEqual([]);
