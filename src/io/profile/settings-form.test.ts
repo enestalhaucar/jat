@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PREFLIGHT_MAX_AGE_MS, requirePreflight } from "@/cli/commands/run";
@@ -15,6 +15,7 @@ import {
   saveSettings,
   toFormValues,
 } from "@/io/profile/settings-form";
+import { updateProfileFile } from "@/io/profile/save";
 import { useTempProfiles, type TempProfiles } from "@/io/profile/testing";
 
 let tp: TempProfiles;
@@ -49,7 +50,6 @@ function formFor(overrides: Record<string, string | string[] | null> = {}): Form
 /** Every field the template leaves open: the field checks pass with these. */
 const COMPLETE = {
   name: "Ayşe Yılmaz",
-  email: "ayse.jobs@gmail.com",
   phone: "+90 532 111 22 33",
   current_employer: "none",
   "salary.TRY.net": "80000",
@@ -62,6 +62,9 @@ const COMPLETE = {
   linkedin: "",
   github: "",
 };
+
+/** The mailbox card writes the address, not this form. */
+const setEmail = () => updateProfileFile("example", "profile", (doc) => doc.set("email", "ayse.jobs@gmail.com"));
 
 describe("parsers", () => {
   it("splits lists on commas and lines, trims and dedupes", () => {
@@ -121,6 +124,19 @@ describe("parseSettingsForm", () => {
     expect(get("roles.secondary")).toEqual([]);
   });
 
+  it("aliases: lower case, no duplicates, only addresses", () => {
+    const aliases = (value: string) => parseSettingsForm(formFor({ email_aliases: value }));
+    expect(aliases("Ayse@Example.com, ayse@example.com\nother@x.test").profile.find((u) => u.path === "email_aliases")?.value).toEqual([
+      "ayse@example.com",
+      "other@x.test",
+    ]);
+    expect(aliases("ayse at example").errors).toEqual({ email_aliases: expect.stringContaining("e-posta adresi değil") });
+  });
+
+  it("the application address is not part of the form, so a stale page cannot overwrite it", () => {
+    expect(parseSettingsForm(formFor({ email: "stale@x.test" })).profile.map((u) => u.path)).not.toContain("email");
+  });
+
   it("reports per-field errors", () => {
     const parsed = parseSettingsForm(
       formFor({ "salary.USD.net": "-1", "salary.EUR.gross": "abc", "work_authorization": "Turkey", "thresholds.auto_apply": "150" }),
@@ -140,7 +156,7 @@ describe("saveSettings", () => {
     expect(state.status).toBe("saved");
     const after = read("profile.yaml");
     expect(after).not.toBe(before);
-    expect(after).toContain("# ZORUNLU: sadece iş için açılmış e-posta (RULES §12)");
+    expect(after).toContain("# ZORUNLU: başvuru e-postası, kişisel adresin olabilir (RULES §12)");
     expect(after).toContain("# aylık");
     expect(after).toMatch(/TRY: \{ net: 85000, gross: 0 \}/);
     const d = loadProfileOrThrow("example");
@@ -155,6 +171,17 @@ describe("saveSettings", () => {
     expect(state.status).toBe("saved");
     expect(read("profile.yaml")).toBe(readFileSync(path.resolve("profiles/example/profile.yaml"), "utf8"));
     expect(read("answers.yaml")).toBe(readFileSync(path.resolve("profiles/example/answers.yaml"), "utf8"));
+  });
+
+  it("a profile from before email_aliases is not touched until one is added", async () => {
+    const file = path.join(tp.dir(), "profile.yaml");
+    writeFileSync(file, read("profile.yaml").replace(/^email_aliases:.*\n/m, ""));
+    const before = read("profile.yaml");
+    await saveSettings("example", formFor(), { db: tdb.db });
+    expect(read("profile.yaml")).toBe(before);
+    expect(loadProfileOrThrow("example").profile.email_aliases).toEqual([]);
+    expect((await saveSettings("example", formFor({ email_aliases: "other@x.test" }), { db: tdb.db })).status).toBe("saved");
+    expect(loadProfileOrThrow("example").profile.email_aliases).toEqual(["other@x.test"]);
   });
 
   it("saves booleans, lists and sites", async () => {
@@ -223,6 +250,7 @@ describe("saveSettings", () => {
   });
 
   it("does not cache a green result when no report existed (cv/mail never ran)", async () => {
+    await setEmail();
     const fd = formFor(COMPLETE);
     const state = await saveSettings("example", fd, { db: tdb.db });
     expect(state.status).toBe("saved");
@@ -241,6 +269,10 @@ describe("a settings save and the age of the preflight", () => {
     checks: ["fields", "cv", "mail"],
     skipped: [],
   };
+
+  beforeEach(async () => {
+    await setEmail();
+  });
 
   it("does not make an old CV and mailbox check fresh: run start still refuses", async () => {
     kvSet(tdb.db, "example", PREFLIGHT_KV_KEY, green, CHECKED);

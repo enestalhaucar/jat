@@ -17,6 +17,12 @@ const countryCode = z.string().regex(/^[A-Z]{2}$/, "Expected a 2-letter upper-ca
 /** Optional free text: may be absent, empty, or an empty YAML value (null). */
 const optionalText = z.string().nullable().optional();
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isEmailAddress(value: string): boolean {
+  return EMAIL_RE.test(value);
+}
+
 export const SITE_KEYS = ["linkedin", "indeed", "glassdoor", "kariyer_net", "company_ats"] as const;
 export const CURRENCIES = ["TRY", "USD", "EUR"] as const;
 export const APPLY_LANGUAGES = ["tr", "en"] as const;
@@ -27,7 +33,10 @@ export const SalaryAmount = z.strictObject({ net: amount, gross: amount });
 
 export const Profile = z.strictObject({
   name: z.string(),
+  /** The application address (RULES §12): used in forms, answers arrive there. */
   email: z.string(),
+  /** The owner's other addresses that an account on a job site may use (RULES §4, §12). */
+  email_aliases: z.array(z.string().regex(EMAIL_RE, "Expected an e-mail address")).default([]),
   phone: z.string(),
   city: z.string(),
   linkedin: optionalText,
