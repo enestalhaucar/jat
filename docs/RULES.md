@@ -189,7 +189,8 @@ Her iki durumda da gönderilen PDF'in bir kopyası başvurunun klasöründe sakl
 
 - Cevaplar önce `profile.yaml` ve `answers.yaml` dosyalarından alınır.
 - **Maaş beklentisi:** `profile.yaml > salary` alanından alınır. Her para birimi için hem net hem brüt değer zorunludur (§2.1).
-  - Para birimi ilana göre seçilir: Türkiye ilanı → TRY, ilan USD veya EUR belirtiyorsa o para birimi. Belirtmiyorsa ilanın ülkesine bakılır (ABD → USD, Avrupa → EUR), o da yoksa USD kullanılır.
+  - Para birimi ilana göre seçilir: Türkiye ilanı → TRY, ilan USD veya EUR belirtiyorsa o para birimi. **İstisna:** ilan Türkiye'den çalışacak birini arıyorsa ("Remote · Türkiye · Paid in USD" gibi) ödeme dövizle olsa da Türkiye ilanıdır: cevap bankasında bu durum için aylık bir döviz rakamı varsa o yazılır, yoksa TRY değeri yazılır (serbest metinse yanına "or the USD equivalent"). Profildeki USD ve EUR değerleri yalnızca yurt dışındaki işverenlerin yurt dışı ilanları içindir; Türkiye ilanına yazılırsa beklenti piyasanın çok üstünde görünür.
+  - Cevap bankasında ofisten çalışma için ayrı bir rakam varsa ofis ilanında o kullanılır. Belirtmiyorsa ilanın ülkesine bakılır (ABD → USD, Avrupa → EUR), o da yoksa USD kullanılır.
   - Form **net** soruyorsa net, **brüt** soruyorsa brüt değer girilir.
   - Form net/brüt belirtmiyorsa: TRY için **net**, USD ve EUR için **brüt** girilir (piyasa alışkanlığı).
   - Dönem dönüşümü: TRY aylık, USD ve EUR yıllık tutulur. Form farklı bir dönem soruyorsa ×12 veya ÷12 ile çevrilir.

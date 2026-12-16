@@ -122,7 +122,7 @@ Doldurmadan önce görünen **bütün** soruları oku (`read_page`) ve her birin
 pnpm -s jat salary <profil> --currency <kod> --country <ülke kodu> --basis <net|gross> --period <monthly|yearly> --range
 ```
 
-`SALARY_CURRENCY_UNSUPPORTED` → `SALARY_CURRENCY`.
+`SALARY_CURRENCY_UNSUPPORTED` → `SALARY_CURRENCY`. Türkiye'den çalışacak birini arayan ilan dövizle ödüyorsa önce bankadaki "Türkiye'den çalışılan ama dolar ödeyen işte…" cevabına bak, yoksa `--currency TRY` kullan (RULES §7); form yalnızca döviz rakamı kabul ediyor ve bankada cevap yoksa kuru tahmin etme, bilinmeyen sorudur. Göndermeden önce rakamı ilanın ülkesine göre bir daha oku: Türkiye ilanında 75.000 USD görüyorsan yanlıştır.
 
 5. **Vize sponsorluğu** ("Will you now or in the future require sponsorship?"): `app prepare` cevabındaki `visa.requires_sponsorship`. Bu, ilanın ülkesine göre hesaplanmış cevaptır (RULES §7); `answers.requires_visa_sponsorship`'i doğrudan kullanma. `null` ise ülke belli değildir: form ülkeyi açıkça yazıyorsa ve o ülke `work_authorization` listesindeyse "hayır", listede değilse `answers.requires_visa_sponsorship`; form da yazmıyorsa bilinmeyen sorudur. Form `visa.country`'den **başka** bir ülkeyi soruyorsa aynı kuralı o ülkeyle uygula.
 

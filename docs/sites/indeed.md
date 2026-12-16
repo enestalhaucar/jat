@@ -45,11 +45,11 @@ Adımlar ilana göre değişir. Üstte yüzde gösterir.
 
 1. **CV** (`…/resume-selection`): iki kart olabilir. **"Indeed CV'ni kullan" seçili gelebilir**; bu, Indeed'in profilden ürettiği CV'dir, senin dosyan değildir. Dosya alanı gizlidir: `data-testid="resume-selection-file-resume-radio-card-file-input"` (PDF, DOC, DOCX; `find` onu "Dosya seç" adıyla verir). `file_upload` ile `cv_pdf_target`'ı yükle. Yükleyince o kart kendiliğinden seçilir: kartta dosya adının, "Az önce yüklendi" yazısının ve doğru sayfa sayısının göründüğünü doğrula (2026-12-15'te denendi). "CV seçenekleri" ve "Farklı bir dosya yükle"ye tıklama. Sonra "Devam et" (sayfanın altında, kaydırman gerekir; sayfada gizli kopyaları var, `find` yerine ekrandaki düğmeye tıkla).
 2. **İşverenin soruları** (`…/questions/1`, `/2`…): zorunlular `*` ile işaretli. Görülen sorular: teknoloji yılı, haftada kaç gün ofis, maaş beklentisi (serbest metin), şehir. Evet/hayır soruları "True / False" olarak çıkabilir. "Devam".
-3. Bazı ilanlarda iş deneyimi veya ön yazı adımı da olabilir (görülmedi). Ön yazı isteğe bağlıysa ekle.
+3. **Ön yazı** (görüldü, 2026-12-16): ayrı adım değil, gözden geçirme sayfasında "Destekleyici belgeler" > "Ekle". Açılan sayfada "Ön yazı yaz" kutusu (4000 karakter), altta "Devam" gözden geçirmeye döner. Bu bölüm her ilanda yoktur; yoksa ön yazı dosyası bırakma. İş deneyimi adımı da olabilir (görülmedi).
 4. **Başvurunu gözden geçir** (`…/review-module`): son sayfa.
    - İletişim e-postası **Indeed hesabının** adresidir. `profile.email` veya `email_aliases` listesinden biri olmalı (`_common.md`, "E-posta adresi"). İkisi de değilse gönderme: `OTHER_STOP`, "Indeed hesabının e-postası başvuru e-postası değil: dashboard > Ayarlar > Diğer e-posta adreslerin listesine ekle veya Indeed'de değiştir".
    - "… ilanları hakkında bilgilendirme e-mail'i al" anahtarı bazen açık gelir: kapalı olduğunu doğrula, açıksa kapat.
-   - "İşverenin soruları" ve CV önizlemesi bu sayfada yeniden görünür: cevapları `answers.json` ile karşılaştır. Kanıt görüntüsünü cevaplar ve gönder düğmesi aynı ekrandayken al (CV önizlemesi uzundur, bülten anahtarına `scroll_to` ile in).
+   - "İşverenin soruları" ve CV önizlemesi bu sayfada yeniden görünür: cevapları `answers.json` ile karşılaştır, seçmeli olanları da (2026-12-16: "Other" yerine "Friends" işaretlenmişti). Yanlışsa bölümün "Düzenle"si, sonra "Güncelle". Kanıt görüntüsünü cevaplar ve gönder düğmesi aynı ekrandayken al (CV önizlemesi uzundur, bülten anahtarına `scroll_to` ile in).
 
 **Gönder düğmesi:** "Başvurunu gönder" (`data-testid="submit-application-button"`). "Devam et", "Devam" ve "Kaydet ve kapat" göndermez.
 
