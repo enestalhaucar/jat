@@ -17,3 +17,5 @@ Adres: ilan `https://jobs.ashbyhq.com/<şirket>/<kimlik>`, form aynı adresin so
 - Açık uçlu sorular ön yazı kurallarıyla yazılır ve `cover check`'ten geçer.
 
 **Gönder düğmesi:** "Submit Application". Sayfadaki "Yes", "No" ve "Upload File" düğmelerinin türü de `submit` görünür, onlar göndermez; yine de "Upload File"a tıklama.
+
+**Onay ekranı** (ilk gerçek başvuru, 2026-12-16): aynı sayfada yeşil kutu, "Success" ve "Your application was successfully submitted." Form kaybolur. CAPTCHA veya kod çıkmadı. Kısa formlarda telefon ve bağlantı alanı olmayabilir, normaldir.

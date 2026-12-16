@@ -44,6 +44,8 @@ pnpm -s jat mail show <profil> --email <email_id>
 | Doğrulama kodu, hesap etkinleştirme | `verification` |
 | İlan önerisi, bülten, reklam, diğer | `other` |
 
+**LinkedIn'in metinsiz ret maili:** konu "Your application to <pozisyon> at <şirket>", gövde yalnızca "Your update from <şirket>". Sonuç metinde yazmaz; `mail show` çıktısındaki bağlantılarda `email_jobs_application_rejected` geçiyorsa `rejected`, geçmiyorsa `other`. Bağlantıyı açma, adını okumak yeter.
+
 "Başvurunuz alındı, uygun bulunursanız görüşmeye çağıracağız" → `received`, `interview` değil. Para, kimlik veya Telegram isteyen "teklif" → `other`, `low`, özette uyar.
 
 **Güven:** `high`, **ikisi birden** doğruysa:

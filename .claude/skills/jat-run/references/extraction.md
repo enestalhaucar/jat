@@ -32,7 +32,7 @@ Dikkat:
 - Nesne katıdır: yanlış yazılmış alan adı `EXTRACTED_INVALID` döner. Dönen `issues`'a göre düzelt, değeri uydurma.
 - "Tercih sebebi" şart değildir. Yalnızca zorunlu olanı `required_*` ve `languages_required` alanlarına yaz.
 - Yıl yazmıyorsa yıl tahmin etme. Unvandan çıkarımı kod yapar.
-- `tech_stack: []` "teknoloji hiç yok" demektir ve ilanı eler. İlan teknoloji saymıyorsa `null` yaz.
+- `tech_stack: []` "teknoloji hiç yok" demektir ve ilanı eler. İlan teknoloji saymıyorsa `null` yaz. "AI coding tools", "LLM", "mobile", "backend" teknoloji adı **değildir**: ilanda yalnızca bunlar geçiyorsa da `null` yaz. Böyle bir listeyle ilan `TECH_NO_OVERLAP` ile kesin atlanır ve düzeltilemez (görüldü, 2026-12-16).
 - **Ülke etiketli remote** ("Germany (Remote)", "United States · Remote") ve metinde başka açıklama yok: bölge şartı mı, şirketin yeri mi belli değildir → `null`. Metin "only", "must be based in", "authorized to work in" diyorsa bölgeyi yaz.
 - Ofis ve hibrit ilanda `remote_allowed_regions` `null` kalabilir, kontrol edilmez. Lokasyonu yaz.
 - `apply_url` genel kariyer sayfasıysa (`acme.com/careers`) `null` yaz. Aynı genel adresi kullanan iki farklı ilan tekrar sanılır.
