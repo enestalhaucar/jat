@@ -33,3 +33,8 @@ next-env.d.ts
 profiles/*/cv/source.pdf
 profiles/*/cv/backup/
 profiles/*/cv/draft.*
+
+# Geliştirme araçlarının yerel klasörleri
+.talha/
+.claude/worktrees/
+.claude/settings.local.json

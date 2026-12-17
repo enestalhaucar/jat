@@ -1,34 +1,55 @@
 # JAT: Job Application Tracker
 
-Senin yerine yazılım işi arayan, uygun ilanları puanlayan ve başvuran yerel bir sistem. Claude Code ile, kendi Claude aboneliğinle çalışır; API anahtarı gerekmez. Bilgilerin kendi bilgisayarında durur.
+**Claude Code ile çalışan, yerel ve açık kaynak bir iş başvuru asistanı.** Senin için yazılım ilanlarını bulur, profiline göre puanlar, uyanlara CV'nle başvurur ve gelen cevapları takip eder. Kendi Claude aboneliğinle çalışır, API anahtarı gerekmez. Bilgilerin yalnızca kendi bilgisayarında durur.
 
-- İlanları Indeed ve Glassdoor'da (istersen LinkedIn'de de) arar, profiline göre puanlar.
-- Uygun ilanlara CV'ni olduğu gibi gönderir, form kabul ediyorsa ilana göre kısa bir ön yazı yazar.
-- Bilmediği soruyu uydurmaz, sana sorar ve cevabını bir daha sormamak üzere kaydeder.
-- Red, mülakat ve test maillerini başvurularınla eşleştirir.
-- Hepsini bilgisayarındaki bir panelden takip edersin.
+> **In English:** JAT is a local job application assistant driven by Claude Code. It finds software job postings, scores them against your profile, applies with your unchanged CV in your own Chrome session, and tracks replies from your inbox, all on your machine with your own Claude subscription (no API key). The tool, its prompts and its docs are in Turkish and it is tuned for job seekers in Türkiye; postings, CVs and cover letters are in English.
 
-## Başlamadan önce
+## Ne yapar?
+
+- **İlan bulur:** Indeed ve Glassdoor'da (istersen LinkedIn'de de) rollerine göre arar.
+- **Puanlar:** rol, teknoloji, deneyim, lokasyon, maaş ve çalışma iznine bakar. Kararı kod verir: uyan ilana başvurulur, sınırda kalan senin onayını bekler, uymayan nedeniyle birlikte atlanır.
+- **Başvurur:** CV'ni olduğu gibi yükler, form kabul ediyorsa ilana göre kısa bir ön yazı yazar, formu doldurup gönderir.
+- **Uydurmaz:** CV'nde olmayan bir şeyi yazmaz; ön yazı CV'nle otomatik karşılaştırılır. Bilmediği soruyu sana sorar, cevabını bir daha sormamak üzere kaydeder.
+- **Takip eder:** başvuru e-postandaki red, mülakat ve test maillerini başvurularınla eşleştirir.
+- **Gösterir:** bütün başvuruları, kuyruğu ve takılanları bilgisayarındaki bir panelden izlersin.
+
+Hedef hacim değil: günde 10-20 tane, kriterlerine gerçekten uyan başvuru.
+
+## Nasıl çalışır?
+
+```
+Sen ──/jat-run──▶ Claude Code ──▶ Chrome (senin oturumun): ilan arar, form doldurur
+                      │
+                      ▼
+                 JAT komut satırı (pnpm -s jat …): puan, kural, limit, kayıt
+                      │
+                      ▼
+          SQLite + profiles/<isim>/ ◀── Panel (http://127.0.0.1:4317)
+```
+
+- **Ajan Claude'dur.** `.claude/skills/` içindeki komutlar (`/jat-setup`, `/jat-run`…) adımları tarif eder; Claude onları senin Claude Code oturumunda yürütür.
+- **Kararlar koddadır.** Puan eşiği, limitler, kara liste, tekrar başvuru kontrolü ve "bu ilan gönderilebilir mi" sorusu TypeScript'te ve testlidir. Claude bunlara kendisi karar vermez, her adımda komut satırına sorar.
+- **Kurallar yazılıdır.** Sistemin ne yapıp ne yapmayacağı [docs/RULES.md](docs/RULES.md)'de, her sitenin nasıl kullanılacağı [docs/sites/](docs/sites/) altındaki el kitaplarında.
+
+## Gerekenler
 
 | Gereken | Not |
 |---|---|
 | **Claude Pro veya Max** | Herkes kendi aboneliğini kullanır |
 | **Claude Code** | [Claude masaüstü uygulaması](https://claude.com/download) (Code sekmesi) ya da terminal |
-| **Google Chrome** ve **[Claude in Chrome](https://claude.com/chrome)** eklentisi | Başvurular Chrome'da yapılır |
+| **Google Chrome** ve **[Claude in Chrome](https://claude.com/chrome)** eklentisi | Başvurular Chrome'da, senin oturumunla yapılır |
 | **CV** | İngilizce PDF, en fazla 2 sayfa, yazısı seçilebilen (taranmış görüntü olmaz) |
-| **Kişisel e-posta adresin** | Gmail'de 2 adımlı doğrulama açık olmalı. İş adresini kullanma |
+| **E-posta adresin** | Başvurularda kullandığın kişisel adres. Gmail'de 2 adımlı doğrulama açık olmalı. İşverenin verdiği adresi kullanma |
 
-Node, pnpm gibi araçlar eksikse Claude kurulumda söyler ve sorarak kurar. JAT macOS'ta denendi; Windows'ta denenmedi.
+Node ve pnpm eksikse Claude kurulumda söyler ve sorarak kurar. JAT macOS'ta geliştirildi ve denendi. Linux'ta çalışması beklenir; Windows'ta denenmedi.
 
 ## Kurulum
 
-**1. Repoyu indir.** Repo private: önce GitHub'dan gelen daveti kabul et, sonra:
+**1. Repoyu indir:**
 
 ```bash
 git clone https://github.com/enestalhaucar/jat.git
 ```
-
-Giriş hatası alırsan `gh auth login` ile GitHub'a giriş yap ya da [GitHub Desktop](https://desktop.github.com) ile indir.
 
 **2. `jat` klasörünü Claude Code'da aç.** Masaüstü uygulamada Code sekmesinden klasörü seç; terminalde `cd jat`, sonra `claude`.
 
@@ -43,10 +64,10 @@ Giriş hatası alırsan `gh auth login` ile GitHub'a giriş yap ya da [GitHub De
 1. eksik araçları kurar ve paneli açar,
 2. CV'ni alır; rol, teknoloji ve deneyim yılını CV'nden önerir,
 3. maaş, lokasyon, çalışma izni gibi bilgileri grup grup sorar,
-4. e-postanı panelden bağlamanı ister (uygulama şifresini yalnızca sen panele girersin, sohbete yazma),
+4. e-postanı panelden bağlamanı ister (Gmail uygulama şifresini yalnızca sen panele girersin, sohbete yazma),
 5. eksik kalan bir şey var mı diye kontrol eder.
 
-Kurulum hiçbir yere başvurmaz. Yarıda bırakırsan aynı komut kaldığı yerden devam eder.
+Kurulum hiçbir yere başvurmaz. Yarıda bırakırsan aynı komut kaldığı yerden devam eder. Aynı bilgisayarda birden çok kişi kendi adıyla ayrı profil açabilir.
 
 **4. İş sitelerine Chrome'da kendin giriş yap** (Indeed, Glassdoor). Claude şifre girmez, açık oturumunu kullanır.
 
@@ -70,7 +91,7 @@ Bu komut gönderme onayıdır: kriterlerine ve puan eşiğine uyan ilanlara tek 
 /jat-run ayse — bugün en fazla 10 başvuru, kuyrukta onayladıklarımı da gönder
 ```
 
-Çalışırken Chrome açık kalsın ve bilgisayar uyumasın. Kullanım limitine yaklaşırsa durur, sonraki `/jat-run` kaldığı yerden devam eder.
+Çalışırken Chrome açık kalsın ve bilgisayar uyumasın. Kullanım limitine yaklaşırsa durur, sonraki `/jat-run` kaldığı yerden devam eder. Sonunda kaç başvuru yapıldığını, neyin kuyrukta olduğunu ve senden ne beklendiğini özetler.
 
 | Ne istiyorsun? | Yaz |
 |---|---|
@@ -115,7 +136,7 @@ Kendin başvurduğun bir ilan varsa ilanın sayfasında **"Kendim başvurdum"** 
 | Workday | Her şirket ayrı hesap ister ve form adımları henüz doğrulanmadı; ilanı sana bırakır |
 | Diğerleri | Başvurmaz, ilanı sana bırakır |
 
-Her sitenin nasıl kullanılacağı `docs/sites/` içindeki el kitabında yazar. El kitabı olmayan sitede form doldurulmaz.
+El kitabı olmayan sitede form doldurulmaz. Yeni bir site eklemek için aşağıdaki "Katkı" bölümüne bak.
 
 ## Bilmen gerekenler
 
@@ -132,7 +153,13 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
 
 ## Gizlilik
 
-Profilin, CV'n, cevapların (`profiles/<isim>/`) ve başvuruların (`data/`) git'e girmez. E-posta şifren repo klasörünün dışında, `~/.config/jat/` içinde durur. Repoyu paylaşan veya çeken kimse bunları görmez. Claude'un okuduğu metinler (CV, ilanlar, başvuru mailleri) kendi Claude hesabında işlenir; başvurduğun şirkete de formda istenen bilgiler gider.
+- Profilin, CV'n, cevapların (`profiles/<isim>/`) ve başvuruların (`data/`) git'e girmez. Kurulumdaki kanca, bunları yanlışlıkla commit etmeni de engeller.
+- E-posta uygulama şifren repo klasörünün dışında, `~/.config/jat/` içinde durur. Claude onu okumaz.
+- JAT'ın uzak bir sunucusu yoktur, veri toplamaz; yalnızca senin e-posta sunucuna bağlanır. Claude'un okuduğu metinler (CV, ilanlar, başvuru mailleri) kendi Claude hesabında işlenir; başvurduğun şirkete de formda istenen bilgiler gider.
+
+## Sorumluluk
+
+JAT senin adına gerçek başvurular gönderir. Gönderilen her başvurudan ve kullandığın sitelerin kullanım şartlarına uymaktan sen sorumlusun. Bazı siteler otomasyonu yasaklar (LinkedIn bu yüzden kapalı gelir). JAT bunu azaltmak için yavaş çalışır, CAPTCHA çözmez, gizlenmez ve bir uyarı gördüğünde o siteyi bırakır; yine de hesap kısıtlaması riski sıfır değildir. Yazılım "olduğu gibi", hiçbir garanti olmadan sunulur ([LICENSE](LICENSE)).
 
 ## Güncelleme
 
@@ -229,10 +256,33 @@ Profilin ve başvuruların yerinde kalır. Panel açıksa kapatıp yeniden aç.
 
 </details>
 
-<details>
-<summary><b>Geliştirici: temiz klon testi</b></summary>
+## Katkı
 
-Komut satırı sözleşmesi: [docs/cli.md](docs/cli.md).
+Hata bildirimi, yeni site el kitabı ve düzeltmeler açıktır: bir issue aç ya da pull request gönder.
+
+| Klasör | İçinde ne var |
+|---|---|
+| `src/core/` | Saf kurallar: puan, limit, maaş, vize, mail eşleştirme, uydurma kontrolü |
+| `src/io/` | Dosya, SQLite, IMAP ve CV okuma |
+| `src/cli/` | `pnpm -s jat` komut satırı. Sözleşmesi: [docs/cli.md](docs/cli.md) |
+| `src/app/` | Panel (Next.js) |
+| `.claude/skills/` | Claude'un yürüttüğü komutlar (`/jat-run` vb.) |
+| `docs/sites/` | Site el kitapları |
+| `profiles/example/` | Şablon profil |
+
+```bash
+pnpm install
+pnpm -s lint && pnpm -s typecheck && pnpm -s test
+```
+
+- **Kural önce yazılır.** Davranış değişecekse önce [docs/RULES.md](docs/RULES.md) değişir, sonra kod. Karar veren her şey `src/core/` içinde testli olmalı; skill'ler karar vermez, komut çağırır.
+- **Yeni site:** `docs/sites/<site>.md` el kitabını mevcutlar gibi yaz: arama adresi, form adımları, gönderildiğini gösteren ekran, durma işaretleri. Yalnızca gerçekten gördüğün adımları yaz, görmediğini "doğrulanmadı" diye işaretle. Bunu yaparken **gerçek başvuru gönderme**; formu son adımdan önce bırak.
+- **Kişisel veri yok.** Test verisi uydurma olmalı (`example.test`, `acme`). `pnpm -s jat hooks install` kişisel dosyaların commit edilmesini engeller.
+- Belgeler ve skill'ler Türkçedir; kod, commit mesajları ve test adları İngilizce.
+- İlk sürümün ürün özeti ve planı [docs/history/](docs/history/) altında; güncel değiller.
+
+<details>
+<summary><b>Temiz klon testi</b></summary>
 
 Repoyu sıfırdan klonlayıp kurulumun ve dokümandaki komutların çalıştığını doğrular:
 
@@ -243,3 +293,7 @@ bash scripts/smoke-clone.sh
 Script mevcut deponun `HEAD`'ini geçici bir klasöre klonlar; `pnpm install --frozen-lockfile`, `doctor`, `lint`, `typecheck`, `test`, `build` çalıştırır, `preflight example`'ın kırmızı (çıkış 2) döndüğünü doğrular ve bu README'deki `pnpm -s jat <komut>` satırlarının gerçekten var olduğunu `--help` ile kontrol eder. Gerçek `data/` ve `profiles/` klasörlerine dokunmaz; bittiğinde geçici klasörü siler. Yalnızca commit edilmiş değişiklikler test edilir.
 
 </details>
+
+## Lisans
+
+[MIT](LICENSE)
