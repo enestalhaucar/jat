@@ -294,6 +294,11 @@ Script mevcut deponun `HEAD`'ini geçici bir klasöre klonlar; `pnpm install --f
 
 </details>
 
+## Geliştirenler
+
+- Enes Talha Uçar ([@enestalhaucar](https://github.com/enestalhaucar))
+- Emirhan Derman
+
 ## Lisans
 
 [MIT](LICENSE)
