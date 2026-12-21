@@ -19,6 +19,7 @@ https://tr.indeed.com/jobs?q=<sorgu>&l=<yer>&sort=date&fromage=<gün>&start=<0, 
 | Şirket, yer | `[data-testid="company-name"]`, `[data-testid="text-location"]` |
 | İlan adresi (kaydedilecek) | `https://tr.indeed.com/viewjob?jk=<kimlik>` |
 | Kolay başvuru | Kartta "Kolayca başvur" |
+| **Sahte kart** | Bazı sonuç sayfalarında bir kartın kopyası, sıralı veya düzenli onaltılık kimlikle çıkar (`123456789abcdef0`, `fedcba9876543210`, `0f1e2d3c4b5a6978`; görüldü, 2026-12-21). Bu kimlikleri kaydetme, açma; aynı başlığın gerçek kimlikli kartını kullan |
 | **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Başvuruldu" / "Applied" (beklenen yazı, doğrulanmadı; ilk gören özette tam metni yazar). Başvurma, `job applied-elsewhere` ile kaydet (`search.md` §3), sonraki ilana geç |
 
 `/rc/clk` ve `/pagead/clk` adreslerini kaydetme, yukarıdaki adresi kur.
