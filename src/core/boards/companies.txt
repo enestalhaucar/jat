@@ -1,0 +1,108 @@
+# Companies whose own job board `jat boards scan` reads: "<site> <board> | <company>", one per line.
+# The board is the first part of the address: jobs.ashbyhq.com/<board>/… Check that it belongs to the
+# company you mean ("greenhouse insider" is Business Insider, not Insider One) before adding a line.
+# Companies for one profile only: `jat boards add`.
+
+# Türkiye
+ashby agavegames | Agave Games
+ashby appnation | AppNation
+lever appsamurai | App Samurai
+ashby biggergames | Bigger Games
+ashby codeway | Codeway
+lever commencis | Commencis
+smartrecruiters CRENNO | CRENNO
+lever dreamgames | Dream Games
+lever fireflyon | Fireflyon
+ashby good-job-games | Good Job Games
+lever insiderone | Insider One
+lever iyzico | iyzico
+lever loopgames | Loop Games
+lever getmidas | Midas
+lever peakgames | Peak
+lever picus | Picus Security
+greenhouse rollic | Rollic
+lever spyke-games | Spyke Games
+lever trendyol | Trendyol
+
+# International, with jobs in Türkiye or remote jobs
+greenhouse airbnb | Airbnb
+greenhouse anthropic | Anthropic
+greenhouse binance | Binance
+greenhouse bitpanda | Bitpanda
+smartrecruiters BoschGroup | Bosch
+greenhouse bybit | Bybit
+ashby camunda | Camunda
+greenhouse canonical | Canonical
+greenhouse cloudflare | Cloudflare
+ashby cohere | Cohere
+greenhouse coinbase | Coinbase
+greenhouse consensys | Consensys
+greenhouse cresta | Cresta
+greenhouse databricks | Databricks
+greenhouse datadog | Datadog
+smartrecruiters DeliveryHero | Delivery Hero
+greenhouse descript | Descript
+greenhouse discord | Discord
+greenhouse duolingo | Duolingo
+greenhouse elastic | Elastic
+ashby ElevenLabs | ElevenLabs
+greenhouse epicgames | Epic Games
+ashby fal-ai | fal
+greenhouse figma | Figma
+greenhouse flohealth | Flo Health
+greenhouse gitlab | GitLab
+greenhouse grafanalabs | Grafana Labs
+ashby headway | Headway
+greenhouse heygen | HeyGen
+ashby langchain | LangChain
+ashby ledger | Ledger
+ashby linear | Linear
+greenhouse lokalise | Lokalise
+ashby lovable | Lovable
+ashby Mastra | Mastra
+greenhouse mercury | Mercury
+greenhouse mongodb | MongoDB
+greenhouse monzo | Monzo
+greenhouse mozilla | Mozilla
+ashby n8n | n8n
+greenhouse n26 | N26
+smartrecruiters NielsenIQ | NielsenIQ
+ashby notion | Notion
+lever offchainlabs | Offchain Labs
+greenhouse okx | OKX
+ashby openai | OpenAI
+greenhouse oura | Oura
+ashby perplexity | Perplexity
+ashby photoroom | Photoroom
+ashby pika | Pika
+greenhouse pinterest | Pinterest
+ashby plaid | Plaid
+ashby pleo | Pleo
+ashby posthog | PostHog
+ashby preply | Preply
+ashby qonto | Qonto
+ashby ramp | Ramp
+greenhouse reddit | Reddit
+ashby replit | Replit
+ashby runway | Runway
+greenhouse scopely | Scopely
+ashby sierra | Sierra
+ashby simplestudy | SimpleStudy
+ashby snowflake | Snowflake
+ashby speak | Speak
+greenhouse sportygroup | Sporty Group
+greenhouse stabilityai | Stability AI
+ashby strava | Strava
+greenhouse stripe | Stripe
+ashby suno | Suno
+ashby supabase | Supabase
+ashby supercell | Supercell
+ashby synthesia | Synthesia
+ashby tavus | Tavus
+lever toptal | Toptal
+greenhouse tripledotstudios | Tripledot Studios
+greenhouse vercel | Vercel
+ashby voodoo | Voodoo
+ashby whoop | WHOOP
+greenhouse wolt | Wolt
+ashby zapier | Zapier

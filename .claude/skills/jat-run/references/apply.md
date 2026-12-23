@@ -131,6 +131,7 @@ Kurallar:
 - Cevabı formun diline çevirmek serbesttir ("1 ay" → "1 month"), anlamını değiştirmek değildir.
 - Seçenek listesinde tam karşılık yoksa en yakınını seçme; bilinmeyen sorudur.
 - Demografik sorular: `answers.demographics`. Yoksa "belirtmek istemiyorum" seçeneği. O seçenek de yoksa ve alan zorunluysa bilinmeyen sorudur.
+- Form bir cevap için yapay zekâ kullanılmamasını istiyorsa ("Please do not use AI to write it") o cevabı yazma, taslak da hazırlama: `QUESTION_NOT_IN_BANK`, metne "bu cevabı kendin yazmalısın" de. Profil sahibine ne anlatabileceğini CV'sinden maddeyle hatırlatabilirsin.
 - "Neden bu pozisyon?", "Kendinizi tanıtın" gibi açık uçlu sorular ön yazının konusudur: aynı kurallarla yaz, §6'daki kontrolden geçir.
 - "Bizi nereden duydunuz?": ilanın bulunduğu site.
 - **Ofise gelme sorusu** ("en az 4 gün ofisten çalışabilir misin?"): bankadaki en fazla gün sayısıyla ve o şehirle karşılaştır. Bankada yoksa veya ilanın şehri farklıysa bilinmeyen sorudur.
@@ -156,7 +157,7 @@ pnpm -s jat cover check <profil> --file '<cover_path>' --allow '<şirket>' --all
 
 Kontrol, gönderilen CV'nin metniyle yapılır (PDF gönderiliyorsa PDF'in metni). `COVER_FABRICATION`: `errors`'taki ifadeyi çıkar, eş anlamlısını yazıp kontrolü aşma. `CV_TEXT_UNREADABLE`: CV'den yazı okunamıyor, §3'teki gibi çalıştırmayı bitir.
 
-**Çıkış 0 olmadan ön yazıyı forma koyma**; forma, kontrolden geçen dosyadaki metnin aynısını yapıştır. Metin değişirse tekrar çalıştır. `app applying` klasördeki `cover.md` ve `cover.txt`'yi yeniden kontrol eder: kullanmadığın ön yazının dosyasını bırakma. Açık uçlu cevapları hiçbir komut yeniden kontrol etmez, onları sen kontrol et. 3 denemede geçmezse: ön yazı isteğe bağlıysa boş bırak (dosyayı sil), zorunluysa `OTHER_STOP`. Form dosya istiyorsa `cover.md`'nin aynısını klasörde `cover.txt` olarak kaydedip yükle; yalnızca PDF kabul ediyorsa ve zorunluysa `OTHER_STOP`.
+**Çıkış 0 olmadan ön yazıyı forma koyma**; forma, kontrolden geçen dosyadaki metnin aynısını yapıştır. Metin değişirse tekrar çalıştır. `app applying` klasördeki `cover.md` ve `cover.txt`'yi yeniden kontrol eder: kullanmadığın ön yazının dosyasını bırakma. Açık uçlu cevapları hiçbir komut yeniden kontrol etmez, onları sen kontrol et. 3 denemede geçmezse: ön yazı isteğe bağlıysa boş bırak (dosyayı sil), zorunluysa `OTHER_STOP`. Form dosya istiyorsa `cover.md`'nin aynısını klasörde `cover.txt` olarak kaydedip yükle; yalnızca PDF kabul ediyorsa ve zorunluysa `OTHER_STOP`. Profil sahibi elle yüklemek için PDF isterse tectonic ile yap: `\usepackage{fontspec}` kullan (`inputenc`/`fontenc` ile "Ş" gibi harfler düşebiliyor) ve vermeden önce sayfayı görüntü olarak kontrol et.
 
 ## 7. Bekle, doldur, kontrol et
 

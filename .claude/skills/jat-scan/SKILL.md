@@ -21,7 +21,7 @@ pnpm -s jat limits check <profil> --site <site>
    `SITE_CLOSED_CAPTCHA` veya `SITE_CLOSED_ERRORS` ise siteyi atla. Neden CAPTCHA ise profil sahibine söyle: kendisi çözüp dashboard > Genel bakış'tan siteyi yeniden açabilir. Günlük başvuru limitinin dolması taramayı engellemez.
 
 4. **Kalanlar:** `pnpm -s jat app list <profil> --status found` listesindeki puanlanmamış ilanları puanla.
-5. **Ara, kaydet, puanla:** `search.md`. Profil sahibi sayı vermediyse yaklaşık 25 yeni ilanda dur. Sitede "Applied" / "Başvuruldu" görünen ilanı `search.md` §3'teki gibi `job applied-elsewhere` ile kaydet, sayısını tut; "Yeni ilan" sayısına katma.
+5. **Ara, kaydet, puanla:** `search.md`; önce şirketlerin kariyer sayfaları (`boards scan`, §2.1), sonra iş siteleri. Profil sahibi sayı vermediyse yaklaşık 25 yeni ilanda dur. Sitede "Applied" / "Başvuruldu" görünen ilanı `search.md` §3'teki gibi `job applied-elsewhere` ile kaydet, sayısını tut; "Yeni ilan" sayısına katma.
 6. **Özet:**
 
 ```

@@ -116,6 +116,8 @@ Bir ilan, aşağıdaki **zorunlu filtrelerin hepsinden** geçmek zorundadır. Bi
 | Kariyer.net | kapalı | El kitabı yok (Enes, 2026-12-15: şimdilik kullanılmıyor). İsteyen el kitabı yazıp açabilir |
 | Şirket ATS sayfaları (Greenhouse, Lever, Workday, Ashby, SmartRecruiters, şirketin kendi kariyer sayfası) | açık | İş sitesindeki ilan şirket sayfasına yönlendirirse başvuru orada yapılır |
 
+**Şirket kariyer sayfaları:** `jat boards scan`, Greenhouse, Lever, Ashby ve SmartRecruiters'ın herkese açık ilan listelerini (JSON) tarayıcı olmadan okur. Yalnızca okur: hesap, form ve profil sahibine ait hiçbir bilgi yoktur; ilanları kaydetmez. Bir site isteği reddederse o taramada bırakılır, aşmaya çalışılmaz. `sites.company_ats` kapalıysa çalışmaz. Bulunan ilanlar diğerleriyle aynı filtrelerden geçer, başvuru yine tarayıcıda yapılır.
+
 Her site profilde ayrı ayrı açılıp kapatılır. Her sitenin tarifi `docs/sites/` altındadır; tarifi olmayan sitede başvuru yapılmaz.
 
 Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adres başvuru e-postası (§12) veya `email_aliases` listesinden biri değilse başvuru gönderilmez.
@@ -126,7 +128,7 @@ Bazı siteler (Indeed) başvuruya kendi hesabının e-postasını yazar. Bu adre
 - Başvurular arasında diğer sitelerden daha uzun beklenir (varsayılan 5-12 dakika) ve günlük LinkedIn sınırı uygulanır (varsayılan 8).
 - LinkedIn güvenlik uyarısı, doğrulama veya "olağandışı etkinlik" gösterirse o gün LinkedIn'de hiçbir şey yapılmaz ve profil sahibine söylenir. Bunu aşmaya çalışılmaz.
 
-**Tarayıcı:** arama ve başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
+**Tarayıcı:** iş sitelerinde arama ve bütün başvurular **Claude in Chrome** ile, profil sahibinin kendi Chrome'unda, JAT'ın açtığı ayrı bir sekme grubunda yapılır. Profil sahibi sitelere bir kere Chrome'da kendisi giriş yapar. Claude masaüstü uygulamasının yerleşik tarayıcısı kullanılmaz, çünkü dosya yükleyemiyor ve her başvuruda CV yüklemek gerekiyor (`docs/sites/_capabilities.md`). Claude kendi açtığı sekmeler dışındaki sekmelere dokunmaz.
 
 ---
 

@@ -41,12 +41,12 @@ pnpm -s jat <komut> [argümanlar]
 | `YAML_PARSE_ERROR` | profile set, answers, blacklist | YAML ayrıştırılamadı |
 | `VALIDATION_FAILED` | profile set, answers, blacklist | Yazılacak değer şemaya uymuyor; dosya değişmedi |
 | `INVALID_PATH` | profile set, cv, cover | `--path` geçersiz; cv/cover'da dosya uzantısı yanlış (`.tex`, `.pdf`, `.md`/`.txt`) |
-| `INVALID_VALUE` | profile set, blacklist, job add, job applied-elsewhere, job import-applied, eval save, site event, run start (`--max`), wait, app list, app skip, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
+| `INVALID_VALUE` | boards add, boards scan (`--limit`), profile set, blacklist, job add, job applied-elsewhere, job import-applied, eval save, site event, run start (`--max`), wait, app list, app skip, blocked add | Boş veya geçersiz değer (ör. boş `--company` veya `--reasons`, kara listeye http olmayan ilan URL'si) |
 | `PROFILE_LOCKED` | profil yazan komutlar | Kilit alınamadı (başka yazma sürüyor); tekrar dene |
 | `LOCK_LOST` | profil yazan komutlar | Yazma sırasında kilit kaybedildi; dosya değişmedi, tekrar dene |
 | `INVALID_SKIP` | preflight | `--skip fields` verilemez |
 | `PREFLIGHT_FAILED` | preflight | Ön kontrol kırmızı; rapor da aynı JSON'da |
-| `INVALID_URL` | job add, job check, job applied-elsewhere, blocked add | URL http(s) değil; `applied-elsewhere`'de ilanı belirtmeyen adres (liste, arama) |
+| `INVALID_URL` | boards add, boards remove, job add, job check, job applied-elsewhere, blocked add | URL http(s) değil; `applied-elsewhere`'de ilanı belirtmeyen adres (liste, arama) |
 | `INVALID_SITE` | job add, job applied-elsewhere, site event, limits check, wait, app applying | Bilinmeyen site; geçerli anahtarlar `valid` alanında |
 | `INVALID_ID` | eval save, site event, run end, app, blocked | `--job` / `--run` / `--app` / `--item` / `<run_id>` pozitif tam sayı değil |
 | `FILE_NOT_FOUND` | job add, job import-applied, eval save, cv, cover, app submitted, app dry-done | Verilen dosya yok veya okunamadı |
@@ -90,7 +90,8 @@ pnpm -s jat <komut> [argümanlar]
 | `SITE_SEARCH_ONLY` | app applying | LinkedIn bu ayarlarla yalnızca arama içindir (RULES §4). `reason`: `EASY_APPLY_OFF` (`linkedin_easy_apply.enabled` kapalı) \| `CV_NOT_AS_IS` (`cv.mode` `tailored`; LinkedIn'in formu dosya almaz). `limits check` ve `wait`'te hata değil, cevaptır |
 | `LINKEDIN_CV_UNCONFIRMED` | app applying | Profil sahibi, gönderilecek CV'nin LinkedIn'de yüklü olduğunu onaylamadı. `reason`: `CV_NEVER_CONFIRMED` \| `CV_CHANGED` (onaydan sonra CV veya dosya adı değişti). Onay yalnızca dashboard'dadır (Ayarlar > CV), komutu yoktur. `limits check` ve `wait`'te cevaptır |
 | `LINKEDIN_RESUME_MISMATCH` | app applying | `--resume` verilmedi ya da seçilen kaydın adı hazırlanan CV'nin adı değil; doğru ad `resume` alanında |
-| `SITE_DISABLED` | app applying | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
+| `BOARD_NOT_FOUND` | boards scan | `--company` ile verilen şirketin ilan listesi bilinmiyor; `boards add` ile ekle |
+| `SITE_DISABLED` | app applying, boards scan | Site profilde kapalı (`sites.<anahtar>`; ATS'ler için `sites.company_ats`) |
 | `PACING` | app applying | O sitedeki son gönderimden bu yana en az `limits.same_site_delay_minutes`'ın (LinkedIn'de `linkedin_easy_apply.delay_minutes`'ın) alt sınırı kadar geçmedi; `wait <profil> --site <site>` ile bekle (`remaining_seconds` geldikçe tekrarla), sonra aynı komutu tekrarla. `wait_seconds` 540'ı geçebilir, `wait --seconds` onu kabul etmez |
 | `SALARY_CURRENCY_UNSUPPORTED` | salary | Para birimi TRY / USD / EUR değil → `blocked add --reason SALARY_CURRENCY` |
 | `BLOCKED_ITEM_NOT_FOUND` | blocked resolve | Bu profilde böyle bir kayıt yok |
@@ -288,6 +289,33 @@ pnpm -s jat job import-applied enes --file /tmp/jat-applied.json
 ```
 
 `added`: yeni kaydedilen. `known`: zaten gönderilmiş sayılan (önceki kayıt, "Kendim başvurdum" veya JAT'ın kendi başvurusu; site onları da listeler). `refused`: kaydedilmeyen; sırası (`item`, 1'den) ve nedeni `refused_items`'ta (`INVALID_ITEM`: alan eksik veya yanlış; `CURRENT_EMPLOYER`, `COMPANY_BLACKLISTED`; üstteki kodlar). Hatalı öğe diğerlerini durdurmaz, aynı dosya yeniden verilebilir.
+
+### `boards scan <profil> [--limit <n>] [--company <şirket>]`
+
+Şirketlerin kendi kariyer sayfalarındaki ilanları bulur (RULES §4): Greenhouse, Lever, Ashby ve SmartRecruiters'ın herkese açık listelerini okur, profile uyabilecek olanları döner. **Hiçbir şey kaydetmez**; ajan her adayı okuyup `job add` ve `eval save` ile devam eder.
+
+- Şirketler: `src/core/boards/companies.txt` (herkes için) ve `boards add` ile eklenenler (yalnızca bu profil).
+- Eleme yalnızca başlık ve listedeki yerle yapılır, şüphede ilan kalır: `dropped.role` (başlık `roles` ve `tech` ile tutmuyor), `seniority` (başlıktaki kıdem veya staj), `location`, `known` (JAT'ta zaten var), `blacklisted`.
+- Sıra: yeri kesin olanlar, sonra ana roller, sonra en yeniler. `place`: `onsite` | `remote` | `remote_unclear` | `unknown` | `relocation` (yurt dışında ofis; yalnızca `location.relocation` açıksa).
+- `--limit` 1-100, varsayılan 25. Aynı şirketten en fazla 5 aday döner (`--company` ile sınırsız). Dışarıda kalan uygun ilan sayısı `more`'dadır.
+- `text_file`: ilanın düz metni, `data/<profil>/board-scan/` altında; her tarama öncekilerin yerine yazar. Okunamadıysa `null`.
+- `failed[].code`: `NOT_FOUND` (sayfa yok), `TIMEOUT`, `NO_CONNECTION` (bir kez daha denendi), `BAD_ANSWER`, `REFUSED` (403/429) ve ondan sonra o sitenin kalanları için `SITE_STOPPED`. Bugün kapalı siteye sorulmaz (`sites_closed`).
+
+```
+pnpm -s jat boards scan enes --limit 2
+→ {"boards":100,"postings":11364,"dropped":{"role":11019,"seniority":146,"location":80,"known":7,"blacklisted":0},
+   "candidates":[{"site":"ashby","company":"Acme","title":"Backend Engineer","location":"Istanbul, Turkey","url":"https://jobs.ashbyhq.com/acme/1","role":"primary","place":"onsite","published_at":"2026-12-01T00:00:00.000Z","text_file":"/…/data/enes/board-scan/01-ashby-acme.txt"}, …],
+   "more":110,"failed":[],"sites_closed":[]}
+```
+
+### `boards add <profil> --url <url> --company <şirket>` / `boards remove <profil> --url <url>` / `boards list <profil>`
+
+Bir şirketi bu profilin taramasına ekler, çıkarır; bütün listeyi gösterir. `--url`: şirketin ilan listesinin veya bir ilanının adresi (`https://jobs.lever.co/acme`). `remove` yalnızca `add` ile eklenenleri çıkarır; ortak listedeki bir şirketi istemiyorsan `blacklist add`.
+
+```
+pnpm -s jat boards add enes --url "https://jobs.ashbyhq.com/acme" --company "Acme"
+→ {"added":true,"site":"ashby","slug":"acme","company":"Acme"}
+```
 
 ### `eval save <profil> --job <id> --extracted-file <json> --score <0-100> --reasons "<metin>"`
 

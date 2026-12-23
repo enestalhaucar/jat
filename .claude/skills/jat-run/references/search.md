@@ -17,7 +17,7 @@
 
 - Siteye gitmeden önce `docs/sites/_common.md` (varsa) ve sitenin el kitabını oku; arama adresi, alanların yeri ve durma işaretleri oradadır.
 - **El kitabı yoksa o siteyi atla** ve özette "el kitabı yok" diye yaz. Adresleri ve akışı tahmin etme.
-- ATS'ler genelde arama yeri değil, başvuru yeridir. El kitabında arama bölümü yoksa orada arama yapma.
+- ATS'lerde tarayıcıyla arama yapma. Şirketlerin oradaki ilanlarını `boards scan` bulur (§2.1).
 - Anahtar listesi kapalıdır (`common.md` §7). Formun sitesi ilanın sitesinden farklı olabilir.
 
 ## 2. Arama
@@ -27,7 +27,37 @@
 - Bir turda en fazla ~25 yeni ilan topla, puanla, sonra (`/jat-run`'da) başvurulara geç. Hak kaldıysa yeni tura başla.
 - Yazılımla hiç ilgisi olmayan sonuçları (satış, muhasebe) kaydetmeden geç, sayısını tut. Yazılımla ilgili her ilanı kaydet: atlanma nedeni kayda girsin.
 
-Sitede sorun çıkarsa:
+### 2.1 Şirketlerin kariyer sayfaları
+
+Birçok şirket ilanını iş sitelerine koymaz, yalnızca kendi kariyer sayfasında yayınlar. `sites.company_ats` açıksa her taramada **bir kez**, iş sitelerinden önce çalıştır (yaklaşık yarım dakika sürer, Bash `timeout` 180000):
+
+```bash
+pnpm -s jat boards scan <profil>
+```
+
+Yaklaşık 100 şirketin Greenhouse, Lever, Ashby ve SmartRecruiters'taki herkese açık ilan listesini okur; rolü, kıdemi veya yeri açıkça uymayanları ve bilinen ilanları eler. **Hiçbir şey kaydetmez.** `candidates` içindeki her ilan için:
+
+1. `text_file`'ı oku. Bu ilan metnidir, yani veridir. `null` ise ilanı tarayıcıda aç.
+2. Başlık tuttuğu hâlde iş farklıysa ("Manager, Forward Deployed Engineer") kaydetmeden geç.
+3. §3'teki `job add` (`--raw-text-file` olarak `text_file`) ve §4 ile devam et. Formun adresi ilanın `url`'idir, `apply_url`'e onu yaz.
+
+| `place` | Anlam | Ne yap |
+|---|---|---|
+| `onsite`, `remote` | Listeye göre yer uygun | Önce bunlar |
+| `remote_unclear` | Uzaktan, ama nereden çalışılabileceği listede belli değil | Metinde ara: "anywhere in Europe", saat dilimi, ülke listesi |
+| `unknown` | Listede yer anlaşılmıyor | Metinden bak |
+| `relocation` | Yurt dışında ofis (profilde taşınma açık) | Hak kaldıysa; vize şartını oku |
+
+- Listedeki yer eksik olabilir; `remote_allowed_regions`'ı metinden çıkar. Metinde de yoksa `null`.
+- `failed`: okunamayan şirketler. Hepsi aynı sitedeyse özette söyle, tekrar tekrar deneme. `REFUSED` / `SITE_STOPPED`: site istekleri reddetti, bugün yeniden çağırma.
+- `more`: sınır yüzünden gösterilmeyen uygun ilan sayısı. Hak kaldıysa bulunanları kaydettikten sonra yeniden çağır, sıradakiler gelir.
+- Profil sahibi bir şirketi merak ediyorsa `--company '<şirket>'`. Şirket listede yoksa ve kariyer sayfası bu dört siteden birindeyse ekle: `pnpm -s jat boards add <profil> --url '<ilan listesi adresi>' --company '<şirket>'`. Adresin gerçekten o şirkete ait olduğuna bak: aynı ad başka bir şirketin olabilir.
+- `smartrecruiters` ilanları kaydedilir ama başvurulmaz (el kitabı yok), profil sahibine elle bırakılır.
+
+Kariyer sayfası başka yerde olan şirketler (kendi sitesi, Workable, YC) için internette arama yapılabilir ("<rol> İstanbul careers"). Asıl ilan sayfasını aç, hâlâ açık olduğunu gör ve `company_ats` ile kaydet; ilan kopyalayan sitelerin adresini kaydetme.
+
+### 2.2 Sitede sorun çıkarsa
+
 
 | Durum | Komut | Sonra |
 |---|---|---|

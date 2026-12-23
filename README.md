@@ -131,7 +131,8 @@ Kendin başvurduğun bir ilan varsa ilanın sayfasında **"Kendim başvurdum"** 
 | Site | Durum |
 |---|---|
 | Indeed, Glassdoor | İlan arar ve başvurur |
-| Greenhouse, Lever, Ashby | Aramada bulunan ilanın formu buradaysa başvurur |
+| Şirketlerin kariyer sayfaları (Greenhouse, Lever, Ashby) | Türkiye'den ve dünyadan yaklaşık 100 şirketin ilanlarını tarar ve başvurur. Kendi şirketlerini ekleyebilirsin: "şu şirketin ilanlarına da bak" deyip kariyer sayfasının adresini yapıştır |
+| SmartRecruiters | İlanları tarar, başvuruyu sana bırakır |
 | LinkedIn | **Kapalı gelir.** Kullanım şartları otomasyonu yasaklıyor; açarsan hesabının kısıtlanma riski sana aittir |
 | Workday | Her şirket ayrı hesap ister ve form adımları henüz doğrulanmadı; ilanı sana bırakır |
 | Diğerleri | Başvurmaz, ilanı sana bırakır |
@@ -268,6 +269,7 @@ Hata bildirimi, yeni site el kitabı ve düzeltmeler açıktır: bir issue aç y
 | `src/app/` | Panel (Next.js) |
 | `.claude/skills/` | Claude'un yürüttüğü komutlar (`/jat-run` vb.) |
 | `docs/sites/` | Site el kitapları |
+| `src/core/boards/companies.txt` | Kariyer sayfası taranan şirketler. Yeni şirket eklemek tek satırdır |
 | `profiles/example/` | Şablon profil |
 
 ```bash
