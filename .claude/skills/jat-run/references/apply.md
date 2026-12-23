@@ -224,6 +224,8 @@ LinkedIn "Easy Apply"da komuta `--resume '<seçtiğin kaydın ekrandaki adı>'` 
 
 **9b. Gönder'e bir kez bas.** `app applying`'den sonra `cv_tex` ve `cv_pdf_target`'a dokunma.
 
+Gönder'e koordinatla değil, `find`'ın verdiği **ref** ile bas: pencere boyutu değişince koordinat düğmeyi kaçırır (görüldü, 2026-12-23, Indeed). Tıklama kaçmış görünüyorsa ancak şu üçü birden doğruysa bir kez daha basabilirsin: form hatasız ve gönder düğmesi etkin duruyor, ilanın sayfası (yeni sekmede) hâlâ "Başvur" diyor, "başvurunuz alındı" maili gelmemiş. Biri bile belirsizse 9c'deki "Belirsiz" satırı.
+
 **9c. Sonuca bak:**
 
 | Ekran | Ne yap |

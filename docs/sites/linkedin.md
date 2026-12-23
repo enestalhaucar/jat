@@ -51,6 +51,7 @@ Profil sahibi bir ilana elle başvurduysa dashboard'da (Takılanlar, Kuyruk veya
 | "Review your application" | İletişim, CV adı, cevaplar. İşveren profilinin kopyasını da alır | Hepsini `answers.json` ile karşılaştır. En alta kaydır: **"Follow <şirket>" kutusu işaretli gelir, kaldır** |
 | Gönder düğmesi | **"Submit application"**, son sayfanın altında | Adı tam olarak bu değilse basma: `OTHER_STOP`. `app applying` çıkış 0 vermeden basma |
 
+- Sen "Submit application"a basmadan ilan "Application submitted" olursa (görüldü, 2026-12-23; profil sahibi aynı pencerede kendisi basmış olabilir) formu yeniden açma, tekrar gönderme. Sayfadaki durumu kanıt olarak kaydet, özette söyle.
 - **Onay ekranı** (ilk gerçek başvuru, 2026-12-15): pencerede "Your application was sent to <şirket>!", arkadaki ilan sayfasında "Application status: Application submitted, now". Penceredeki "Update profile"e basma, "Not now" veya çarpı. Bunlardan hiçbiri yoksa `apply.md` §9c, "belirsiz".
 - Alanın altında kırmızı "Invalid input" çıkarsa biçim yanlıştır. Maaş alanı çoğunlukla yalnızca rakam ister: `120000` yaz, para birimi ve "net" yazma. Form para birimini söylemiyorsa ilanın ülkesinin para birimiyle aylık veya yıllık tutarı ver.
 - Sayfa dili karışık olabilir ("Özgeçmiş", "Ek Sorular" ile "Next", "Review" yan yana).
@@ -117,6 +118,7 @@ https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r6
 | İlan adresi (kaydedilecek) | `https://www.linkedin.com/jobs/view/<kimlik>/` |
 | Kolay başvuru | Kartta "Easy Apply" |
 | **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Applied" (görüldü, 2026-12-15; Türkçe arayüzde "Başvuruldu" beklenir, doğrulanmadı). "Applied AI Engineer" gibi başlıklardaki "Applied" bu işaret değildir. Başvurma. İlan sayfasını açmadan, karttaki bilgilerle `job applied-elsewhere` çağır (`search.md` §3) ve sonraki ilana geç |
+| **Kapanmış ilan** | İlan sayfasında kırmızı "No longer accepting applications", başvuru düğmesi yok (görüldü, 2026-12-23). `JOB_CLOSED`. Kuyrukta birkaç gün bekleyen ilanda sık olur: formdan ve ön yazıdan önce bütün ilan sayfalarına bak |
 | Çalışma şekli | Yerin yanındaki parantez: "(Remote)", "(Hybrid)", "(On-site)" |
 
 İlan metnini okumak için `/jobs/view/<kimlik>/` sayfasını aç, "… more"u genişlet.
