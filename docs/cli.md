@@ -31,6 +31,10 @@ pnpm -s jat <komut> [argümanlar]
 | `DOCTOR_FAILED` | doctor | En az bir kontrol başarısız; `checks` aynı JSON'da |
 | `NOT_GIT_REPO` | hooks | Klasör bir git deposu değil |
 | `HOOK_EXISTS` | hooks install | Başka bir `pre-commit` kancası var, dokunulmadı; mesaj nasıl birleştirileceğini söyler |
+| `RUN_OPEN` | update apply | Açık bir çalıştırma var (`profiles`); bitince güncelle |
+| `UPDATE_NOT_A_CLONE`, `UPDATE_NOT_ON_MAIN`, `UPDATE_LOCAL_CHANGES`, `UPDATE_DIVERGED` | update apply | Bu kopya kendiliğinden ilerletilemez: git ile indirilmemiş, başka dalda, değiştirilmiş dosyası (`files`) ya da kendi commit'leri var. Dosyalar olduğu gibi kaldı. Mesajı profil sahibine ilet; değişikliği kendin silme veya saklama |
+| `UPDATE_DOWNLOAD_FAILED` | update apply | İndirilemedi (internet); sonra tekrar dene |
+| `UPDATE_INSTALL_FAILED` | update apply | Yeni dosyalar indi, paketler kurulamadı; `pnpm install` |
 | `HOOK_NOT_OURS` | hooks uninstall | Kancayı JAT kurmamış, silinmedi |
 | `INVALID_PROFILE_NAME` | profil alan her komut | Ad `^[a-z0-9-]+$` değil |
 | `PROFILE_NOT_FOUND` | profil alan her komut | `profiles/<isim>/` yok |
@@ -132,6 +136,20 @@ pnpm -s jat hooks uninstall
 → {"ok":true,"removed":true,"path":"/…/.git/hooks/pre-commit"}
 ```
 
+### `update check [--force]` · `update apply`
+
+`check`: JAT'ın yeni sürümü var mı, neler değişti. GitHub'daki `package.json` ve `CHANGELOG.md`'ye bakar; en fazla 6 saatte bir sorar (`--force`: hemen), arada `data/update-check.json`'daki cevabı verir. Kişisel bilgi göndermez. İnternet yoksa hata vermez: `latest` son bilinen sürümdür ya da `null`'dur. `JAT_NO_UPDATE_CHECK=1` kendiliğinden sormayı kapatır.
+
+`apply`: bu kopyayı resmi `main` dalına ilerletir ve paketleri kurar. **Yalnızca profil sahibi isterse** çağrılır. Hiçbir şeyin üzerine yazmaz, birleştirme yapmaz; uygun değilse nedenini söyleyip durur. `profiles/` ve `data/` git'te olmadığı için dokunulmaz. `changed:false`: zaten günceldi. Bash `timeout` 600000.
+
+```
+pnpm -s jat update check
+→ {"available":true,"current":"0.2.0","latest":"0.3.0","releases":[{"version":"0.3.0","date":"2027-01-10","notes":["…"]}],"checked_at":"2027-01-11T09:00:00.000Z"}
+
+pnpm -s jat update apply
+→ {"ok":true,"from":"0.2.0","to":"0.3.0","changed":true,"restart_dashboard":true}
+```
+
 ### `profile create <profil>`
 
 `profiles/example`'daki üç YAML dosyasından yeni profil oluşturur. Örnek CV ve hiçbir `.env` dosyası kopyalanmaz; şablondaki kişiye ait değerler (ad, şehir, roller, teknolojiler, "1 ay", "Tamamlandı"…) boş gelir, böylece ön kontrol her birini eksik sayar. Tek istisna `requires_visa_sponsorship`'tir (evet/hayır alanı boş olamaz, `false` gelir). Var olan klasörün üzerine asla yazmaz. Dashboard'daki "Yeni profil" aynı kodu kullanır.
@@ -192,6 +210,8 @@ pnpm -s jat preflight enes
 pnpm -s jat preflight example        # çıkış 2
 → {"ok":false,"profile":"example","problems":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"name","message_tr":"Ad soyad hâlâ şablondaki örnek değer: …"},…],"warnings":[{"code":"PLACEHOLDER","file":"profile.yaml","path":"linkedin","message_tr":"…"}],"checked_at":"…","checks":["fields","cv"],"skipped":[],"error":"preflight failed: 10 problem(s)","code":"PREFLIGHT_FAILED"}
 ```
+
+Yeni bir JAT sürümü varsa cevapta ayrıca `update` alanı gelir (`{current, latest, releases}`, yeşil veya kırmızı fark etmez). Yalnızca bilgidir, ön kontrolün sonucunu değiştirmez.
 
 `cv` kontrolü `profile.yaml > cv.mode`'a göredir (RULES §2.1, §6.0); profil klasörüne hiçbir şey yazmaz:
 

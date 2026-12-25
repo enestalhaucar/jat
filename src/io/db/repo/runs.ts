@@ -74,6 +74,14 @@ export function latestRun(db: Db, profile: string): Run | undefined {
   return row ? toRun(row) : undefined;
 }
 
+/** Profiles with an unfinished run started after `since`: a session is probably still working. */
+export function profilesRunningSince(db: Db, since: Date): string[] {
+  return db
+    .prepare("SELECT DISTINCT profile FROM runs WHERE ended_at IS NULL AND started_at > ? ORDER BY profile")
+    .all(iso(since))
+    .map((r) => str(r, "profile"));
+}
+
 /** Runs without ended_at (interrupted or still going), newest first. */
 export function openRuns(db: Db, profile: string): Run[] {
   return db

@@ -15,6 +15,7 @@ pnpm -s jat blocked list <profil> --open
 pnpm -s jat app list <profil> --status blocked,applying
 pnpm -s jat queue list <profil>
 pnpm -s jat mail pending <profil>
+pnpm -s jat update check
 ```
 
 Yorumla:
@@ -25,6 +26,7 @@ Yorumla:
 - `applying` ve açık çalıştırma yok → gönderim yarıda kalmış, aynı uyarı.
 - `queue list` içinde `approved:true` → onaylanmış. Gönderilmesi için komutta açıkça söylenmeli: `/jat-run <profil> — … kuyrukta onayladıklarımı da gönder`.
 - `mail pending` boş değilse → `/jat-mail <profil>`.
+- `update check` → `available:true` ise en sona bir satır: yeni sürüm ve en önemli değişikliği (common.md §8). Güncelleme yalnızca profil sahibi isterse.
 
 Çıktı, en önemli en üstte, boş bölüm yok:
 

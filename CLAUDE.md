@@ -62,3 +62,7 @@ data/                    Veritabanı ve başvuru kayıtları (gitignore)
 ```
 
 Dashboard: `pnpm dev`, http://127.0.0.1:4317. Temiz klon testi: `bash scripts/smoke-clone.sh`.
+
+## Sürüm çıkarma
+
+`main`'e giden ve kullanıcının fark edeceği her değişiklikte `package.json`'daki sürümü artır, `CHANGELOG.md`'nin üstüne aynı sürümü sade Türkçe maddelerle yaz. Kullanıcıların paneli ve `preflight` yeni sürümü buradan öğrenir. Güncellemeyi yalnızca kullanıcı başlatır (`pnpm -s jat update apply`).

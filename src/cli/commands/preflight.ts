@@ -3,6 +3,7 @@ import { CliError, printJson } from "@/cli/output";
 import { profileAction } from "@/cli/commands/profile";
 import { FIELDS_CHECK, registerPreflightCheck } from "@/core/profile/preflight";
 import { PREFLIGHT_CHECKS, runPreflight } from "@/io/preflight";
+import { checkForUpdate } from "@/io/update/check";
 
 export { runPreflight };
 /** Reads and YAML-parses the three files without schema validation (preflight judges them). */
@@ -36,12 +37,14 @@ export function register(program: Command): void {
     .option("--skip <checks>", "comma-separated registered checks to skip, e.g. cv,mail")
     .action((name: string, opts: { skip?: string }) =>
       profileAction(async () => {
-        const report = await runPreflight(name, { skip: parseSkip(opts.skip) });
+        const [report, update] = await Promise.all([runPreflight(name, { skip: parseSkip(opts.skip) }), checkForUpdate()]);
+        // Only a notice for the owner: it never changes the verdict.
+        const answer = update.available ? { ...report, update: { current: update.current, latest: update.latest, releases: update.releases } } : report;
         if (report.ok) {
-          printJson(report);
+          printJson(answer);
           return;
         }
-        printJson({ ...report, error: `preflight failed: ${report.problems.length} problem(s)`, code: "PREFLIGHT_FAILED" });
+        printJson({ ...answer, error: `preflight failed: ${report.problems.length} problem(s)`, code: "PREFLIGHT_FAILED" });
         process.exitCode = 2;
       }),
     );

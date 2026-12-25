@@ -124,6 +124,8 @@ Adres: http://127.0.0.1:4317 (yalnızca bu bilgisayardan erişilir). Sürekli a�
 | Kara liste | Başvurulmayacak şirketler, ilanlar, kelimeler |
 | Ayarlar | CV, başvuru e-postası, siteler, maaş, puan eşikleri, günlük limitler, dil |
 
+Başvurular, Kuyruk ve Atlananlar'da puana göre süzebilir; puana, tarihe veya şirkete göre sıralayabilirsin. Bir ilanın ayrıntısına girip dönünce filtren yerinde kalır.
+
 Kendin başvurduğun bir ilan varsa ilanın sayfasında **"Kendim başvurdum"** de, yoksa JAT aynı ilana yeniden başvurabilir.
 
 ## Hangi siteler?
@@ -156,7 +158,7 @@ Kuralların tamamı: [docs/RULES.md](docs/RULES.md). Gerçek başvurulara başla
 
 - Profilin, CV'n, cevapların (`profiles/<isim>/`) ve başvuruların (`data/`) git'e girmez. Kurulumdaki kanca, bunları yanlışlıkla commit etmeni de engeller.
 - E-posta uygulama şifren repo klasörünün dışında, `~/.config/jat/` içinde durur. Claude onu okumaz.
-- JAT'ın uzak bir sunucusu yoktur, veri toplamaz; yalnızca senin e-posta sunucuna bağlanır. Claude'un okuduğu metinler (CV, ilanlar, başvuru mailleri) kendi Claude hesabında işlenir; başvurduğun şirkete de formda istenen bilgiler gider.
+- JAT'ın uzak bir sunucusu yoktur, veri toplamaz; kendi başına yalnızca şuralara bağlanır: senin e-posta sunucun, taranan şirketlerin herkese açık ilan listeleri ve yeni sürüm var mı diye GitHub (en fazla 6 saatte bir, senin hakkında hiçbir bilgi göndermeden; `JAT_NO_UPDATE_CHECK=1` ile kapanır). Claude'un okuduğu metinler (CV, ilanlar, başvuru mailleri) kendi Claude hesabında işlenir; başvurduğun şirkete de formda istenen bilgiler gider.
 
 ## Sorumluluk
 
@@ -164,11 +166,19 @@ JAT senin adına gerçek başvurular gönderir. Gönderilen her başvurudan ve k
 
 ## Güncelleme
 
+Yeni sürüm çıkınca panelin üstünde ve `/jat-run`, `/jat-scan`, `/jat-status` sırasında haber verilir, neyin değiştiği de yazar. Sen istemeden hiçbir şey güncellenmez. Güncellemek için üç yoldan biri yeter:
+
+- Paneldeki **Güncelle** düğmesine bas,
+- Claude'a "JAT'ı güncelle" yaz,
+- ya da terminalde:
+
 ```bash
-git pull && pnpm install
+pnpm -s jat update apply
 ```
 
-Profilin ve başvuruların yerinde kalır. Panel açıksa kapatıp yeniden aç.
+Profilin ve başvuruların yerinde kalır. Panel açıksa kapatıp yeniden aç. JAT'ın dosyalarını değiştirdiysen güncelleme üzerine yazmaz, durur ve nedenini söyler.
+
+0.2.0'dan eski bir kopyada bu özellik yoktur; bir kereliğine `git pull && pnpm install` çalıştır. Sürümlerin listesi: [CHANGELOG.md](CHANGELOG.md).
 
 ## Sorun giderme
 
@@ -279,6 +289,7 @@ pnpm -s lint && pnpm -s typecheck && pnpm -s test
 
 - **Kural önce yazılır.** Davranış değişecekse önce [docs/RULES.md](docs/RULES.md) değişir, sonra kod. Karar veren her şey `src/core/` içinde testli olmalı; skill'ler karar vermez, komut çağırır.
 - **Yeni site:** `docs/sites/<site>.md` el kitabını mevcutlar gibi yaz: arama adresi, form adımları, gönderildiğini gösteren ekran, durma işaretleri. Yalnızca gerçekten gördüğün adımları yaz, görmediğini "doğrulanmadı" diye işaretle. Bunu yaparken **gerçek başvuru gönderme**; formu son adımdan önce bırak.
+- **Yeni sürüm:** kullanıcının fark edeceği bir değişiklikte `package.json`'daki sürümü artır ve [CHANGELOG.md](CHANGELOG.md)'nin üstüne sade Türkçe maddelerle ekle. Kullanıcılar yeni sürümü ancak böyle duyar; ikisi uyuşmazsa testler geçmez.
 - **Kişisel veri yok.** Test verisi uydurma olmalı (`example.test`, `acme`). `pnpm -s jat hooks install` kişisel dosyaların commit edilmesini engeller.
 - Belgeler ve skill'ler Türkçedir; kod, commit mesajları ve test adları İngilizce.
 - İlk sürümün ürün özeti ve planı [docs/history/](docs/history/) altında; güncel değiller.

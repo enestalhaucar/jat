@@ -226,6 +226,7 @@ Her iki durumda da gönderilen PDF'in bir kopyası başvurunun klasöründe sakl
   - Claude kullanım limitine yaklaşıldı (bulunduğu yer kaydedilir, sonra devam edilebilir)
   - Profil sahibi durdurdu
 - Çalıştırma bitince özet yazılır: kaç başvuru yapıldı, kaç ilan kuyruğa alındı, kaçı takıldı, kaçı atlandı ve nedenleri.
+- **JAT'ın güncellenmesi:** yeni sürüm çıkınca panel ve Claude haber verir. Güncellemeyi yalnızca profil sahibi başlatır (paneldeki düğme veya sohbette istemesi); çalıştırma sürerken güncellenmez. Profil ve başvuru kayıtlarına dokunulmaz.
 
 ---
 
