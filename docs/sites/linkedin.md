@@ -114,7 +114,7 @@ https://www.linkedin.com/jobs/search/?keywords=<sorgu>&geoId=<yer kodu>&f_TPR=r6
 | Bilgi | Yeri |
 |---|---|
 | İlan kimliği | Adresteki `currentJobId`. Yeni arama sayfasında (`/jobs/search-results/`) kartlara tek tek tıklamadan da okunur: kartın `componentkey="job-card-component-ref-<kimlik>"` özelliği (görüldü, 2026-12-23) |
-| Benzer ilanlar | İlan sayfasının altındaki "More jobs" listesi, yeni arama yapmadan ek ilan verir (görüldü, 2026-12-23) |
+| Benzer ilanlar | İlan sayfasının altındaki "More jobs" listesi, yeni arama yapmadan ek ilan verir (görüldü, 2026-12-23). Liste sayfa kaydırılınca yüklenir: görünmüyorsa önce ilan sayfasını sonuna kadar kaydır. Aramada hiç çıkmayan, çok uygun ilanlar burada bulunabiliyor; her iyi ilanda bak |
 | İlan adresi (kaydedilecek) | `https://www.linkedin.com/jobs/view/<kimlik>/` |
 | Kolay başvuru | Kartta "Easy Apply" |
 | **Zaten başvurulmuş** | Kartta veya ilan sayfasında "Applied" (görüldü, 2026-12-15; Türkçe arayüzde "Başvuruldu" beklenir, doğrulanmadı). "Applied AI Engineer" gibi başlıklardaki "Applied" bu işaret değildir. Başvurma. İlan sayfasını açmadan, karttaki bilgilerle `job applied-elsewhere` çağır (`search.md` §3) ve sonraki ilana geç |
