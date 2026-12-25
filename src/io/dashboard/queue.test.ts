@@ -42,9 +42,33 @@ describe("loadQueue", () => {
     expect(item.reasonCodes.length).toBeGreaterThan(0);
     for (const c of item.reasonCodes) expect(c.label).not.toBe("");
     expect(item.postingUrl).toMatch(/^https?:/);
-    // newest first
-    const times = q.pending.map((i) => i.discoveredAt);
-    expect([...times].sort().reverse()).toEqual(times);
+    // best score first
+    const scores = q.pending.map((i) => i.score!);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+  });
+
+  it("filters by score, site and text, sorts, and still counts the whole queue", () => {
+    const all = loadQueue(t.db, "example");
+    const rows = (f: Parameters<typeof loadQueue>[2]) => {
+      const v = loadQueue(t.db, "example", f);
+      return [...v.approved, ...v.pending];
+    };
+    const items = [...all.approved, ...all.pending];
+    const top = Math.max(...items.map((i) => i.score!));
+    expect(rows({ min: top }).map((i) => i.score)).toEqual([top]);
+    expect(rows({ max: top - 1 })).toHaveLength(items.length - 1);
+    expect(rows({ q: items[0]!.company.slice(0, 5) }).map((i) => i.company)).toContain(items[0]!.company);
+    expect(rows({ site: items[0]!.site }).every((i) => i.site === items[0]!.site)).toBe(true);
+    expect(loadQueue(t.db, "example", { min: 100, q: "nothing" })).toMatchObject({ approved: [], pending: [], total: 3, sites: all.sites });
+    const times = loadQueue(t.db, "example", { sort: "date_asc" }).pending.map((i) => i.discoveredAt);
+    expect([...times].sort()).toEqual(times);
+  });
+
+  it("keeps a posting without a score last, whichever way scores are sorted, and out of score filters", () => {
+    const id = loadQueue(t.db, "example").pending[0]!.applicationId;
+    t.db.prepare("UPDATE evaluations SET score = NULL WHERE job_id = (SELECT job_id FROM applications WHERE id = ?)").run(id);
+    for (const sort of ["score_asc", "score_desc"] as const) expect(loadQueue(t.db, "example", { sort }).pending.at(-1)!.applicationId).toBe(id);
+    expect(loadQueue(t.db, "example", { min: 0 }).pending.map((i) => i.applicationId)).not.toContain(id);
   });
 });
 
@@ -161,6 +185,13 @@ describe("listSkipped", () => {
     t.db.prepare("UPDATE applications SET status_reason = 'USER_SKIPPED' WHERE id = ?").run(id);
     const row = listSkipped(t.db, "example", { code: "USER_SKIPPED" }).rows.find((r) => r.applicationId === id)!;
     expect(row.reasons[0]!.label).not.toBe("USER_SKIPPED");
+  });
+
+  it("filters and sorts by score", () => {
+    const scores = listSkipped(t.db, "example", { min: 1, sort: "score_desc" }).rows.map((r) => r.score!);
+    expect(scores.length).toBeGreaterThan(1);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+    expect(listSkipped(t.db, "example", { min: 30, max: 30 }).rows.every((r) => r.score === 30)).toBe(true);
   });
 
   it("paginates at 50", () => {

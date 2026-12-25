@@ -46,6 +46,17 @@ describe("listApplications", () => {
     expect(listApplications(t.db, "example", { from: "not-a-date" }).total).toBe(listApplications(t.db, "example").total);
   });
 
+  it("filters by score and sorts by score, date or company", () => {
+    const high = listApplications(t.db, "example", { min: 80, sort: "score_desc" }).rows.map((r) => r.score!);
+    expect(high.length).toBeGreaterThan(1);
+    expect(high.every((s) => s >= 80)).toBe(true);
+    expect([...high].sort((a, b) => b - a)).toEqual(high);
+    const dates = listApplications(t.db, "example", { sort: "date_asc" }).rows.map((r) => r.date);
+    expect([...dates].sort()).toEqual(dates);
+    const names = listApplications(t.db, "example", { sort: "company" }).rows.map((r) => r.company.toLowerCase());
+    expect(names[0]! <= names.at(-1)!).toBe(true);
+  });
+
   it("paginates and clamps the page", () => {
     const all = listApplications(t.db, "example").total;
     const last = listApplications(t.db, "example", { page: 99 });

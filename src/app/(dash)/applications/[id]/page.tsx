@@ -5,6 +5,7 @@ import { AppliedByOwnerForm, fmtDate } from "@/app/(dash)/queue/shared";
 import { StatusBadge } from "@/app/(dash)/applications/StatusBadge";
 import { getProfileContext } from "@/app/current-profile";
 import { markAppliedAction, resolveUncertainAction, setStatusAction } from "@/app/actions/applications";
+import { parseListHref, rowId } from "@/core/dashboard/lists";
 import { TRANSITION_NOTE_LABELS } from "@/core/status";
 import { APPLIED_ELSEWHERE, BLOCKED_TYPE_LABELS, REMOTE_TYPE_LABELS } from "@/core/status-values";
 import { getDb } from "@/io/db/client";
@@ -108,11 +109,12 @@ export default async function ApplicationDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ msg?: string; err?: string }>;
+  searchParams: Promise<{ msg?: string; err?: string; back?: string }>;
 }) {
   const { current } = await getProfileContext();
   const { id } = await params;
-  const { msg, err } = await searchParams;
+  const { msg, err, back: rawBack } = await searchParams;
+  const back = parseListHref(rawBack) ?? { href: "/applications", label: "Başvurular" };
   if (!current || !/^[0-9]{1,15}$/.test(id)) notFound();
   const detail = loadApplicationDetail(getDb(), current, Number(id));
   if (!detail) notFound();
@@ -126,8 +128,8 @@ export default async function ApplicationDetailPage({
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/applications" className="text-sm text-indigo-700 hover:underline">
-          ← Başvurular
+        <Link href={`${back.href}#${rowId(app.id)}`} className="text-sm text-indigo-700 hover:underline">
+          ← {back.label}
         </Link>
         <h1 className="mt-1 flex flex-wrap items-center gap-3 text-xl font-semibold text-neutral-900">
           {job.company} <span className="font-normal text-neutral-500">·</span> {job.title}
@@ -165,6 +167,7 @@ export default async function ApplicationDetailPage({
               {UNCERTAIN_CHOICES.map((choice) => (
                 <form key={choice} action={resolveUncertainAction}>
                   <input type="hidden" name="app" value={app.id} />
+                  <input type="hidden" name="list" value={back.href} />
                   <input type="hidden" name="choice" value={choice} />
                   <button
                     type="submit"
@@ -188,6 +191,7 @@ export default async function ApplicationDetailPage({
             {targets.map((t) => (
               <form key={t.status} action={setStatusAction}>
                 <input type="hidden" name="app" value={app.id} />
+                <input type="hidden" name="list" value={back.href} />
                 <input type="hidden" name="status" value={t.status} />
                 <button
                   type="submit"
@@ -202,7 +206,7 @@ export default async function ApplicationDetailPage({
         {detail.canMarkApplied && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
             <span>Bu ilana sitede kendin başvurduysan:</span>
-            <AppliedByOwnerForm appId={app.id} action={markAppliedAction} />
+            <AppliedByOwnerForm appId={app.id} action={markAppliedAction} list={back.href} />
           </div>
         )}
         {targets.some((t) => t.status === "rejected") && (

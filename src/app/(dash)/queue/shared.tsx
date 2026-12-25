@@ -44,10 +44,12 @@ export function PostingLink({ url }: { url: string }) {
 }
 
 /** The owner applied on the site themselves: the job counts as applied and is never sent again. */
-export function AppliedByOwnerForm({ appId, action }: { appId: number; action: (formData: FormData) => Promise<void> }) {
+export function AppliedByOwnerForm({ appId, action, list }: { appId: number; action: (formData: FormData) => Promise<void>; list?: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="app" value={appId} />
+      {/* The list to come back to, with its filters. */}
+      {list && <input type="hidden" name="list" value={list} />}
       <button
         type="submit"
         title="Bu ilana sitede kendin başvurduysan bas: başvuruldu sayılır, Claude göndermez"

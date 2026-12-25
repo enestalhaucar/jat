@@ -13,7 +13,9 @@ import {
   type ApplicationStatus,
   type Decision,
 } from "@/core/status-values";
+import type { SortKey } from "@/core/dashboard/lists";
 import { isUncertainSubmit } from "@/io/applications/transitions";
+import { addListFilters, EVAL_SCORE, orderBy, type ListFilters } from "@/io/dashboard/list-query";
 import { DASHBOARD_TIME_ZONE } from "@/io/dashboard/overview";
 import { existingFiles, type ApplicationFileName } from "@/io/dashboard/files";
 import {
@@ -35,13 +37,14 @@ import {
 
 export const PAGE_SIZE = 50;
 
-export interface ApplicationFilters {
+export interface ApplicationFilters extends ListFilters {
   statuses?: readonly string[];
   site?: string;
   /** Local dates, YYYY-MM-DD, inclusive. */
   from?: string;
   to?: string;
-  q?: string;
+  /** Default: newest first. */
+  sort?: SortKey;
   /** 1-based. */
   page?: number;
 }
@@ -74,10 +77,6 @@ export interface ApplicationList {
 /** When it was sent, by JAT or (as far as the site says) by the owner; else when it was found. */
 const DATE_SQL = "COALESCE(a.submitted_at, a.applied_elsewhere_at, a.created_at)";
 
-function likeEscape(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
 export function listApplications(
   db: Db,
   profile: string,
@@ -108,14 +107,7 @@ export function listApplications(
     where.push(`${DATE_SQL} < :to`);
     params.to = to.toISOString();
   }
-  const q = filters.q?.trim();
-  if (q) {
-    where.push(
-      `(j.company LIKE :q ESCAPE '\\' OR j.title LIKE :q ESCAPE '\\' OR j.company_norm LIKE :qn ESCAPE '\\' OR j.title_norm LIKE :qn ESCAPE '\\')`,
-    );
-    params.q = `%${likeEscape(q)}%`;
-    params.qn = `%${likeEscape(q.toLowerCase())}%`;
-  }
+  addListFilters(where, params, filters);
 
   const from_ = "FROM applications a JOIN jobs j ON j.id = a.job_id AND j.profile = a.profile";
   const whereSql = where.join(" AND ");
@@ -127,10 +119,9 @@ export function listApplications(
     .prepare(
       `SELECT a.id, a.status, a.status_reason, ${DATE_SQL} AS date, ${APPLIED_ELSEWHERE_SQL} AS elsewhere,
               COALESCE(a.apply_site, j.source_site) AS site, j.company, j.title,
-              (SELECT e.score FROM evaluations e WHERE e.job_id = a.job_id AND e.profile = a.profile
-                 ORDER BY e.id DESC LIMIT 1) AS score
+              ${EVAL_SCORE} AS score
        ${from_} WHERE ${whereSql}
-       ORDER BY date DESC, a.id DESC LIMIT :limit OFFSET :offset`,
+       ORDER BY ${orderBy(filters.sort ?? "date_desc", DATE_SQL)} LIMIT :limit OFFSET :offset`,
     )
     .all({ ...params, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
     .map((r) => {

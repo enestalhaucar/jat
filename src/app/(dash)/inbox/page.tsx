@@ -3,6 +3,7 @@ import { SyncButton } from "@/app/(dash)/inbox/SyncButton";
 import { Flash, NoProfile } from "@/app/(dash)/queue/shared";
 import { linkMailAction, syncMailAction } from "@/app/actions/inbox";
 import { getProfileContext } from "@/app/current-profile";
+import { detailHref } from "@/core/dashboard/lists";
 import { getDb } from "@/io/db/client";
 import {
   INBOX_TABS,
@@ -67,7 +68,7 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
           {mail.application && (
             <p className="text-sm">
               Bağlı başvuru:{" "}
-              <Link href={`/applications/${mail.application.id}`} className="text-indigo-700 hover:underline">
+              <Link href={detailHref(mail.application.id, "/inbox")} className="text-indigo-700 hover:underline">
                 {mail.application.company} · {mail.application.title}
               </Link>
             </p>
@@ -118,7 +119,7 @@ function Mail({ mail, tab, choices }: { mail: InboxMail; tab: InboxTab; choices:
           {mail.relinkable && (
             <p className="text-xs text-neutral-500">
               Taşıyınca önceki başvurunun durumu geri alınmaz, ona bir not eklenir. Durumu yanlışsa{" "}
-              <Link href={`/applications/${mail.application!.id}`} className="text-indigo-700 hover:underline">
+              <Link href={detailHref(mail.application!.id, "/inbox")} className="text-indigo-700 hover:underline">
                 başvuru sayfasından
               </Link>{" "}
               düzelt.

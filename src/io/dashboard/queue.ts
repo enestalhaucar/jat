@@ -5,7 +5,9 @@ import {
   STATUS_REASON_LABELS,
   type BlockedType,
 } from "@/core/status-values";
+import type { SortKey } from "@/core/dashboard/lists";
 import { isUncertainSubmit } from "@/io/applications/transitions";
+import { addListFilters, EVAL_SCORE, orderBy, type ListFilters } from "@/io/dashboard/list-query";
 import {
   fromJson,
   getApplication,
@@ -45,12 +47,7 @@ function codesOf(json: string | null): CodeLabel[] {
   }
 }
 
-function likeEscape(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
 /** The newest evaluation of the application's job, as correlated subselects. */
-const EVAL_SCORE = `(SELECT e.score FROM evaluations e WHERE e.job_id = a.job_id AND e.profile = a.profile ORDER BY e.id DESC LIMIT 1)`;
 const EVAL_REASONS = `(SELECT e.score_reasons FROM evaluations e WHERE e.job_id = a.job_id AND e.profile = a.profile ORDER BY e.id DESC LIMIT 1)`;
 const EVAL_CODES = `(SELECT e.reason_codes_json FROM evaluations e WHERE e.job_id = a.job_id AND e.profile = a.profile ORDER BY e.id DESC LIMIT 1)`;
 
@@ -76,10 +73,20 @@ export interface QueueItem {
   approvedAt: string | null;
 }
 
+export interface QueueFilters extends ListFilters {
+  site?: string;
+  /** Default: best score first, the order in which the owner decides. */
+  sort?: SortKey;
+}
+
 export interface QueueView {
-  /** Approved first, then the rest; each group newest first. */
+  /** The rows that match the filters; both groups in the chosen order. */
   approved: QueueItem[];
   pending: QueueItem[];
+  /** Queued rows without any filter. */
+  total: number;
+  /** Sites present in the queue, for the filter bar. */
+  sites: string[];
 }
 
 function toQueueItem(r: Row): QueueItem {
@@ -102,18 +109,32 @@ function toQueueItem(r: Row): QueueItem {
   };
 }
 
-export function loadQueue(db: Db, profile: string): QueueView {
+export function loadQueue(db: Db, profile: string, filters: QueueFilters = {}): QueueView {
+  const site = "COALESCE(a.apply_site, j.source_site)";
+  const where = ["a.profile = :profile", "a.status = 'queued'"];
+  const params: Record<string, SQLInputValue> = { profile };
+  const queued = db.prepare(`SELECT ${site} AS site ${FROM} WHERE ${where.join(" AND ")}`).all(params).map((r) => str(r, "site"));
+  if (filters.site?.trim()) {
+    where.push(`${site} = :site`);
+    params.site = filters.site.trim();
+  }
+  addListFilters(where, params, filters);
   const items = db
     .prepare(
       `SELECT a.id, a.job_id, a.status_reason, a.queue_approved_at, a.queue_approved_by,
-              j.company, j.title, j.url, j.discovered_at, COALESCE(a.apply_site, j.source_site) AS site,
+              j.company, j.title, j.url, j.discovered_at, ${site} AS site,
               ${EVAL_SCORE} AS score, ${EVAL_REASONS} AS score_reasons, ${EVAL_CODES} AS codes
-       ${FROM} WHERE a.profile = :profile AND a.status = 'queued'
-       ORDER BY j.discovered_at DESC, a.id DESC`,
+       ${FROM} WHERE ${where.join(" AND ")}
+       ORDER BY ${orderBy(filters.sort ?? "score_desc", "j.discovered_at")}`,
     )
-    .all({ profile })
+    .all(params)
     .map(toQueueItem);
-  return { approved: items.filter((i) => i.approved), pending: items.filter((i) => !i.approved) };
+  return {
+    approved: items.filter((i) => i.approved),
+    pending: items.filter((i) => !i.approved),
+    total: queued.length,
+    sites: [...new Set(queued)].sort(),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -183,10 +204,11 @@ export function loadBlocked(db: Db, profile: string): BlockedRow[] {
 // ---------------------------------------------------------------------------------------------
 // Skipped
 
-export interface SkippedFilters {
+export interface SkippedFilters extends ListFilters {
   /** Reason code (evaluation code or status reason). */
   code?: string;
-  q?: string;
+  /** Default: newest first. */
+  sort?: SortKey;
   /** 1-based. */
   page?: number;
 }
@@ -225,14 +247,7 @@ export function listSkipped(db: Db, profile: string, filters: SkippedFilters = {
     where.push(`:code IN ${CODES_OF_ROW}`);
     params.code = code;
   }
-  const q = filters.q?.trim();
-  if (q) {
-    where.push(
-      `(j.company LIKE :q ESCAPE '\\' OR j.title LIKE :q ESCAPE '\\' OR j.company_norm LIKE :qn ESCAPE '\\' OR j.title_norm LIKE :qn ESCAPE '\\')`,
-    );
-    params.q = `%${likeEscape(q)}%`;
-    params.qn = `%${likeEscape(q.toLowerCase())}%`;
-  }
+  addListFilters(where, params, filters);
   const whereSql = where.join(" AND ");
   const total = num(db.prepare(`SELECT COUNT(*) AS n ${FROM} WHERE ${whereSql}`).get(params)!, "n");
   const pageCount = Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE));
@@ -243,7 +258,7 @@ export function listSkipped(db: Db, profile: string, filters: SkippedFilters = {
       `SELECT a.id, a.status_reason, a.updated_at, j.company, j.title, j.url,
               ${EVAL_SCORE} AS score, ${EVAL_REASONS} AS score_reasons, ${EVAL_CODES} AS codes
        ${FROM} WHERE ${whereSql}
-       ORDER BY a.updated_at DESC, a.id DESC LIMIT :limit OFFSET :offset`,
+       ORDER BY ${orderBy(filters.sort ?? "date_desc", "a.updated_at")} LIMIT :limit OFFSET :offset`,
     )
     .all({ ...params, limit: QUEUE_PAGE_SIZE, offset: (page - 1) * QUEUE_PAGE_SIZE })
     .map<SkippedRow>((r) => {

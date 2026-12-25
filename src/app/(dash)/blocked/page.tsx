@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AppliedByOwnerForm, NoProfile, PostingLink, fmtDate, safeHttpUrl } from "@/app/(dash)/queue/shared";
 import { markAppliedAction, resolveUncertainAction } from "@/app/actions/applications";
 import { getProfileContext } from "@/app/current-profile";
+import { detailHref, rowId } from "@/core/dashboard/lists";
 import { getDb } from "@/io/db/client";
 import { UNCERTAIN_CHOICES, UNCERTAIN_CHOICE_LABELS } from "@/io/dashboard/application-actions";
 import { loadBlocked, type BlockedRow } from "@/io/dashboard/queue";
@@ -23,6 +24,7 @@ function Todo({ row, profile }: { row: BlockedRow; profile: string }) {
           {UNCERTAIN_CHOICES.map((choice) => (
             <form key={choice} action={resolveUncertainAction}>
               <input type="hidden" name="app" value={row.applicationId} />
+              <input type="hidden" name="list" value="/blocked" />
               <input type="hidden" name="choice" value={choice} />
               <button type="submit" className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-800 hover:bg-neutral-100">
                 {UNCERTAIN_CHOICE_LABELS[choice]}
@@ -63,7 +65,7 @@ export default async function BlockedPage() {
       ) : (
         <ul className="space-y-3">
           {rows.map((row) => (
-            <li key={row.applicationId} className="rounded-lg border border-neutral-200 bg-white p-4">
+            <li key={row.applicationId} id={rowId(row.applicationId)} className="scroll-mt-4 target:border-indigo-400 rounded-lg border border-neutral-200 bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium text-neutral-900">
@@ -103,10 +105,10 @@ export default async function BlockedPage() {
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
                 <span>Bu ilana sitede kendin başvurduysan:</span>
-                <AppliedByOwnerForm appId={row.applicationId} action={markAppliedAction} />
+                <AppliedByOwnerForm appId={row.applicationId} action={markAppliedAction} list="/blocked" />
               </div>
               <p className="mt-3 text-sm">
-                <Link href={`/applications/${row.applicationId}`} className="text-indigo-700 hover:underline">
+                <Link href={detailHref(row.applicationId, "/blocked")} className="text-indigo-700 hover:underline">
                   Başvuru detayı →
                 </Link>
               </p>
